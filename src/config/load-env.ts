@@ -1,5 +1,6 @@
-import { existsSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
+import { parseEnv as parseDotenv } from "node:util";
 import { envSchema, type Env } from "./env.schema";
 
 export class InvalidEnvError extends Error {
@@ -20,11 +21,18 @@ export function parseEnv(source: NodeJS.ProcessEnv): Env {
   return result.data;
 }
 
-/** Carrega o `.env` da raiz (se existir) sem sobrescrever o que já veio do ambiente. */
+/** Aplica um arquivo `.env` em `process.env` sem sobrescrever o que já veio do ambiente. */
+export function applyDotenvFile(file: string): void {
+  if (!existsSync(file)) return;
+  for (const [key, value] of Object.entries(parseDotenv(readFileSync(file, "utf8")))) {
+    process.env[key] ??= value;
+  }
+}
+
+/** Carrega o `.env` da raiz (fora de produção) e valida. */
 export function loadEnv(): Env {
-  const file = resolve(process.cwd(), ".env");
-  if (process.env.NODE_ENV !== "production" && existsSync(file)) {
-    process.loadEnvFile(file);
+  if (process.env.NODE_ENV !== "production") {
+    applyDotenvFile(resolve(process.cwd(), ".env"));
   }
   return parseEnv(process.env);
 }
