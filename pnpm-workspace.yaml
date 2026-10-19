@@ -4,6 +4,8 @@ allowBuilds:
   "@parcel/watcher": false
   unrs-resolver: false
   "@swc/core": false
+  # Acelerador nativo opcional do msgpackr (BullMQ); sem ele usa a versão em JS.
+  msgpackr-extract: false
   esbuild: true
   supabase: true
   # Telemetria de pacotes: não roda.
