@@ -1,0 +1,37 @@
+/**
+ * Códigos de erro estáveis da API. Os fronts dependem destes valores: nunca renomeie um código
+ * existente, só adicione novos.
+ */
+export enum ErrorCode {
+  BAD_REQUEST = "BAD_REQUEST",
+  UNAUTHORIZED = "UNAUTHORIZED",
+  FORBIDDEN = "FORBIDDEN",
+  NOT_FOUND = "NOT_FOUND",
+  VALIDATION_ERROR = "VALIDATION_ERROR",
+  PLAN_LIMIT_REACHED = "PLAN_LIMIT_REACHED",
+  CONFLICT = "CONFLICT",
+  INTERNAL_ERROR = "INTERNAL_ERROR",
+}
+
+export const ERROR_STATUS: Record<ErrorCode, number> = {
+  [ErrorCode.BAD_REQUEST]: 400,
+  [ErrorCode.UNAUTHORIZED]: 401,
+  [ErrorCode.FORBIDDEN]: 403,
+  [ErrorCode.NOT_FOUND]: 404,
+  [ErrorCode.VALIDATION_ERROR]: 422,
+  [ErrorCode.PLAN_LIMIT_REACHED]: 403,
+  [ErrorCode.CONFLICT]: 409,
+  [ErrorCode.INTERNAL_ERROR]: 500,
+};
+
+/** Mensagens padrão em pt-BR, mostradas ao usuário quando a exceção não traz uma própria. */
+export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
+  [ErrorCode.BAD_REQUEST]: "Requisição inválida.",
+  [ErrorCode.UNAUTHORIZED]: "Sua sessão expirou. Entre novamente.",
+  [ErrorCode.FORBIDDEN]: "Você não tem permissão para isso.",
+  [ErrorCode.NOT_FOUND]: "Não encontramos o que você procurou.",
+  [ErrorCode.VALIDATION_ERROR]: "Alguns dados estão inválidos.",
+  [ErrorCode.PLAN_LIMIT_REACHED]: "Esse recurso não está disponível no seu plano.",
+  [ErrorCode.CONFLICT]: "Essa operação conflita com outra em andamento.",
+  [ErrorCode.INTERNAL_ERROR]: "Algo deu errado do nosso lado. Tente de novo em instantes.",
+};
