@@ -12,6 +12,9 @@ import { DatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
+import { AiModule } from "@/modules/ai";
+import { HealthModule } from "@/modules/health/health.module";
+import { UsersModule } from "@/modules/users/users.module";
 
 /** Módulo raiz do processo HTTP. */
 @Module({
@@ -25,6 +28,9 @@ import { IntegrationsModule } from "@/integrations";
     IntegrationsModule,
     AuthModule,
     PlansModule,
+    AiModule,
+    HealthModule,
+    UsersModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

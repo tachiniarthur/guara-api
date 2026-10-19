@@ -2,6 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import helmet from "helmet";
 import { cleanupOpenApiDoc } from "nestjs-zod";
+import { z } from "zod";
 import { AppConfig } from "@/config";
 
 export const API_PREFIX = "v1";
@@ -12,6 +13,9 @@ export const API_PREFIX = "v1";
  */
 export function configureHttpApp(app: INestApplication): void {
   const config = app.get(AppConfig);
+
+  // Mensagens de validação do zod em pt-BR (vão em `details` do VALIDATION_ERROR).
+  z.config(z.locales.pt());
 
   app.setGlobalPrefix(API_PREFIX);
   app.use(helmet());
