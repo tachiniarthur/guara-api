@@ -1,0 +1,19 @@
+# Redis local (filas do BullMQ e cache). O Postgres/Auth vêm do Supabase CLI (`pnpm supabase start`).
+services:
+  redis:
+    image: redis:8-alpine
+    container_name: guara-api-redis
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    ports:
+      # 6380 no host para não colidir com outros Redis locais.
+      - "${REDIS_PORT:-6380}:6379"
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+volumes:
+  redis-data:
