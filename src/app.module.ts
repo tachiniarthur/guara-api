@@ -11,6 +11,7 @@ import { CryptoModule } from "@/infra/crypto";
 import { DatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule } from "@/infra/queue";
+import { IntegrationsModule } from "@/integrations";
 
 /** Módulo raiz do processo HTTP. */
 @Module({
@@ -21,6 +22,7 @@ import { QueueModule } from "@/infra/queue";
     CacheModule,
     QueueModule,
     CryptoModule,
+    IntegrationsModule,
     AuthModule,
     PlansModule,
   ],

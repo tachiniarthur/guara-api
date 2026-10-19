@@ -5,6 +5,7 @@ import { CryptoModule } from "@/infra/crypto";
 import { ServiceDatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule, SystemProcessor } from "@/infra/queue";
+import { IntegrationsModule } from "@/integrations";
 
 /**
  * Módulo raiz do worker. Importa a infraestrutura e os módulos que têm processors.
@@ -18,6 +19,7 @@ import { QueueModule, SystemProcessor } from "@/infra/queue";
     CacheModule,
     QueueModule,
     CryptoModule,
+    IntegrationsModule,
   ],
   providers: [SystemProcessor],
 })
