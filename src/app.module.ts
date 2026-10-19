@@ -3,18 +3,32 @@ import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod";
 import { AuthModule } from "@/common/auth";
 import { GlobalExceptionFilter } from "@/common/errors";
+import { IdempotencyInterceptor } from "@/common/http";
+import { PlansModule } from "@/common/plans";
 import { ConfigModule } from "@/config";
 import { CacheModule } from "@/infra/cache";
+import { CryptoModule } from "@/infra/crypto";
 import { DatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule } from "@/infra/queue";
 
 /** Módulo raiz do processo HTTP. */
 @Module({
-  imports: [ConfigModule, LoggerModule, DatabaseModule, CacheModule, QueueModule, AuthModule],
+  imports: [
+    ConfigModule,
+    LoggerModule,
+    DatabaseModule,
+    CacheModule,
+    QueueModule,
+    CryptoModule,
+    AuthModule,
+    PlansModule,
+  ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     { provide: APP_PIPE, useClass: ZodValidationPipe },
+    // Ordem importa: o de idempotência fica por fora e guarda a resposta já serializada.
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   ],
 })

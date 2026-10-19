@@ -1,6 +1,7 @@
 import { Module } from "@nestjs/common";
 import { ConfigModule } from "@/config";
 import { CacheModule } from "@/infra/cache";
+import { CryptoModule } from "@/infra/crypto";
 import { ServiceDatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule, SystemProcessor } from "@/infra/queue";
@@ -10,7 +11,14 @@ import { QueueModule, SystemProcessor } from "@/infra/queue";
  * Processors (`*.processor.ts`) são registrados só aqui, nunca no AppModule.
  */
 @Module({
-  imports: [ConfigModule, LoggerModule, ServiceDatabaseModule, CacheModule, QueueModule],
+  imports: [
+    ConfigModule,
+    LoggerModule,
+    ServiceDatabaseModule,
+    CacheModule,
+    QueueModule,
+    CryptoModule,
+  ],
   providers: [SystemProcessor],
 })
 export class WorkerModule {}
