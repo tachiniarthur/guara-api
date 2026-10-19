@@ -1,0 +1,85 @@
+import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
+import { sql } from "drizzle-orm";
+import { type PostgresJsDatabase, drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
+import { AppConfig } from "@/config";
+import * as schema from "./schema";
+
+export type Schema = typeof schema;
+export type Db = PostgresJsDatabase<Schema>;
+/** Transação aberta pelo `withUser()` ou pelo `ServiceDatabase.transaction()`. */
+export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
+/** Qualquer coisa que executa SQL: use nos repositories. */
+export type DbExecutor = Db | Tx;
+
+function createClient(url: string, max: number) {
+  // prepare: false para funcionar também atrás do pooler de transação do Supabase (porta 6543).
+  return postgres(url, { max, prepare: false, idle_timeout: 20, connect_timeout: 10 });
+}
+
+/**
+ * Banco para o processo HTTP. Todo acesso a dados de usuário passa por `withUser()`, para que
+ * o RLS do Postgres valha também dentro da API (defesa em profundidade além do filtro por
+ * `user_id` que todo repository faz).
+ */
+@Injectable()
+export class Database implements OnApplicationShutdown {
+  private readonly client: postgres.Sql;
+  private readonly db: Db;
+
+  constructor(config: AppConfig) {
+    this.client = createClient(config.get("DATABASE_URL"), 10);
+    this.db = drizzle(this.client, { schema });
+  }
+
+  /**
+   * Abre uma transação, troca o papel para `authenticated` e grava as claims do usuário em
+   * `request.jwt.claims`. Dentro de `fn`, `auth.uid()` devolve `userId` e as policies de RLS
+   * se aplicam. As duas configurações são locais à transação (somem no commit/rollback), então
+   * a conexão volta limpa para o pool.
+   */
+  async withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
+    const claims = JSON.stringify({ sub: userId, role: "authenticated" });
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`set local role authenticated`);
+      await tx.execute(sql`select set_config('request.jwt.claims', ${claims}, true)`);
+      return fn(tx);
+    });
+  }
+
+  /** `select 1` para o health check. Não lê dado de usuário. */
+  async ping(): Promise<void> {
+    await this.db.execute(sql`select 1`);
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.client.end({ timeout: 5 });
+  }
+}
+
+/**
+ * Banco para os workers (filas, jobs agendados, webhooks).
+ *
+ * ATENÇÃO: esta conexão usa o papel do dono do banco e IGNORA o RLS. Não existe usuário de
+ * sessão num job, então quem usa este client é responsável por filtrar por `user_id` em TODA
+ * consulta (`where user_id = $1`). Nunca use no processo HTTP para atender requisição de
+ * usuário; lá o caminho é `Database.withUser()`.
+ */
+@Injectable()
+export class ServiceDatabase implements OnApplicationShutdown {
+  private readonly client: postgres.Sql;
+  readonly db: Db;
+
+  constructor(config: AppConfig) {
+    this.client = createClient(config.get("DATABASE_SERVICE_URL"), 5);
+    this.db = drizzle(this.client, { schema });
+  }
+
+  async ping(): Promise<void> {
+    await this.db.execute(sql`select 1`);
+  }
+
+  async onApplicationShutdown(): Promise<void> {
+    await this.client.end({ timeout: 5 });
+  }
+}
