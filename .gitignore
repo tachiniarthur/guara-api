@@ -1,0 +1,27 @@
+# Dependências
+node_modules/
+
+# Build
+dist/
+*.tsbuildinfo
+
+# Testes
+coverage/
+
+# Ambiente (segredos nunca vão para o git)
+.env
+.env.*
+!.env.example
+
+# Supabase local
+supabase/.branches
+supabase/.temp
+
+# Logs e SO
+*.log
+.DS_Store
+
+# Editores
+.idea/
+.vscode/*
+!.vscode/extensions.json
