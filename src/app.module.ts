@@ -14,6 +14,7 @@ import { QueueModule } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
 import { AiModule } from "@/modules/ai";
 import { HealthModule } from "@/modules/health/health.module";
+import { NotificationsModule } from "@/modules/notifications/notifications.module";
 import { UsersModule } from "@/modules/users/users.module";
 
 /** Módulo raiz do processo HTTP. */
@@ -31,6 +32,7 @@ import { UsersModule } from "@/modules/users/users.module";
     AiModule,
     HealthModule,
     UsersModule,
+    NotificationsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
