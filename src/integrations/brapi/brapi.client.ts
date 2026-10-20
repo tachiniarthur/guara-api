@@ -1,47 +1,546 @@
-import { Injectable } from "@nestjs/common";
-import { NotImplementedError } from "../not-implemented.error";
+import { Inject, Injectable } from "@nestjs/common";
+import { AppConfig } from "@/config";
+import { dayKeyInSaoPaulo } from "@/shared/dates";
+import { dec, reaisToCents } from "@/shared/finance";
+import { type FetchFn, HTTP_FETCH, UpstreamError, getJson, isUpstreamError } from "../http";
 
-/** Brapi: cotações da B3 (ações, FIIs, ETFs, BDRs) e indicadores. */
+/**
+ * Brapi (https://brapi.dev, API v2, conferida em 2026-10): cotações, histórico, catálogo de
+ * tickers da B3, proventos e balanço. Autenticação por `Authorization: Bearer <token>`; sem
+ * token só funcionam os tickers de teste (PETR4, MGLU3, VALE3, ITUB4) e a lista de tickers.
+ *
+ * Preços chegam em reais como `number` e viram centavos inteiros aqui (via texto, sem float).
+ * Datas de pregão viram "YYYY-MM-DD" no fuso de São Paulo.
+ */
+
+export const BRAPI_PLANS = ["free", "startup", "pro"] as const;
+export type BrapiPlan = (typeof BRAPI_PLANS)[number];
+
+export const BRAPI_HISTORY_RANGES = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "max"] as const;
+export type BrapiHistoryRange = (typeof BRAPI_HISTORY_RANGES)[number];
+
+/** O que cada plano libera (página de preços e descrições dos endpoints, 2026-10). */
+export interface BrapiCapabilities {
+  maxSymbolsPerRequest: number;
+  maxConcurrentRequests: number;
+  /** Maior `range` de histórico diário aceito. */
+  maxHistoryRange: BrapiHistoryRange;
+  dividends: boolean;
+  balanceSheet: boolean;
+  crypto: boolean;
+}
+
+export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
+  free: {
+    maxSymbolsPerRequest: 1,
+    maxConcurrentRequests: 1,
+    maxHistoryRange: "3mo",
+    dividends: false,
+    balanceSheet: false,
+    crypto: false,
+  },
+  startup: {
+    maxSymbolsPerRequest: 10,
+    maxConcurrentRequests: 4,
+    maxHistoryRange: "1y",
+    dividends: true,
+    balanceSheet: true,
+    crypto: true,
+  },
+  pro: {
+    maxSymbolsPerRequest: 20,
+    maxConcurrentRequests: 16,
+    maxHistoryRange: "max",
+    dividends: true,
+    balanceSheet: true,
+    crypto: true,
+  },
+};
+
+export type BrapiAssetType = "stock" | "unit" | "fii" | "etf" | "bdr" | "fund" | "index" | "crypto";
+
+export interface BrapiCatalogEntry {
+  symbol: string;
+  name: string;
+  longName: string | null;
+  assetType: BrapiAssetType;
+  sector: string | null;
+  logoUrl: string | null;
+  currency: string;
+  isActive: boolean;
+}
 
 export interface BrapiQuote {
+  /** Ticker pedido (pode ter sido trocado pelo atual, ver `symbol`). */
+  requestedSymbol: string;
   symbol: string;
-  /** Preço em centavos. `null` se a Brapi não devolver (nunca inventar 0). */
-  priceCents: number | null;
+  name: string | null;
   currency: string;
-  /** Variação do dia em porcentagem (ex.: "1.25"), como string decimal para não perder precisão. */
+  priceCents: number | null;
+  previousCloseCents: number | null;
+  dayHighCents: number | null;
+  dayLowCents: number | null;
+  week52HighCents: number | null;
+  week52LowCents: number | null;
+  /** Variação do dia em porcentagem, string decimal ("-2.82"). */
   changePercent: string | null;
   quotedAt: Date | null;
 }
 
-export interface BrapiTickerSearchResult {
-  symbol: string;
-  name: string;
-  type: "stock" | "fund" | "bdr" | "etf" | "other";
+export interface BrapiHistoryPoint {
+  /** Dia do pregão, "YYYY-MM-DD" em SP. */
+  date: string;
+  closeCents: number | null;
+  /** Fechamento ajustado por proventos e desdobramentos, em reais (string decimal). */
+  adjustedClose: string | null;
 }
 
-export interface BrapiHistoryPoint {
-  date: Date;
-  closeCents: number | null;
+export interface BrapiCashDividend {
+  /** "DIVIDENDO", "JCP"... como a Brapi manda. */
+  label: string;
+  /** Valor por ação em reais, string decimal (tem mais de duas casas). */
+  ratePerShare: string;
+  lastDatePrior: string | null;
+  exDate: string | null;
+  paymentDate: string | null;
+  relatedTo: string | null;
+}
+
+export interface BrapiCorporateEvent {
+  /** "DESDOBRAMENTO", "GRUPAMENTO", "BONIFICAÇÃO"... */
+  label: string;
+  factor: string;
+  description: string | null;
+  lastDatePrior: string | null;
+  exDate: string | null;
+}
+
+export interface BrapiDividends {
+  cash: BrapiCashDividend[];
+  events: BrapiCorporateEvent[];
+}
+
+export interface BrapiBalanceSheet {
+  /** Encerramento do período, "YYYY-MM-DD". */
+  endDate: string;
+  totalAssetsCents: number | null;
+  totalLiabilitiesCents: number | null;
+  equityCents: number | null;
+  cashCents: number | null;
 }
 
 export abstract class BrapiClient {
+  abstract readonly plan: BrapiPlan;
+  abstract readonly capabilities: BrapiCapabilities;
+  /** Ações, FIIs, ETFs, BDRs, units e índices. Tickers sem cotação ficam de fora. */
   abstract getQuotes(symbols: string[]): Promise<BrapiQuote[]>;
-  abstract searchTickers(query: string): Promise<BrapiTickerSearchResult[]>;
-  abstract getHistory(
-    symbol: string,
-    range: "1mo" | "3mo" | "1y" | "5y",
-  ): Promise<BrapiHistoryPoint[]>;
+  /** Criptomoedas em BRL (planos pagos). */
+  abstract getCryptoQuotes(coins: string[]): Promise<BrapiQuote[]>;
+  /** Catálogo inteiro: tickers da B3, índices e (planos pagos) criptomoedas. */
+  abstract listCatalog(): Promise<BrapiCatalogEntry[]>;
+  /** Histórico diário em ordem cronológica. */
+  abstract getHistory(symbol: string, range: BrapiHistoryRange): Promise<BrapiHistoryPoint[]>;
+  abstract getCryptoHistory(coin: string, range: BrapiHistoryRange): Promise<BrapiHistoryPoint[]>;
+  abstract getDividends(symbol: string): Promise<BrapiDividends>;
+  abstract getLatestBalanceSheet(symbol: string): Promise<BrapiBalanceSheet | null>;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Formato das respostas (só os campos usados; tudo opcional: a API pode omitir ou mandar null).
+// ---------------------------------------------------------------------------------------------
+
+interface Wrapped<T> {
+  results?: { requestedSymbol?: string; symbol?: string; data?: T }[];
+}
+
+interface QuoteData {
+  shortName?: string | null;
+  longName?: string | null;
+  currency?: string | null;
+  regularMarketPrice?: number | null;
+  regularMarketPreviousClose?: number | null;
+  regularMarketDayHigh?: number | null;
+  regularMarketDayLow?: number | null;
+  regularMarketChangePercent?: number | null;
+  /** ISO nas ações; a documentação de cripto não fixa o formato (ISO ou segundos unix). */
+  regularMarketTime?: string | number | null;
+  fiftyTwoWeekHigh?: number | null;
+  fiftyTwoWeekLow?: number | null;
+}
+
+interface RawPoint {
+  date?: number | null;
+  close?: number | null;
+  adjustedClose?: number | null;
+}
+
+interface CryptoCoin extends QuoteData {
+  coin?: string;
+  coinName?: string | null;
+  historicalDataPrice?: RawPoint[] | null;
+}
+
+interface TickersPage {
+  results?: {
+    symbol?: string;
+    name?: string | null;
+    longName?: string | null;
+    subType?: string | null;
+    sector?: string | null;
+    isActive?: boolean | null;
+    logoUrl?: string | null;
+    currency?: string | null;
+  }[];
+  indexes?: { symbol?: string; name?: string | null }[];
+  pagination?: { hasNextPage?: boolean };
+}
+
+interface DividendsData {
+  cashDividends?: {
+    label?: string | null;
+    rate?: number | null;
+    lastDatePrior?: string | null;
+    exDate?: string | null;
+    paymentDate?: string | null;
+    relatedTo?: string | null;
+  }[];
+  stockDividends?: {
+    label?: string | null;
+    factor?: number | null;
+    completeFactor?: string | null;
+    lastDatePrior?: string | null;
+    exDate?: string | null;
+  }[];
+}
+
+interface BalanceSheetItem {
+  endDate?: string | null;
+  totalAssets?: number | null;
+  totalLiab?: number | null;
+  shareholdersEquity?: number | null;
+  totalStockholderEquity?: number | null;
+  cash?: number | null;
+}
+
+const SUBTYPE_TO_ASSET: Record<string, BrapiAssetType> = {
+  stock: "stock",
+  unit: "unit",
+  fii: "fii",
+  etf: "etf",
+  bdr: "bdr",
+  "fi-infra": "fund",
+  "fi-agro": "fund",
+  fip: "fund",
+  fidc: "fund",
+};
+
+const CATALOG_PAGE_SIZE = 2000;
+const SERVICE = "brapi";
+
+const toDay = (value: string | number | null | undefined): string | null => {
+  if (value === null || value === undefined || value === "") return null;
+  const date = typeof value === "number" ? new Date(value * 1000) : new Date(value);
+  return Number.isNaN(date.getTime()) ? null : dayKeyInSaoPaulo(date);
+};
+const toText = (value: string | null | undefined): string | null =>
+  value === null || value === undefined || value.trim() === "" ? null : value;
+const toPercent = (value: number | null | undefined): string | null =>
+  typeof value === "number" && Number.isFinite(value) ? dec(value).toFixed(2) : null;
+const toDecimalText = (value: number | null | undefined): string | null =>
+  typeof value === "number" && Number.isFinite(value) ? dec(value).toString() : null;
+
+function chunk<T>(items: T[], size: number): T[][] {
+  const chunks: T[][] = [];
+  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
+  return chunks;
+}
+
+/** Roda as tarefas com no máximo `limit` simultâneas, mantendo a ordem dos resultados. */
+async function mapLimited<T, R>(
+  items: T[],
+  limit: number,
+  fn: (item: T) => Promise<R>,
+): Promise<R[]> {
+  const results = new Array<R>(items.length);
+  let next = 0;
+  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
+    while (next < items.length) {
+      const index = next++;
+      results[index] = await fn(items[index]!);
+    }
+  });
+  await Promise.all(workers);
+  return results;
+}
+
+function toQuote(
+  requestedSymbol: string,
+  symbol: string,
+  data: QuoteData,
+  name?: string | null,
+): BrapiQuote {
+  const time = data.regularMarketTime;
+  const quotedAt =
+    time === null || time === undefined || time === ""
+      ? null
+      : new Date(typeof time === "number" ? time * 1000 : time);
+  return {
+    requestedSymbol,
+    symbol,
+    name: toText(name ?? data.longName ?? data.shortName),
+    currency: data.currency ?? "BRL",
+    priceCents: reaisToCents(data.regularMarketPrice),
+    previousCloseCents: reaisToCents(data.regularMarketPreviousClose),
+    dayHighCents: reaisToCents(data.regularMarketDayHigh),
+    dayLowCents: reaisToCents(data.regularMarketDayLow),
+    week52HighCents: reaisToCents(data.fiftyTwoWeekHigh),
+    week52LowCents: reaisToCents(data.fiftyTwoWeekLow),
+    changePercent: toPercent(data.regularMarketChangePercent),
+    quotedAt: quotedAt && !Number.isNaN(quotedAt.getTime()) ? quotedAt : null,
+  };
+}
+
+function toPoints(raw: RawPoint[] | null | undefined): BrapiHistoryPoint[] {
+  const points: BrapiHistoryPoint[] = [];
+  for (const point of raw ?? []) {
+    const date = toDay(point.date);
+    if (!date) continue;
+    points.push({
+      date,
+      closeCents: reaisToCents(point.close),
+      adjustedClose: toDecimalText(point.adjustedClose),
+    });
+  }
+  // A Brapi devolve do mais recente para o mais antigo por padrão.
+  return points.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
 }
 
 @Injectable()
-export class NotImplementedBrapiClient implements BrapiClient {
-  getQuotes(): Promise<BrapiQuote[]> {
-    throw new NotImplementedError("brapi", "getQuotes");
+export class HttpBrapiClient extends BrapiClient {
+  readonly plan: BrapiPlan;
+  readonly capabilities: BrapiCapabilities;
+  private readonly baseUrl: string;
+  private readonly token: string | undefined;
+
+  constructor(
+    config: AppConfig,
+    @Inject(HTTP_FETCH) private readonly fetchFn: FetchFn,
+  ) {
+    super();
+    this.plan = config.get("BRAPI_PLAN");
+    this.capabilities = BRAPI_CAPABILITIES[this.plan];
+    this.baseUrl = config.get("BRAPI_BASE_URL").replace(/\/$/, "");
+    this.token = config.get("BRAPI_TOKEN");
   }
-  searchTickers(): Promise<BrapiTickerSearchResult[]> {
-    throw new NotImplementedError("brapi", "searchTickers");
+
+  async getQuotes(symbols: string[]): Promise<BrapiQuote[]> {
+    const batches = chunk([...new Set(symbols)], this.capabilities.maxSymbolsPerRequest);
+    const results = await mapLimited(
+      batches,
+      this.capabilities.maxConcurrentRequests,
+      async (batch) => {
+        try {
+          const body = await this.get<Wrapped<QuoteData>>("/v2/stocks/quote", {
+            symbols: batch.join(","),
+          });
+          return (body.results ?? []).flatMap((item) =>
+            item.data && item.symbol
+              ? [toQuote(item.requestedSymbol ?? item.symbol, item.symbol, item.data)]
+              : [],
+          );
+        } catch (error) {
+          // 404: nenhum ticker do lote tem cotação.
+          if (isUpstreamError(error, "not_found")) return [];
+          throw error;
+        }
+      },
+    );
+    return results.flat();
   }
-  getHistory(): Promise<BrapiHistoryPoint[]> {
-    throw new NotImplementedError("brapi", "getHistory");
+
+  async getCryptoQuotes(coins: string[]): Promise<BrapiQuote[]> {
+    if (!this.capabilities.crypto || coins.length === 0) return [];
+    const batches = chunk([...new Set(coins)], this.capabilities.maxSymbolsPerRequest);
+    const results = await mapLimited(
+      batches,
+      this.capabilities.maxConcurrentRequests,
+      async (batch) => {
+        const body = await this.get<{ coins?: CryptoCoin[] }>("/v2/crypto", {
+          coin: batch.join(","),
+          currency: "BRL",
+        });
+        return (body.coins ?? []).flatMap((coin) =>
+          coin.coin ? [toQuote(coin.coin, coin.coin, coin, coin.coinName)] : [],
+        );
+      },
+    );
+    return results.flat();
+  }
+
+  async listCatalog(): Promise<BrapiCatalogEntry[]> {
+    const entries = new Map<string, BrapiCatalogEntry>();
+    for (let page = 1; ; page += 1) {
+      const body = await this.get<TickersPage>("/v2/tickers", {
+        page: String(page),
+        limit: String(CATALOG_PAGE_SIZE),
+        sortBy: "symbol",
+        sortOrder: "asc",
+      });
+      for (const item of body.results ?? []) {
+        if (!item.symbol) continue;
+        entries.set(item.symbol, {
+          symbol: item.symbol,
+          name: toText(item.name) ?? item.symbol,
+          longName: toText(item.longName),
+          assetType: SUBTYPE_TO_ASSET[item.subType ?? ""] ?? "stock",
+          sector: toText(item.sector),
+          logoUrl: toText(item.logoUrl),
+          currency: item.currency ?? "BRL",
+          isActive: item.isActive ?? true,
+        });
+      }
+      for (const index of body.indexes ?? []) {
+        if (!index.symbol) continue;
+        entries.set(index.symbol, {
+          symbol: index.symbol,
+          name: toText(index.name) ?? index.symbol,
+          longName: null,
+          assetType: "index",
+          sector: null,
+          logoUrl: null,
+          currency: "BRL",
+          isActive: true,
+        });
+      }
+      if (!body.pagination?.hasNextPage) break;
+    }
+
+    if (this.capabilities.crypto) {
+      const body = await this.get<{ coins?: string[] }>("/v2/crypto/available", {});
+      for (const coin of body.coins ?? []) {
+        if (entries.has(coin)) continue;
+        entries.set(coin, {
+          symbol: coin,
+          name: coin,
+          longName: null,
+          assetType: "crypto",
+          sector: null,
+          logoUrl: null,
+          currency: "BRL",
+          isActive: true,
+        });
+      }
+    }
+    return [...entries.values()];
+  }
+
+  async getHistory(symbol: string, range: BrapiHistoryRange): Promise<BrapiHistoryPoint[]> {
+    try {
+      const body = await this.get<Wrapped<{ historicalDataPrice?: RawPoint[] }>>(
+        "/v2/stocks/historical",
+        {
+          symbols: symbol,
+          range,
+          interval: "1d",
+        },
+      );
+      return toPoints(body.results?.[0]?.data?.historicalDataPrice);
+    } catch (error) {
+      if (isUpstreamError(error, "not_found")) return [];
+      throw error;
+    }
+  }
+
+  async getCryptoHistory(coin: string, range: BrapiHistoryRange): Promise<BrapiHistoryPoint[]> {
+    if (!this.capabilities.crypto) throw this.notInPlan("crypto");
+    const body = await this.get<{ coins?: CryptoCoin[] }>("/v2/crypto", {
+      coin,
+      currency: "BRL",
+      range,
+      interval: "1d",
+    });
+    return toPoints(body.coins?.[0]?.historicalDataPrice);
+  }
+
+  async getDividends(symbol: string): Promise<BrapiDividends> {
+    if (!this.capabilities.dividends) throw this.notInPlan("dividends");
+    try {
+      const body = await this.get<Wrapped<DividendsData>>("/v2/stocks/dividends", {
+        symbols: symbol,
+      });
+      const data = body.results?.[0]?.data;
+      return {
+        cash: (data?.cashDividends ?? []).flatMap((item) => {
+          const rate = toDecimalText(item.rate);
+          return rate === null
+            ? []
+            : [
+                {
+                  label: item.label ?? "PROVENTO",
+                  ratePerShare: rate,
+                  lastDatePrior: toDay(item.lastDatePrior),
+                  exDate: toDay(item.exDate),
+                  paymentDate: toDay(item.paymentDate),
+                  relatedTo: toText(item.relatedTo),
+                },
+              ];
+        }),
+        events: (data?.stockDividends ?? []).flatMap((item) => {
+          const factor = toDecimalText(item.factor);
+          return factor === null
+            ? []
+            : [
+                {
+                  label: item.label ?? "EVENTO",
+                  factor,
+                  description: toText(item.completeFactor),
+                  lastDatePrior: toDay(item.lastDatePrior),
+                  exDate: toDay(item.exDate),
+                },
+              ];
+        }),
+      };
+    } catch (error) {
+      // 400: o ticker não é ação (ex.: FII); 404: sem proventos registrados.
+      if (isUpstreamError(error, "not_found", "bad_request")) return { cash: [], events: [] };
+      throw error;
+    }
+  }
+
+  async getLatestBalanceSheet(symbol: string): Promise<BrapiBalanceSheet | null> {
+    if (!this.capabilities.balanceSheet) throw this.notInPlan("balance-sheet");
+    try {
+      const body = await this.get<Wrapped<BalanceSheetItem[] | null>>("/v2/stocks/balance-sheet", {
+        symbols: symbol,
+        period: "annual",
+      });
+      const items = (body.results?.[0]?.data ?? []).filter((item) => item.endDate);
+      items.sort((a, b) => (a.endDate! < b.endDate! ? 1 : -1));
+      const latest = items[0];
+      if (!latest?.endDate) return null;
+      return {
+        endDate: latest.endDate.slice(0, 10),
+        totalAssetsCents: reaisToCents(latest.totalAssets),
+        totalLiabilitiesCents: reaisToCents(latest.totalLiab),
+        equityCents: reaisToCents(latest.shareholdersEquity ?? latest.totalStockholderEquity),
+        cashCents: reaisToCents(latest.cash),
+      };
+    } catch (error) {
+      if (isUpstreamError(error, "not_found", "bad_request")) return null;
+      throw error;
+    }
+  }
+
+  private notInPlan(feature: string): UpstreamError {
+    return new UpstreamError(SERVICE, "plan", null, `${feature} não está no plano ${this.plan}`);
+  }
+
+  private get<T>(path: string, query: Record<string, string>): Promise<T> {
+    const url = new URL(this.baseUrl + path);
+    for (const [key, value] of Object.entries(query)) url.searchParams.set(key, value);
+    const headers: Record<string, string> = this.token
+      ? { Authorization: `Bearer ${this.token}` }
+      : {};
+    return getJson<T>(this.fetchFn, SERVICE, url.toString(), { headers });
   }
 }

@@ -1,0 +1,46 @@
+{
+  "coins": [
+    {
+      "currency": "BRL",
+      "currencyRateFromUSD": 5.41,
+      "coinName": "Bitcoin",
+      "coinImageUrl": "https://icons.brapi.dev/icons/BTC.svg",
+      "coin": "BTC",
+      "regularMarketChange": -3120.5,
+      "regularMarketPrice": 612345.67,
+      "regularMarketChangePercent": -0.507,
+      "regularMarketDayLow": 605000.1,
+      "regularMarketDayHigh": 618900,
+      "regularMarketDayRange": "605000.1 - 618900",
+      "regularMarketVolume": 41234567890,
+      "marketCap": 12123456789012,
+      "regularMarketTime": "2026-10-20T12:39:00.000Z",
+      "usedInterval": "1d",
+      "usedRange": "5d",
+      "historicalDataPrice": [
+        {
+          "date": 1792378800,
+          "open": 615000,
+          "high": 618900,
+          "low": 605000.1,
+          "close": 612345.67,
+          "volume": 1,
+          "adjustedClose": 612345.67
+        },
+        {
+          "date": 1792292400,
+          "open": 610000,
+          "high": 616000,
+          "low": 609000,
+          "close": 615466.17,
+          "volume": 1,
+          "adjustedClose": 615466.17
+        }
+      ],
+      "validRanges": ["1d", "5d", "1mo", "3mo", "6mo", "1y", "2y", "5y", "10y", "ytd", "max"],
+      "validIntervals": ["1d"]
+    }
+  ],
+  "requestedAt": "2026-10-20T12:40:02.000Z",
+  "took": 1
+}

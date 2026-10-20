@@ -1,7 +1,9 @@
 export * from "./anthropic/anthropic.client";
+export * from "./bcb/bcb-sgs.client";
 export * from "./brapi/brapi.client";
 export * from "./email/email.client";
 export * from "./fipe/fipe.client";
+export * from "./http";
 export { IntegrationsModule } from "./integrations.module";
 export * from "./malvo/malvo.client";
 export { NotImplementedError } from "./not-implemented.error";

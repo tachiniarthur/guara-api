@@ -1,0 +1,44 @@
+{
+  "results": [
+    {
+      "requestedSymbol": "PETR4",
+      "symbol": "PETR4",
+      "changed": false,
+      "data": {
+        "usedInterval": "1d",
+        "usedRange": "5d",
+        "historicalDataPrice": [
+          {
+            "date": 1792378800,
+            "open": 59.3,
+            "high": 59.3,
+            "low": 57.95,
+            "close": 58,
+            "volume": 35174800,
+            "adjustedClose": 58
+          },
+          {
+            "date": 1792119600,
+            "open": 57.66,
+            "high": 59.68,
+            "low": 57.53,
+            "close": 59.68,
+            "volume": 56820400,
+            "adjustedClose": 59.68
+          },
+          {
+            "date": 1792033200,
+            "open": 57.6,
+            "high": 58.09,
+            "low": 57.09,
+            "close": 57.36,
+            "volume": 37576500,
+            "adjustedClose": 57.36
+          }
+        ]
+      }
+    }
+  ],
+  "requestedAt": "2026-10-20T12:39:35.199Z",
+  "took": 1
+}

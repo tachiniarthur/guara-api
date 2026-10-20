@@ -1,0 +1,31 @@
+{
+  "results": [
+    {
+      "requestedSymbol": "PETR4",
+      "symbol": "PETR4",
+      "changed": false,
+      "data": {
+        "shortName": "PETR4",
+        "longName": "Petroleo Brasileiro SA Pfd",
+        "currency": "BRL",
+        "regularMarketPrice": 58,
+        "regularMarketDayHigh": 59.3,
+        "regularMarketDayLow": 57.95,
+        "regularMarketDayRange": "57.95 - 59.3",
+        "regularMarketChange": -1.68,
+        "regularMarketChangePercent": -2.82,
+        "regularMarketTime": "2026-10-20T12:38:30.000Z",
+        "marketCap": 788375100475,
+        "regularMarketVolume": 35174800,
+        "regularMarketPreviousClose": 59.68,
+        "regularMarketOpen": 59.3,
+        "fiftyTwoWeekRange": "29.47 - 59.68",
+        "fiftyTwoWeekLow": 29.47,
+        "fiftyTwoWeekHigh": 59.68,
+        "logourl": "https://icons.brapi.dev/icons/PETR4.svg"
+      }
+    }
+  ],
+  "requestedAt": "2026-10-20T12:39:34.937Z",
+  "took": 0
+}
