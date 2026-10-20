@@ -1,0 +1,37 @@
+{
+  "results": [
+    {
+      "requestedSymbol": "PETR4",
+      "symbol": "PETR4",
+      "changed": false,
+      "data": [
+        {
+          "type": "yearly",
+          "endDate": "2024-12-31",
+          "cash": 20254000000,
+          "totalAssets": 1124797000000,
+          "totalLiab": 757283000000,
+          "shareholdersEquity": 367514000000,
+          "totalStockholderEquity": null,
+          "loansAndFinancing": 68783000000,
+          "longTermLoansAndFinancing": 304684000000,
+          "totalCurrentAssets": 135212000000
+        },
+        {
+          "type": "yearly",
+          "endDate": "2025-12-31",
+          "cash": 35608000000,
+          "totalAssets": 1223389000000,
+          "totalLiab": 805802000000,
+          "shareholdersEquity": 417587000000,
+          "totalStockholderEquity": null,
+          "loansAndFinancing": 67253000000,
+          "longTermLoansAndFinancing": 316772000000,
+          "totalCurrentAssets": 140026000000
+        }
+      ]
+    }
+  ],
+  "requestedAt": "2026-10-20T12:39:35.930Z",
+  "took": 1
+}

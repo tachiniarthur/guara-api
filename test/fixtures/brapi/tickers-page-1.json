@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "symbol": "ITUB4",
+      "name": "ITAU UNIBANCO HOLDING S.A.",
+      "longName": "Itau Unibanco Holding SA Pfd",
+      "assetType": "stock",
+      "subType": "stock",
+      "exchange": "B3",
+      "currency": "BRL",
+      "sector": "Finance",
+      "subsector": "Bancos",
+      "isActive": true,
+      "logoUrl": "https://icons.brapi.dev/icons/ITUB4.svg"
+    },
+    {
+      "symbol": "KNRI11",
+      "name": "KINEA RENDA IMOBILIÁRIA FDO INV IMOB",
+      "longName": null,
+      "assetType": "fund",
+      "subType": "fii",
+      "exchange": "B3",
+      "currency": "BRL",
+      "sector": "Miscellaneous",
+      "subsector": "",
+      "isActive": true,
+      "logoUrl": "https://icons.brapi.dev/icons/KNRI11.svg"
+    }
+  ],
+  "indexes": [{ "symbol": "^BVSP", "name": "IBOVESPA", "exchange": "B3", "assetType": "index" }],
+  "pagination": { "page": 1, "limit": 2, "totalItems": 4, "totalPages": 2, "hasNextPage": true },
+  "requestedAt": "2026-10-20T12:40:00.000Z",
+  "took": 3
+}

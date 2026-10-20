@@ -1,0 +1,56 @@
+{
+  "results": [
+    {
+      "requestedSymbol": "VALE3",
+      "symbol": "VALE3",
+      "changed": false,
+      "data": {
+        "shortName": "VALE3",
+        "longName": "Vale S.A.",
+        "currency": "BRL",
+        "regularMarketPrice": 66.36,
+        "regularMarketDayHigh": 67.55,
+        "regularMarketDayLow": 66.23,
+        "regularMarketDayRange": "66.23 - 67.55",
+        "regularMarketChange": 0.15,
+        "regularMarketChangePercent": 0.23,
+        "regularMarketTime": "2026-10-20T12:39:30.000Z",
+        "marketCap": 264480035191.99997,
+        "regularMarketVolume": 15088100,
+        "regularMarketPreviousClose": 66.21,
+        "regularMarketOpen": 66.78,
+        "fiftyTwoWeekRange": "60.57 - 91.62",
+        "fiftyTwoWeekLow": 60.57,
+        "fiftyTwoWeekHigh": 91.62,
+        "logourl": "https://icons.brapi.dev/icons/VALE3.svg"
+      }
+    },
+    {
+      "requestedSymbol": "ITUB4",
+      "symbol": "ITUB4",
+      "changed": false,
+      "data": {
+        "shortName": "ITUB4",
+        "longName": "Itau Unibanco Holding SA Pfd",
+        "currency": "BRL",
+        "regularMarketPrice": 47.9,
+        "regularMarketDayHigh": 48.75,
+        "regularMarketDayLow": 47.71,
+        "regularMarketDayRange": "47.71 - 48.75",
+        "regularMarketChange": -0.19,
+        "regularMarketChangePercent": -0.4,
+        "regularMarketTime": "2026-10-20T12:39:30.000Z",
+        "marketCap": 548990942094.00006,
+        "regularMarketVolume": 23461000,
+        "regularMarketPreviousClose": 48.09,
+        "regularMarketOpen": 48.3,
+        "fiftyTwoWeekRange": "36.6763849 - 50.85",
+        "fiftyTwoWeekLow": 36.6763849,
+        "fiftyTwoWeekHigh": 50.85,
+        "logourl": "https://icons.brapi.dev/icons/ITUB4.svg"
+      }
+    }
+  ],
+  "requestedAt": "2026-10-20T12:39:36.567Z",
+  "took": 1
+}

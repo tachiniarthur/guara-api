@@ -4,6 +4,7 @@
  */
 export const QueueName = {
   SYSTEM: "system",
+  MARKET: "market",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -14,3 +15,10 @@ export const SystemJob = {
 export interface PingJobData {
   requestedAt: string;
 }
+
+export const MarketJob = {
+  /** Atualiza o cache das cotações dos tickers que algum módulo acompanha (carteira, alertas). */
+  REFRESH_QUOTES: "refresh-quotes",
+  /** Sincroniza `asset_catalog` com a lista de tickers da Brapi. */
+  SYNC_ASSET_CATALOG: "sync-asset-catalog",
+} as const;

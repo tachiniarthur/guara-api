@@ -19,6 +19,16 @@ describe("parseEnv", () => {
     expect(env.SUPABASE_JWT_ISSUER).toBe("http://127.0.0.1:54321/auth/v1");
     expect(env.DATABASE_SERVICE_URL).toBe(valid.DATABASE_URL);
     expect(env.DATABASE_POOL_MODE).toBe("session");
+    expect(env.BRAPI_PLAN).toBe("free");
+    expect(env.BRAPI_BASE_URL).toBe("https://brapi.dev/api");
+    expect(env.BCB_SGS_BASE_URL).toBe("https://api.bcb.gov.br/dados/serie");
+    expect(env.SCHEDULER_ENABLED).toBe(true);
+  });
+
+  it("lê SCHEDULER_ENABLED como booleano e rejeita plano da Brapi desconhecido", () => {
+    expect(parseEnv({ ...valid, SCHEDULER_ENABLED: "false" }).SCHEDULER_ENABLED).toBe(false);
+    expect(() => parseEnv({ ...valid, SCHEDULER_ENABLED: "0" })).toThrow(/SCHEDULER_ENABLED/);
+    expect(() => parseEnv({ ...valid, BRAPI_PLAN: "enterprise" })).toThrow(/BRAPI_PLAN/);
   });
 
   describe("DATABASE_POOL_MODE", () => {

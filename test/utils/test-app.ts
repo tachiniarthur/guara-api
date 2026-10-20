@@ -9,13 +9,19 @@ import { createTestAuth } from "@/common/auth/testing";
 
 export type TestAuth = Awaited<ReturnType<typeof createTestAuth>>;
 
+/** Provider trocado por um valor no teste (ex.: `[HTTP_FETCH, fixtureFetch().fetchFn]`). */
+export type ProviderOverride = [token: unknown, value: unknown];
+
 /** Sobe a aplicação HTTP completa (mesmo pipeline do main.ts) com JWT de teste. */
-export async function createTestApp(): Promise<{ app: INestApplication; auth: TestAuth }> {
+export async function createTestApp(
+  overrides: ProviderOverride[] = [],
+): Promise<{ app: INestApplication; auth: TestAuth }> {
   const auth = await createTestAuth();
-  const moduleRef = await Test.createTestingModule({ imports: [AppModule] })
+  let builder = Test.createTestingModule({ imports: [AppModule] })
     .overrideProvider(TokenVerifier)
-    .useValue(auth.verifier)
-    .compile();
+    .useValue(auth.verifier);
+  for (const [token, value] of overrides) builder = builder.overrideProvider(token).useValue(value);
+  const moduleRef = await builder.compile();
   const app = moduleRef.createNestApplication({ logger: ["error", "warn"] });
   configureHttpApp(app);
   await app.init();

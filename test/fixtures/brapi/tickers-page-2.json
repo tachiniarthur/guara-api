@@ -1,0 +1,34 @@
+{
+  "results": [
+    {
+      "symbol": "BOVA11",
+      "name": "ISHARES BOVESPA FUNDO DE INDICE",
+      "longName": "iShares Ibovespa Fundo de Índice",
+      "assetType": "fund",
+      "subType": "etf",
+      "exchange": "B3",
+      "currency": "BRL",
+      "sector": null,
+      "subsector": null,
+      "isActive": true,
+      "logoUrl": null
+    },
+    {
+      "symbol": "TAEE11",
+      "name": "TRANSMISSORA ALIANÇA DE ENERGIA ELÉTRICA S.A.",
+      "longName": "Transmissora Alianca de Energia Eletrica SA Units",
+      "assetType": "stock",
+      "subType": "unit",
+      "exchange": "B3",
+      "currency": "BRL",
+      "sector": "Utilities",
+      "subsector": "Energia Elétrica",
+      "isActive": false,
+      "logoUrl": "https://icons.brapi.dev/icons/TAEE11.svg"
+    }
+  ],
+  "indexes": [],
+  "pagination": { "page": 2, "limit": 2, "totalItems": 4, "totalPages": 2, "hasNextPage": false },
+  "requestedAt": "2026-10-20T12:40:01.000Z",
+  "took": 2
+}

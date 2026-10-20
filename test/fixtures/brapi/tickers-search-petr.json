@@ -1,0 +1,53 @@
+{
+  "results": [
+    {
+      "symbol": "PETR4",
+      "name": "PETROLEO BRASILEIRO S.A. PETROBRAS",
+      "longName": "Petroleo Brasileiro SA Pfd",
+      "assetType": "stock",
+      "subType": "stock",
+      "exchange": "B3",
+      "currency": "BRL",
+      "sector": "Energy Minerals",
+      "subsector": "Petróleo e Gás Integrado",
+      "isActive": true,
+      "logoUrl": "https://icons.brapi.dev/icons/PETR4.svg"
+    },
+    {
+      "symbol": "PETR3",
+      "name": "PETROLEO BRASILEIRO S.A. PETROBRAS",
+      "longName": "Petroleo Brasileiro SA",
+      "assetType": "stock",
+      "subType": "stock",
+      "exchange": "B3",
+      "currency": "BRL",
+      "sector": "Energy Minerals",
+      "subsector": "Exploração. Refino e Distribuição",
+      "isActive": true,
+      "logoUrl": "https://icons.brapi.dev/icons/PETR3.svg"
+    },
+    {
+      "symbol": "RECV3",
+      "name": "PETRORECÔNCAVO S.A.",
+      "longName": "Petroreconcavo SA",
+      "assetType": "stock",
+      "subType": "stock",
+      "exchange": "B3",
+      "currency": "BRL",
+      "sector": "Energy Minerals",
+      "subsector": "Exploração e Produção de Petróleo",
+      "isActive": true,
+      "logoUrl": "https://icons.brapi.dev/icons/RECV3.svg"
+    }
+  ],
+  "indexes": [],
+  "pagination": {
+    "page": 1,
+    "limit": 3,
+    "totalItems": 9,
+    "totalPages": 3,
+    "hasNextPage": true
+  },
+  "requestedAt": "2026-10-20T12:39:35.491Z",
+  "took": 58
+}
