@@ -6,6 +6,7 @@ export const QueueName = {
   SYSTEM: "system",
   MARKET: "market",
   NOTIFICATIONS: "notifications",
+  PORTFOLIO: "portfolio",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -38,3 +39,8 @@ export interface SendNotificationJobData {
 export interface CheckPushReceiptsJobData {
   deliveryId: string;
 }
+
+export const PortfolioJob = {
+  /** Grava a foto diária do patrimônio de cada usuário com posição (base da evolução). */
+  SNAPSHOT: "snapshot-portfolio",
+} as const;

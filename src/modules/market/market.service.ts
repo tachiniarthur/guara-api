@@ -120,6 +120,22 @@ export class MarketService {
     };
   }
 
+  /** CDI diário (% ao dia) desde `from`, para comparar a carteira. Fonte fora do ar: `null`. */
+  async cdiDailySince(
+    from: string,
+    now = new Date(),
+  ): Promise<{ date: string; value: string }[] | null> {
+    try {
+      return await this.data.cdiDailySince(from, now);
+    } catch (error) {
+      if (isUpstreamError(error)) {
+        this.logger.warn({ kind: error.kind, status: error.status }, "CDI indisponível");
+        return null;
+      }
+      throw error;
+    }
+  }
+
   async getHistory(
     userId: string,
     symbol: string,

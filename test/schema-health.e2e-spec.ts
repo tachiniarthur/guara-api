@@ -22,6 +22,10 @@ import postgres from "postgres";
 const UPDATED_AT_EXEMPT: Record<string, string> = {
   investor_profile_assessments:
     "histórico de suitability: refazer o questionário grava uma linha nova; authenticated só tem SELECT e INSERT",
+  investment_movements:
+    "evento de aporte/resgate: corrigir a posição é um PATCH nela, não no evento; authenticated só tem SELECT e INSERT",
+  portfolio_snapshots:
+    "foto diária do patrimônio gravada pelo worker uma vez por dia (on conflict do nothing); authenticated só tem SELECT",
 };
 
 type Executor = postgres.Sql | postgres.TransactionSql;

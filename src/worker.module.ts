@@ -6,6 +6,7 @@ import { ServiceDatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule, SystemProcessor } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
+import { InvestmentsWorkerModule } from "@/modules/investments/investments-worker.module";
 import { MarketWorkerModule } from "@/modules/market/market-worker.module";
 import { NotificationsWorkerModule } from "@/modules/notifications/notifications-worker.module";
 
@@ -24,6 +25,7 @@ import { NotificationsWorkerModule } from "@/modules/notifications/notifications
     IntegrationsModule,
     MarketWorkerModule,
     NotificationsWorkerModule,
+    InvestmentsWorkerModule,
   ],
   providers: [SystemProcessor],
 })

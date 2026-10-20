@@ -1,0 +1,180 @@
+import { Injectable } from "@nestjs/common";
+import { and, asc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { type DbExecutor, schema } from "@/infra/database";
+
+const { investmentPositions, investmentMovements, portfolioSnapshots } = schema;
+
+export type PositionRow = typeof investmentPositions.$inferSelect;
+export type NewPosition = Omit<
+  typeof investmentPositions.$inferInsert,
+  "id" | "userId" | "createdAt" | "updatedAt"
+>;
+export type PositionPatch = Partial<NewPosition>;
+export type MovementRow = typeof investmentMovements.$inferSelect;
+export type NewMovement = Omit<
+  typeof investmentMovements.$inferInsert,
+  "id" | "userId" | "createdAt"
+>;
+export type SnapshotRow = typeof portfolioSnapshots.$inferSelect;
+export type NewSnapshot = Omit<typeof portfolioSnapshots.$inferInsert, "id" | "createdAt">;
+
+/**
+ * SQL da carteira. Todo método recebe o executor (do `withUser()` no HTTP, do `ServiceDatabase`
+ * no worker) e filtra por `userId` explicitamente, além do RLS.
+ */
+@Injectable()
+export class InvestmentsRepository {
+  listPositions(db: DbExecutor, userId: string): Promise<PositionRow[]> {
+    return db
+      .select()
+      .from(investmentPositions)
+      .where(eq(investmentPositions.userId, userId))
+      .orderBy(asc(investmentPositions.createdAt), asc(investmentPositions.id));
+  }
+
+  async findPosition(db: DbExecutor, userId: string, id: string): Promise<PositionRow | null> {
+    const [row] = await db
+      .select()
+      .from(investmentPositions)
+      .where(and(eq(investmentPositions.userId, userId), eq(investmentPositions.id, id)));
+    return row ?? null;
+  }
+
+  /** Trava a posição até o fim da transação (movimentações concorrentes não se perdem). */
+  async lockPosition(db: DbExecutor, userId: string, id: string): Promise<PositionRow | null> {
+    const [row] = await db
+      .select()
+      .from(investmentPositions)
+      .where(and(eq(investmentPositions.userId, userId), eq(investmentPositions.id, id)))
+      .for("update");
+    return row ?? null;
+  }
+
+  async insertPosition(db: DbExecutor, userId: string, values: NewPosition): Promise<PositionRow> {
+    const [row] = await db
+      .insert(investmentPositions)
+      .values({ ...values, userId })
+      .returning();
+    return row!;
+  }
+
+  async updatePosition(
+    db: DbExecutor,
+    userId: string,
+    id: string,
+    patch: PositionPatch,
+  ): Promise<PositionRow | null> {
+    const [row] = await db
+      .update(investmentPositions)
+      .set(patch)
+      .where(and(eq(investmentPositions.userId, userId), eq(investmentPositions.id, id)))
+      .returning();
+    return row ?? null;
+  }
+
+  async deletePosition(db: DbExecutor, userId: string, id: string): Promise<boolean> {
+    const rows = await db
+      .delete(investmentPositions)
+      .where(and(eq(investmentPositions.userId, userId), eq(investmentPositions.id, id)))
+      .returning({ id: investmentPositions.id });
+    return rows.length > 0;
+  }
+
+  async insertMovement(db: DbExecutor, userId: string, values: NewMovement): Promise<MovementRow> {
+    const [row] = await db
+      .insert(investmentMovements)
+      .values({ ...values, userId })
+      .returning();
+    return row!;
+  }
+
+  /** Movimentações entre `from` e `to` (inclusive), em ordem de data. */
+  listMovements(
+    db: DbExecutor,
+    userId: string,
+    from: string | null,
+    to: string,
+  ): Promise<MovementRow[]> {
+    return db
+      .select()
+      .from(investmentMovements)
+      .where(
+        and(
+          eq(investmentMovements.userId, userId),
+          from === null ? undefined : gte(investmentMovements.occurredOn, from),
+          lte(investmentMovements.occurredOn, to),
+        ),
+      )
+      .orderBy(asc(investmentMovements.occurredOn), asc(investmentMovements.createdAt));
+  }
+
+  /** Soma de aportes e resgates no intervalo, por tipo. */
+  async sumMovements(
+    db: DbExecutor,
+    userId: string,
+    from: string,
+    to: string,
+  ): Promise<{ contributionCents: number; redemptionCents: number }> {
+    const [row] = await db
+      .select({
+        contribution: sql<string>`coalesce(sum(${investmentMovements.amountCents}) filter (where ${investmentMovements.kind} = 'contribution'), 0)`,
+        redemption: sql<string>`coalesce(sum(${investmentMovements.amountCents}) filter (where ${investmentMovements.kind} = 'redemption'), 0)`,
+      })
+      .from(investmentMovements)
+      .where(
+        and(
+          eq(investmentMovements.userId, userId),
+          gte(investmentMovements.occurredOn, from),
+          lte(investmentMovements.occurredOn, to),
+        ),
+      );
+    return {
+      contributionCents: Number(row?.contribution ?? 0),
+      redemptionCents: Number(row?.redemption ?? 0),
+    };
+  }
+
+  /** Fotos diárias a partir de `from` (ou todas), em ordem de data. */
+  listSnapshots(db: DbExecutor, userId: string, from: string | null): Promise<SnapshotRow[]> {
+    return db
+      .select()
+      .from(portfolioSnapshots)
+      .where(
+        and(
+          eq(portfolioSnapshots.userId, userId),
+          from === null ? undefined : gte(portfolioSnapshots.snapshotDate, from),
+        ),
+      )
+      .orderBy(asc(portfolioSnapshots.snapshotDate));
+  }
+
+  /** Grava a foto do dia; se já existe, mantém a primeira (tabela só de inserção). */
+  async insertSnapshot(db: DbExecutor, values: NewSnapshot): Promise<boolean> {
+    const rows = await db
+      .insert(portfolioSnapshots)
+      .values(values)
+      .onConflictDoNothing({ target: [portfolioSnapshots.userId, portfolioSnapshots.snapshotDate] })
+      .returning({ id: portfolioSnapshots.id });
+    return rows.length > 0;
+  }
+
+  /** Worker: usuários com ao menos uma posição, em páginas por id. */
+  async listUsersWithPositions(db: DbExecutor, afterUserId: string | null, limit: number) {
+    const rows = await db
+      .selectDistinct({ userId: investmentPositions.userId })
+      .from(investmentPositions)
+      .where(afterUserId === null ? undefined : sql`${investmentPositions.userId} > ${afterUserId}`)
+      .orderBy(asc(investmentPositions.userId))
+      .limit(limit);
+    return rows.map((row) => row.userId);
+  }
+
+  /** Worker: tickers de todas as posições (para o `refresh-quotes`). */
+  async listTrackedSymbols(db: DbExecutor): Promise<string[]> {
+    const rows = await db
+      .selectDistinct({ symbol: investmentPositions.symbol })
+      .from(investmentPositions)
+      .where(isNotNull(investmentPositions.symbol));
+    return rows.flatMap((row) => (row.symbol ? [row.symbol] : []));
+  }
+}

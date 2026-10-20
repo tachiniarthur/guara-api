@@ -110,6 +110,7 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
   `upsertJobScheduler` (idempotente) e desligados com `SCHEDULER_ENABLED=false`.
 - Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
   `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
+- Fila `portfolio`: `snapshot-portfolio` (todo dia às 21h de SP; foto diária do patrimônio).
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
   fonte de tickers e um ouvinte em `QuotedSymbolsRegistry`, em vez de o mercado importá-lo.
 
@@ -133,7 +134,9 @@ Corpos de requisição e resposta não são logados.
 Existem hoje `health`, `users`, `notifications` (aparelhos, preferências, inbox e entrega por
 push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
-`MarketWorkerModule` no worker) e as interfaces de `ai`. O andamento fase a fase está em
+`MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
+evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings` e as
+interfaces de `ai`. O andamento fase a fase está em
 [`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |

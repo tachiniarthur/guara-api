@@ -3,6 +3,7 @@ export {
   MarketJob,
   NotificationJob,
   type PingJobData,
+  PortfolioJob,
   QueueName,
   type SendNotificationJobData,
   SystemJob,

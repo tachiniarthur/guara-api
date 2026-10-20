@@ -13,7 +13,9 @@ import { LoggerModule } from "@/infra/logger";
 import { QueueModule } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
 import { AiModule } from "@/modules/ai";
+import { BelongingsModule } from "@/modules/belongings/belongings.module";
 import { HealthModule } from "@/modules/health/health.module";
+import { InvestmentsModule } from "@/modules/investments/investments.module";
 import { InvestorProfileModule } from "@/modules/investor-profile/investor-profile.module";
 import { MarketModule } from "@/modules/market/market.module";
 import { NotificationsModule } from "@/modules/notifications/notifications.module";
@@ -39,6 +41,8 @@ import { UsersModule } from "@/modules/users/users.module";
     OnboardingModule,
     InvestorProfileModule,
     MarketModule,
+    BelongingsModule,
+    InvestmentsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
