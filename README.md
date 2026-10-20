@@ -28,8 +28,8 @@ pnpm supabase gen signing-key --algorithm ES256 --append
 
 # 2. Supabase local (Postgres, Auth, Studio). Mostra as URLs e chaves no final.
 pnpm supabase start
-#    Para subir só o necessário para a API:
-#    pnpm supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,supavisor,mailpit
+#    Para subir só o necessário para a API (o supavisor, pooler na 54329, é usado pelos e2e):
+#    pnpm supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,mailpit
 
 # 3. Redis (filas e cache), publicado na porta 6380
 docker compose up -d
@@ -87,6 +87,10 @@ Localmente a API fala direto com o Postgres (`DATABASE_POOL_MODE=session`, o pad
 modo não suporta. Para a API e o worker, que são processos de vida longa, a recomendação do
 Supabase é a conexão direta ou o Session pooler (porta 5432); o modo transação é para ambientes
 serverless.
+
+O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
+(`[db.pooler]` em `supabase/config.toml`, porta 54329). Para apontar para outro pooler, use
+`E2E_POOLER_URL`.
 
 ## Scripts
 

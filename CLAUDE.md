@@ -25,7 +25,7 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - Pooler em modo transação (`DATABASE_POOL_MODE=transaction`): nada de estado de sessão (`set`
   sem `local`, advisory lock de sessão, `listen`, tabela temporária) e nada de SQL sem parâmetros
   fora de transação (o postgres-js faz pipelining dela e o Supavisor trava); use
-  `db.transaction()`.
+  `db.transaction()`. `test/pooler.e2e-spec.ts` cobre o `withUser()` nesse modo.
 - Tabela de usuário nova: `userIdColumn()`, `...timestamps`, `ownerPolicies()` e `.enableRLS()`
   no schema; na migração gerada, acrescente trigger `set_updated_at` e `GRANT` para
   `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`. A rede de segurança desse passo
