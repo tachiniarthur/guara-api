@@ -19,7 +19,10 @@ import postgres from "postgres";
  * Tabelas que só recebem inserções e por isso não têm `updated_at` nem trigger. Cada entrada
  * precisa de uma justificativa: a linha nunca é alterada depois de gravada.
  */
-const UPDATED_AT_EXEMPT: Record<string, string> = {};
+const UPDATED_AT_EXEMPT: Record<string, string> = {
+  investor_profile_assessments:
+    "histórico de suitability: refazer o questionário grava uma linha nova; authenticated só tem SELECT e INSERT",
+};
 
 type Executor = postgres.Sql | postgres.TransactionSql;
 
@@ -270,6 +273,7 @@ describe("saúde do schema public (e2e)", () => {
         );
       }
       const exempt = {
+        ...UPDATED_AT_EXEMPT,
         e2e_events: "só inserções",
         e2e_mutable: "exceção errada: a tabela tem updated_at",
         e2e_gone: "exceção velha",
