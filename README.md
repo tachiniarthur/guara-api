@@ -71,6 +71,8 @@ pnpm db:generate --name descricao_curta
 #    (veja o bloco final de 0000_init.sql).
 # 4. Aplique
 pnpm db:migrate
+# 5. Confira: o e2e test/schema-health aponta tabela sem RLS, policy, trigger ou com grant demais
+pnpm test:e2e
 # Navegar nos dados
 pnpm db:studio
 ```

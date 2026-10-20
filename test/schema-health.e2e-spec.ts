@@ -1,0 +1,137 @@
+/**
+ * Rede de segurança do passo manual das migrações: o drizzle-kit gera tabela, RLS e policies,
+ * mas o trigger de `updated_at` e os grants do papel `authenticated` são escritos à mão. Este
+ * teste lê o `pg_catalog` e falha apontando a tabela e a regra que ficou faltando.
+ */
+import postgres from "postgres";
+
+type Executor = postgres.Sql | postgres.TransactionSql;
+
+interface TableHealth {
+  name: string;
+  rls: boolean;
+  hasUserId: boolean;
+  missingOwnerPolicies: string[];
+  hasUpdatedAtTrigger: boolean;
+  forbiddenPrivileges: string[];
+}
+
+/** Expressão que `ownerPolicies()` gera, como o Postgres a devolve em `pg_get_expr`. */
+const OWNER_EXPRESSION = "(user_id = ( SELECT auth.uid() AS uid))";
+
+async function findSchemaViolations(
+  sql: Executor,
+): Promise<{ tables: string[]; violations: string[] }> {
+  const rows = await sql<TableHealth[]>`
+    select
+      c.relname as name,
+      c.relrowsecurity as rls,
+      exists (
+        select 1 from pg_attribute a
+        where a.attrelid = c.oid and a.attname = 'user_id' and a.attnum > 0 and not a.attisdropped
+      ) as "hasUserId",
+      array(
+        select cmd.name
+        from (values ('r', 'select'), ('a', 'insert'), ('w', 'update'), ('d', 'delete')) as cmd (code, name)
+        where not exists (
+          select 1 from pg_policy p
+          where p.polrelid = c.oid
+            and p.polcmd = cmd.code
+            and p.polpermissive
+            and 'authenticated'::regrole::oid = any (p.polroles)
+            and (cmd.code = 'a' or pg_get_expr(p.polqual, p.polrelid) = ${OWNER_EXPRESSION})
+            and (cmd.code in ('r', 'd') or pg_get_expr(p.polwithcheck, p.polrelid) = ${OWNER_EXPRESSION})
+        )
+      ) as "missingOwnerPolicies",
+      exists (
+        select 1 from pg_trigger t
+        where t.tgrelid = c.oid
+          and not t.tgisinternal
+          and t.tgenabled <> 'D'
+          and t.tgfoid = to_regprocedure('public.set_updated_at()')
+          -- tgtype: 1 = FOR EACH ROW, 2 = BEFORE, 16 = UPDATE
+          and t.tgtype & 19 = 19
+      ) as "hasUpdatedAtTrigger",
+      array(
+        select privilege
+        from unnest(array['TRUNCATE', 'REFERENCES', 'TRIGGER']) as privilege
+        where has_table_privilege('authenticated', c.oid, privilege)
+      ) as "forbiddenPrivileges"
+    from pg_class c
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
+    order by c.relname
+  `;
+
+  const violations: string[] = [];
+  for (const table of rows) {
+    const prefix = `tabela "${table.name}"`;
+    if (!table.rls) {
+      violations.push(`${prefix}: RLS desabilitado (falta .enableRLS() no schema)`);
+    }
+    if (table.hasUserId && table.missingOwnerPolicies.length > 0) {
+      violations.push(
+        `${prefix}: tem user_id, mas faltam as policies de dono ` +
+          `${table.missingOwnerPolicies.join(", ")} (use ownerPolicies() no schema)`,
+      );
+    }
+    if (!table.hasUpdatedAtTrigger) {
+      violations.push(
+        `${prefix}: sem o trigger BEFORE UPDATE FOR EACH ROW de public.set_updated_at() ` +
+          `(acrescente à mão na migração)`,
+      );
+    }
+    if (table.forbiddenPrivileges.length > 0) {
+      violations.push(
+        `${prefix}: o papel authenticated tem ${table.forbiddenPrivileges.join(", ")} ` +
+          `(revogue na migração; TRUNCATE ignora o RLS)`,
+      );
+    }
+  }
+  return { tables: rows.map((row) => row.name), violations };
+}
+
+class Rollback extends Error {}
+
+describe("saúde do schema public (e2e)", () => {
+  const sql = postgres(process.env.DATABASE_SERVICE_URL || process.env.DATABASE_URL!, {
+    max: 1,
+    onnotice: () => undefined,
+  });
+
+  afterAll(async () => {
+    await sql.end();
+  });
+
+  it("toda tabela tem RLS, policies de dono, trigger de updated_at e grants mínimos", async () => {
+    const { tables, violations } = await findSchemaViolations(sql);
+    expect(tables).toEqual(
+      expect.arrayContaining(["profiles", "user_devices", "notification_settings"]),
+    );
+    expect(violations).toEqual([]);
+  });
+
+  it("aponta tabela e regra quando o passo manual é esquecido", async () => {
+    let found: string[] = [];
+    await sql
+      .begin(async (tx) => {
+        await tx`create table public.e2e_forgotten (id uuid primary key, user_id uuid, updated_at timestamptz)`;
+        await tx`grant all on table public.e2e_forgotten to authenticated`;
+        await tx`
+          create policy e2e_forgotten_select_own on public.e2e_forgotten for select
+          to authenticated using (user_id = (select auth.uid()))
+        `;
+        found = (await findSchemaViolations(tx)).violations;
+        throw new Rollback();
+      })
+      .catch((error: unknown) => {
+        if (!(error instanceof Rollback)) throw error;
+      });
+
+    expect(found).toEqual([
+      'tabela "e2e_forgotten": RLS desabilitado (falta .enableRLS() no schema)',
+      'tabela "e2e_forgotten": tem user_id, mas faltam as policies de dono insert, update, delete (use ownerPolicies() no schema)',
+      'tabela "e2e_forgotten": sem o trigger BEFORE UPDATE FOR EACH ROW de public.set_updated_at() (acrescente à mão na migração)',
+      'tabela "e2e_forgotten": o papel authenticated tem TRUNCATE, REFERENCES, TRIGGER (revogue na migração; TRUNCATE ignora o RLS)',
+    ]);
+  });
+});

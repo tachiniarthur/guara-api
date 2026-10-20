@@ -83,6 +83,9 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 - `updated_at` é mantido pelo trigger `public.set_updated_at()`.
 - O papel `authenticated` recebe só `SELECT, INSERT, UPDATE, DELETE` (sem `TRUNCATE`, que ignora
   o RLS). O papel `anon` não tem acesso às tabelas.
+- Trigger e grants são escritos à mão na migração. O e2e `test/schema-health.e2e-spec.ts` confere
+  pelo `pg_catalog` que toda tabela do `public` tem RLS, as quatro policies de dono (se tiver
+  `user_id`), o trigger de `updated_at` e nenhum TRUNCATE/REFERENCES/TRIGGER para `authenticated`.
 
 ## Filas
 
