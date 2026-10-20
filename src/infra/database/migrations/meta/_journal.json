@@ -36,6 +36,13 @@
       "when": 1792503720305,
       "tag": "0004_notifications_inbox",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1792504947341,
+      "tag": "0005_investments_and_belongings",
+      "breakpoints": true
     }
   ]
 }
