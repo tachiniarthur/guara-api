@@ -22,7 +22,10 @@ export type BrapiHistoryRange = (typeof BRAPI_HISTORY_RANGES)[number];
 /** O que cada plano libera (página de preços e descrições dos endpoints, 2026-10). */
 export interface BrapiCapabilities {
   maxSymbolsPerRequest: number;
+  /** Chamadas simultâneas aceitas (por token). O client respeita isso dentro do processo. */
   maxConcurrentRequests: number;
+  /** De quanto em quanto tempo a Brapi atualiza as cotações neste plano, em segundos. */
+  quoteRefreshSeconds: number;
   /** Maior `range` de histórico diário aceito. */
   maxHistoryRange: BrapiHistoryRange;
   dividends: boolean;
@@ -34,6 +37,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
   free: {
     maxSymbolsPerRequest: 1,
     maxConcurrentRequests: 1,
+    quoteRefreshSeconds: 30 * 60,
     maxHistoryRange: "3mo",
     dividends: false,
     balanceSheet: false,
@@ -42,6 +46,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
   startup: {
     maxSymbolsPerRequest: 10,
     maxConcurrentRequests: 4,
+    quoteRefreshSeconds: 15 * 60,
     maxHistoryRange: "1y",
     dividends: true,
     balanceSheet: true,
@@ -50,6 +55,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
   pro: {
     maxSymbolsPerRequest: 20,
     maxConcurrentRequests: 16,
+    quoteRefreshSeconds: 5 * 60,
     maxHistoryRange: "max",
     dividends: true,
     balanceSheet: true,
@@ -255,22 +261,27 @@ function chunk<T>(items: T[], size: number): T[][] {
   return chunks;
 }
 
-/** Roda as tarefas com no máximo `limit` simultâneas, mantendo a ordem dos resultados. */
-async function mapLimited<T, R>(
-  items: T[],
-  limit: number,
-  fn: (item: T) => Promise<R>,
-): Promise<R[]> {
-  const results = new Array<R>(items.length);
-  let next = 0;
-  const workers = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await fn(items[index]!);
+/** Fila simples: no máximo `limit` tarefas ao mesmo tempo, na ordem de chegada. */
+export class Semaphore {
+  private active = 0;
+  private readonly waiting: Array<() => void> = [];
+
+  constructor(private readonly limit: number) {}
+
+  async run<T>(task: () => Promise<T>): Promise<T> {
+    if (this.active >= this.limit) {
+      await new Promise<void>((resolve) => this.waiting.push(resolve));
+    } else {
+      this.active += 1;
     }
-  });
-  await Promise.all(workers);
-  return results;
+    try {
+      return await task();
+    } finally {
+      const next = this.waiting.shift();
+      if (next) next();
+      else this.active -= 1;
+    }
+  }
 }
 
 function toQuote(
@@ -321,6 +332,8 @@ export class HttpBrapiClient extends BrapiClient {
   readonly capabilities: BrapiCapabilities;
   private readonly baseUrl: string;
   private readonly token: string | undefined;
+  /** O limite de simultaneidade vale por token; aqui, por processo (HTTP e worker à parte). */
+  private readonly slots: Semaphore;
 
   constructor(
     config: AppConfig,
@@ -331,14 +344,13 @@ export class HttpBrapiClient extends BrapiClient {
     this.capabilities = BRAPI_CAPABILITIES[this.plan];
     this.baseUrl = config.get("BRAPI_BASE_URL").replace(/\/$/, "");
     this.token = config.get("BRAPI_TOKEN");
+    this.slots = new Semaphore(this.capabilities.maxConcurrentRequests);
   }
 
   async getQuotes(symbols: string[]): Promise<BrapiQuote[]> {
     const batches = chunk([...new Set(symbols)], this.capabilities.maxSymbolsPerRequest);
-    const results = await mapLimited(
-      batches,
-      this.capabilities.maxConcurrentRequests,
-      async (batch) => {
+    const results = await Promise.all(
+      batches.map(async (batch) => {
         try {
           const body = await this.get<Wrapped<QuoteData>>("/v2/stocks/quote", {
             symbols: batch.join(","),
@@ -353,7 +365,7 @@ export class HttpBrapiClient extends BrapiClient {
           if (isUpstreamError(error, "not_found")) return [];
           throw error;
         }
-      },
+      }),
     );
     return results.flat();
   }
@@ -361,10 +373,8 @@ export class HttpBrapiClient extends BrapiClient {
   async getCryptoQuotes(coins: string[]): Promise<BrapiQuote[]> {
     if (!this.capabilities.crypto || coins.length === 0) return [];
     const batches = chunk([...new Set(coins)], this.capabilities.maxSymbolsPerRequest);
-    const results = await mapLimited(
-      batches,
-      this.capabilities.maxConcurrentRequests,
-      async (batch) => {
+    const results = await Promise.all(
+      batches.map(async (batch) => {
         const body = await this.get<{ coins?: CryptoCoin[] }>("/v2/crypto", {
           coin: batch.join(","),
           currency: "BRL",
@@ -372,7 +382,7 @@ export class HttpBrapiClient extends BrapiClient {
         return (body.coins ?? []).flatMap((coin) =>
           coin.coin ? [toQuote(coin.coin, coin.coin, coin, coin.coinName)] : [],
         );
-      },
+      }),
     );
     return results.flat();
   }
@@ -541,6 +551,6 @@ export class HttpBrapiClient extends BrapiClient {
     const headers: Record<string, string> = this.token
       ? { Authorization: `Bearer ${this.token}` }
       : {};
-    return getJson<T>(this.fetchFn, SERVICE, url.toString(), { headers });
+    return this.slots.run(() => getJson<T>(this.fetchFn, SERVICE, url.toString(), { headers }));
   }
 }
