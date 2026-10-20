@@ -1,4 +1,6 @@
+export * from "./belongings.schema";
 export * from "./health.schema";
+export * from "./investments.schema";
 export * from "./investor-profile.schema";
 export * from "./market.schema";
 export * from "./notifications.schema";
