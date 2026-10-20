@@ -9,7 +9,8 @@ Roda em dois processos a partir do mesmo código:
 - **HTTP** (`src/main.ts`): rotas em `/v1`, Swagger em `/docs` fora de produção.
 - **Worker** (`src/worker.ts`): consome as filas do BullMQ, sem servidor HTTP.
 
-Arquitetura e convenções: [`docs/architecture.md`](docs/architecture.md).
+Arquitetura e convenções: [`docs/architecture.md`](docs/architecture.md). Andamento e decisões
+por fase: [`docs/progress.md`](docs/progress.md).
 
 ## Requisitos
 

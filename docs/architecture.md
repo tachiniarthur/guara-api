@@ -121,8 +121,9 @@ Corpos de requisição e resposta não são logados.
 
 ## Módulos planejados
 
-Só `health`, `users` e as interfaces de `ai` existem hoje. Os demais entram um por vez, seguindo
-o padrão abaixo:
+Existem hoje `health`, `users`, `notifications` (aparelhos e preferências), `onboarding`,
+`investor-profile` e as interfaces de `ai`. O andamento fase a fase está em
+[`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |
 | ------------------ | --------------------------------------------------------- |
