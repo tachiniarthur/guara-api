@@ -7,6 +7,7 @@ import { LoggerModule } from "@/infra/logger";
 import { QueueModule, SystemProcessor } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
 import { MarketWorkerModule } from "@/modules/market/market-worker.module";
+import { NotificationsWorkerModule } from "@/modules/notifications/notifications-worker.module";
 
 /**
  * Módulo raiz do worker. Importa a infraestrutura e os módulos que têm processors.
@@ -22,6 +23,7 @@ import { MarketWorkerModule } from "@/modules/market/market-worker.module";
     CryptoModule,
     IntegrationsModule,
     MarketWorkerModule,
+    NotificationsWorkerModule,
   ],
   providers: [SystemProcessor],
 })

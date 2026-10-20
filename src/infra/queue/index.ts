@@ -1,4 +1,12 @@
-export { MarketJob, type PingJobData, QueueName, SystemJob } from "./queue-names";
+export {
+  type CheckPushReceiptsJobData,
+  MarketJob,
+  NotificationJob,
+  type PingJobData,
+  QueueName,
+  type SendNotificationJobData,
+  SystemJob,
+} from "./queue-names";
 export { QueueModule } from "./queue.module";
 export { DEFAULT_JOB_OPTIONS } from "./queue.options";
 export { SystemProcessor } from "./system.processor";
