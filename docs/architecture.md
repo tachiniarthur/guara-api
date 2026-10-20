@@ -108,6 +108,8 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 - Fila `market`: `sync-asset-catalog` (todo dia às 7h de SP) e `refresh-quotes` (no intervalo
   de atualização do plano da Brapi). Jobs recorrentes são agendados na subida do worker com
   `upsertJobScheduler` (idempotente) e desligados com `SCHEDULER_ENABLED=false`.
+- Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
+  `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
   fonte de tickers e um ouvinte em `QuotedSymbolsRegistry`, em vez de o mercado importá-lo.
 
@@ -128,7 +130,8 @@ Corpos de requisição e resposta não são logados.
 
 ## Módulos planejados
 
-Existem hoje `health`, `users`, `notifications` (aparelhos e preferências), `onboarding`,
+Existem hoje `health`, `users`, `notifications` (aparelhos, preferências, inbox e entrega por
+push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker) e as interfaces de `ai`. O andamento fase a fase está em
 [`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
