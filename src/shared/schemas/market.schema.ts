@@ -67,15 +67,15 @@ export const symbolParamSchema = z.object({ symbol: tickerSchema });
 export const quotesQuerySchema = z.object({
   symbols: z
     .string()
-    .transform((value) => [
-      ...new Set(
-        value
-          .split(",")
-          .map((item) => item.trim())
-          .filter(Boolean),
-      ),
-    ])
-    .pipe(z.array(tickerSchema).min(1, { message: "informe ao menos um ticker" }).max(20)),
+    .transform((value) =>
+      value
+        .split(",")
+        .map((item) => item.trim())
+        .filter(Boolean),
+    )
+    .pipe(z.array(tickerSchema).min(1, { message: "informe ao menos um ticker" }).max(20))
+    // Depois de normalizar: "petr4,PETR4" é um ticker só.
+    .transform((symbols) => [...new Set(symbols)]),
 });
 
 /** Cotação. Campo que a fonte não mandou vem `null`; ticker sem cotação vem com tudo `null`. */
