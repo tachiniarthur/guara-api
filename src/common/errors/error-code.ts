@@ -11,6 +11,8 @@ export enum ErrorCode {
   PLAN_LIMIT_REACHED = "PLAN_LIMIT_REACHED",
   CONFLICT = "CONFLICT",
   INTERNAL_ERROR = "INTERNAL_ERROR",
+  /** Um serviço externo (ex.: cotações) falhou e não havia cópia em cache para servir. */
+  UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE",
 }
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -22,6 +24,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   [ErrorCode.PLAN_LIMIT_REACHED]: 403,
   [ErrorCode.CONFLICT]: 409,
   [ErrorCode.INTERNAL_ERROR]: 500,
+  [ErrorCode.UPSTREAM_UNAVAILABLE]: 503,
 };
 
 /** Mensagens padrão em pt-BR, mostradas ao usuário quando a exceção não traz uma própria. */
@@ -34,4 +37,6 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.PLAN_LIMIT_REACHED]: "Esse recurso não está disponível no seu plano.",
   [ErrorCode.CONFLICT]: "Essa operação conflita com outra em andamento.",
   [ErrorCode.INTERNAL_ERROR]: "Algo deu errado do nosso lado. Tente de novo em instantes.",
+  [ErrorCode.UPSTREAM_UNAVAILABLE]:
+    "Não conseguimos buscar esses dados agora. Tente de novo em alguns minutos.",
 };

@@ -110,7 +110,8 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 Toda resposta de erro tem o formato `{ "error": { "code", "message", "details" } }`. Os códigos
 estão em `ErrorCode` e são estáveis (só se adiciona, nunca se renomeia): `BAD_REQUEST`,
 `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR` (422, com `details.issues`),
-`PLAN_LIMIT_REACHED`, `CONFLICT` e `INTERNAL_ERROR`. Erros 5xx nunca expõem detalhes internos.
+`PLAN_LIMIT_REACHED`, `CONFLICT`, `INTERNAL_ERROR` e `UPSTREAM_UNAVAILABLE` (503: um serviço
+externo falhou e não havia cópia em cache). Erros 5xx nunca expõem detalhes internos.
 
 ## Logs
 

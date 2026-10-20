@@ -36,6 +36,10 @@ export class AppException extends HttpException {
     return new AppException(ErrorCode.UNAUTHORIZED, message);
   }
 
+  static upstreamUnavailable(message?: string): AppException {
+    return new AppException(ErrorCode.UPSTREAM_UNAVAILABLE, message);
+  }
+
   static planLimitReached(feature: string): AppException {
     return new AppException(ErrorCode.PLAN_LIMIT_REACHED, undefined, { feature });
   }
