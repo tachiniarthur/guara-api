@@ -9,3 +9,7 @@ Respostas dos serviços externos usadas pelos testes (nenhum teste chama serviç
   (`https://brapi.dev/swagger/latest.json`), porque sem token essas rotas não respondem ou não
   paginam.
 - `bcb/sgs-12-cdi.json`: formato da API do SGS do Banco Central (série 12, CDI diário).
+- `expo/*.json`: formatos de ticket, recibo e erro de requisição da documentação do Expo Push
+  (`https://docs.expo.dev/push-notifications/sending-notifications/`).
+- `resend/*.json`: resposta de envio e erro de limite da documentação do Resend
+  (`https://resend.com/docs/api-reference/emails/send-email` e `/errors`).

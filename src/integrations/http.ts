@@ -23,6 +23,8 @@ export class UpstreamError extends Error {
     readonly kind: UpstreamErrorKind,
     readonly status: number | null,
     message: string,
+    /** Código de erro do provedor, quando ele manda (ex.: Resend `rate_limit_exceeded`). */
+    readonly code: string | null = null,
   ) {
     super(`${service}: ${message}`);
     this.name = "UpstreamError";
@@ -36,6 +38,10 @@ export function isUpstreamError(
   return error instanceof UpstreamError && (kinds.length === 0 || kinds.includes(error.kind));
 }
 
+/** Falha que vale tentar de novo mais tarde (rede, 5xx, 429). */
+export const isRetryableUpstreamError = (error: unknown): boolean =>
+  isUpstreamError(error, "unavailable", "rate_limited");
+
 function kindOf(status: number): UpstreamErrorKind {
   if (status === 401) return "auth";
   if (status === 403) return "plan";
@@ -45,20 +51,43 @@ function kindOf(status: number): UpstreamErrorKind {
   return "unavailable";
 }
 
+/** Só o código do erro, em formatos conhecidos (`{ name }`, `{ code }`, `{ errors: [{ code }] }`). */
+function errorCodeOf(body: unknown): string | null {
+  if (!body || typeof body !== "object") return null;
+  const record = body as { name?: unknown; code?: unknown; errors?: unknown };
+  if (typeof record.name === "string") return record.name;
+  if (typeof record.code === "string") return record.code;
+  if (Array.isArray(record.errors)) {
+    const first = record.errors[0] as { code?: unknown } | undefined;
+    if (typeof first?.code === "string") return first.code;
+  }
+  return null;
+}
+
+interface RequestOptions {
+  headers?: Record<string, string>;
+  timeoutMs?: number;
+}
+
 /**
- * GET que devolve JSON. Nunca loga a URL completa (pode ter token) nem o corpo da resposta.
+ * Requisição que devolve JSON. Nunca loga a URL completa (pode ter token) nem os corpos; do
+ * corpo de erro só extrai o código.
  */
-export async function getJson<T>(
+async function requestJson<T>(
   fetchFn: FetchFn,
   service: string,
   url: string,
-  options: { headers?: Record<string, string>; timeoutMs?: number } = {},
+  init: { method: "GET" | "POST"; body?: unknown },
+  options: RequestOptions,
 ): Promise<T> {
+  const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
+  if (init.body !== undefined) headers["Content-Type"] = "application/json";
   let response: Response;
   try {
     response = await fetchFn(url, {
-      method: "GET",
-      headers: { Accept: "application/json", ...options.headers },
+      method: init.method,
+      headers,
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
       signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
     });
   } catch (error) {
@@ -70,11 +99,13 @@ export async function getJson<T>(
     );
   }
   if (!response.ok) {
+    const code = errorCodeOf(await response.json().catch(() => null));
     throw new UpstreamError(
       service,
       kindOf(response.status),
       response.status,
-      `HTTP ${response.status}`,
+      `HTTP ${response.status}${code ? ` (${code})` : ""}`,
+      code,
     );
   }
   try {
@@ -82,6 +113,25 @@ export async function getJson<T>(
   } catch {
     throw new UpstreamError(service, "unavailable", response.status, "resposta não é JSON");
   }
+}
+
+export function getJson<T>(
+  fetchFn: FetchFn,
+  service: string,
+  url: string,
+  options: RequestOptions = {},
+): Promise<T> {
+  return requestJson<T>(fetchFn, service, url, { method: "GET" }, options);
+}
+
+export function postJson<T>(
+  fetchFn: FetchFn,
+  service: string,
+  url: string,
+  body: unknown,
+  options: RequestOptions = {},
+): Promise<T> {
+  return requestJson<T>(fetchFn, service, url, { method: "POST", body }, options);
 }
 
 /** `fetch` dos testes: qualquer chamada externa é um bug do teste. */

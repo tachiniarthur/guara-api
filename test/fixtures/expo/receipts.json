@@ -1,0 +1,10 @@
+{
+  "data": {
+    "XXXXXXXX-XXXX-XXXX-XXXX-XXXXXXXXXXXX": { "status": "ok" },
+    "ZZZZZZZZ-ZZZZ-ZZZZ-ZZZZ-ZZZZZZZZZZZZ": {
+      "status": "error",
+      "message": "The Apple Push Notification service failed to send the notification",
+      "details": { "error": "DeviceNotRegistered" }
+    }
+  }
+}

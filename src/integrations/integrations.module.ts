@@ -3,11 +3,11 @@ import { AppConfig } from "@/config";
 import { AnthropicClient, NotImplementedAnthropicClient } from "./anthropic/anthropic.client";
 import { BcbSgsClient, HttpBcbSgsClient } from "./bcb/bcb-sgs.client";
 import { BrapiClient, HttpBrapiClient } from "./brapi/brapi.client";
-import { EmailClient, NotImplementedEmailClient } from "./email/email.client";
+import { EmailClient, HttpEmailClient } from "./email/email.client";
 import { FipeClient, NotImplementedFipeClient } from "./fipe/fipe.client";
 import { type FetchFn, HTTP_FETCH, refuseFetch } from "./http";
 import { MalvoClient, NotImplementedMalvoClient } from "./malvo/malvo.client";
-import { NotImplementedPushClient, PushClient } from "./push/push.client";
+import { HttpPushClient, PushClient } from "./push/push.client";
 
 /**
  * Clients de serviços externos. A classe abstrata é o token de injeção: módulos dependem de
@@ -31,8 +31,8 @@ import { NotImplementedPushClient, PushClient } from "./push/push.client";
     { provide: BcbSgsClient, useClass: HttpBcbSgsClient },
     { provide: AnthropicClient, useClass: NotImplementedAnthropicClient },
     { provide: FipeClient, useClass: NotImplementedFipeClient },
-    { provide: PushClient, useClass: NotImplementedPushClient },
-    { provide: EmailClient, useClass: NotImplementedEmailClient },
+    { provide: PushClient, useClass: HttpPushClient },
+    { provide: EmailClient, useClass: HttpEmailClient },
   ],
   exports: [
     HTTP_FETCH,

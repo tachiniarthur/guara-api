@@ -1,0 +1,8 @@
+{
+  "errors": [
+    {
+      "code": "PUSH_TOO_MANY_NOTIFICATIONS",
+      "message": "You are trying to send more than 100 push notifications in one request"
+    }
+  ]
+}
