@@ -39,6 +39,8 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - Dinheiro: `bigint` + sufixo `_cents` no banco, inteiro na API, nunca float (`shared/money`).
   Quantidades e porcentagens: `numeric`.
 - Datas: `timestamptz`; mês/dia em America/Sao_Paulo via `shared/dates`.
+- Paginação por cursor com timestamp: ordene e compare por `date_trunc('milliseconds', ...)`
+  (o `Date` do JS perde os microssegundos); veja o comentário de `toCursorPage`.
 - Ausente = `null` (nunca 0 ou ""). A API não inventa valor.
 - Inglês em rotas, código e tabelas; mensagens ao usuário em pt-BR.
 - Erros: lance `AppException` com um `ErrorCode` (códigos são estáveis; só adicione).

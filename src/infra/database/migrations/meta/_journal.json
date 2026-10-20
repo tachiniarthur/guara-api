@@ -29,6 +29,13 @@
       "when": 1792500850605,
       "tag": "0003_asset_catalog",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1792503720305,
+      "tag": "0004_notifications_inbox",
+      "breakpoints": true
     }
   ]
 }

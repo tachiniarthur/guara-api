@@ -1,4 +1,11 @@
-import { MoneyError, assertCents, isCents, parseDecimalToCents, sumCents } from "./money";
+import {
+  MoneyError,
+  assertCents,
+  formatBRL,
+  isCents,
+  parseDecimalToCents,
+  sumCents,
+} from "./money";
 
 describe("parseDecimalToCents", () => {
   it.each([
@@ -74,5 +81,17 @@ describe("isCents / assertCents", () => {
     expect(isCents("100")).toBe(false);
     expect(isCents(Number.MAX_SAFE_INTEGER + 1)).toBe(false);
     expect(() => assertCents(1.1, "amount")).toThrow("amount precisa ser um inteiro de centavos");
+  });
+});
+
+describe("formatBRL", () => {
+  it.each([
+    [0, "R$ 0,00"],
+    [5, "R$ 0,05"],
+    [2850, "R$ 28,50"],
+    [123456789, "R$ 1.234.567,89"],
+    [-1050, "-R$ 10,50"],
+  ])("%i centavos → %s", (cents, text) => {
+    expect(formatBRL(cents)).toBe(text);
   });
 });

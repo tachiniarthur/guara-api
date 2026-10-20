@@ -4,7 +4,6 @@ import {
   AnthropicClient,
   BcbSgsClient,
   BrapiClient,
-  EmailClient,
   FipeClient,
   HTTP_FETCH,
   type FetchFn,
@@ -48,6 +47,9 @@ describe("IntegrationsModule", () => {
     await expect(
       moduleRef.get(BcbSgsClient).getSeries(12, "2026-10-01", "2026-10-20"),
     ).rejects.toMatchObject({ kind: "unavailable" });
+    await expect(
+      moduleRef.get(PushClient).send([{ to: "ExponentPushToken[x]", title: "t", body: "b" }]),
+    ).rejects.toMatchObject({ kind: "unavailable" });
   });
 
   it("os clients ainda não implementados não fazem chamada real", async () => {
@@ -57,8 +59,6 @@ describe("IntegrationsModule", () => {
       () =>
         moduleRef.get(AnthropicClient).createMessage({ system: "", messages: [], maxTokens: 1 }),
       () => moduleRef.get(FipeClient).listBrands("cars"),
-      () => moduleRef.get(PushClient).send([]),
-      () => moduleRef.get(EmailClient).send({ to: "a@b.c", subject: "", html: "", text: "" }),
     ];
     for (const call of calls) {
       expect(call).toThrow(NotImplementedError);

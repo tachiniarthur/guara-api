@@ -28,6 +28,7 @@ const EXTERNAL_KEYS = [
   "BRAPI_TOKEN",
   "ANTHROPIC_API_KEY",
   "RESEND_API_KEY",
+  "EMAIL_FROM",
   "EXPO_ACCESS_TOKEN",
 ] as const;
 
@@ -72,7 +73,11 @@ export const envSchema = z
     SCHEDULER_ENABLED: booleanFlag.default(true),
     ANTHROPIC_API_KEY: optionalString,
     RESEND_API_KEY: optionalString,
+    RESEND_BASE_URL: z.url().default("https://api.resend.com"),
+    // Remetente dos e-mails, ex.: "Guará <avisos@guara.com.br>" (domínio verificado no Resend).
+    EMAIL_FROM: optionalString,
     EXPO_ACCESS_TOKEN: optionalString,
+    EXPO_PUSH_BASE_URL: z.url().default("https://exp.host/--/api/v2/push"),
 
     // Malvo (Open Finance): nomes provisórios, confirmar na documentação da Malvo.
     MALVO_BASE_URL: optionalString.pipe(z.url().optional()),

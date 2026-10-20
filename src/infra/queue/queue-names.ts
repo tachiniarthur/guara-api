@@ -5,6 +5,7 @@
 export const QueueName = {
   SYSTEM: "system",
   MARKET: "market",
+  NOTIFICATIONS: "notifications",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -22,3 +23,18 @@ export const MarketJob = {
   /** Sincroniza `asset_catalog` com a lista de tickers da Brapi. */
   SYNC_ASSET_CATALOG: "sync-asset-catalog",
 } as const;
+
+export const NotificationJob = {
+  /** Entrega uma notificação da inbox por push e e-mail. jobId = `notification-{id}`. */
+  SEND: "send-notification",
+  /** Consulta os recibos do Expo ~15 min depois do envio e remove tokens inválidos. */
+  CHECK_PUSH_RECEIPTS: "check-push-receipts",
+} as const;
+
+export interface SendNotificationJobData {
+  notificationId: string;
+}
+
+export interface CheckPushReceiptsJobData {
+  deliveryId: string;
+}
