@@ -1,0 +1,46 @@
+# guara-api: guia para sessões do Claude
+
+API NestJS 11 do Guará (finanças pessoais, Brasil). Único back-end dos fronts web e mobile.
+Detalhes em `docs/architecture.md`; setup local em `README.md`.
+
+## Antes de mexer
+
+- Node 24 (`source ~/.nvm/nvm.sh && nvm use`) e pnpm. Projeto independente, com git próprio
+  (`guara-folder/` não é monorepo).
+- Verificação de cada mudança: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
+  `pnpm test:e2e` precisa de `pnpm supabase start` e `docker compose up -d` (Redis na 6380).
+- Commits em Conventional Commits com escopo: `feat(api): ...`, `chore(api): ...`.
+
+## Regras
+
+- Dois processos: `main.ts`/`AppModule` (HTTP) e `worker.ts`/`WorkerModule` (filas). Processors
+  só no `WorkerModule`.
+- Módulo de domínio: `module`, `controller` (só HTTP), `service` (regra; único export),
+  `repository` (SQL com filtro por userId), `processor`, `ai-tools`, `service.spec`. Crie só o
+  que usar. Referência: `src/modules/users`.
+- Nunca importe o repository de outro módulo; use o service exportado.
+- `userId` só via `@CurrentUser()`. Rotas abertas com `@Public()`.
+- Dados de usuário no HTTP: `Database.withUser(userId, tx => repo.x(tx, userId, ...))`.
+  Workers: `ServiceDatabase` (sem RLS), sempre `where user_id = ...` na mão.
+- Pooler em modo transação (`DATABASE_POOL_MODE=transaction`): nada de estado de sessão (`set`
+  sem `local`, advisory lock de sessão, `listen`, tabela temporária) e nada de SQL sem parâmetros
+  fora de transação (o postgres-js faz pipelining dela e o Supavisor trava); use
+  `db.transaction()`. `test/pooler.e2e-spec.ts` cobre o `withUser()` nesse modo.
+- Tabela de usuário nova: `userIdColumn()`, `...timestamps`, `ownerPolicies()` e `.enableRLS()`
+  no schema; na migração gerada, acrescente trigger `set_updated_at` e `GRANT` para
+  `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`. A rede de segurança desse passo
+  manual é `test/schema-health.e2e-spec.ts`: ele lê o `pg_catalog` e falha, com tabela e regra,
+  se faltar RLS, policy de dono ou trigger, ou se `authenticated` tiver TRUNCATE, REFERENCES ou
+  TRIGGER. Rode `pnpm test:e2e` depois de `pnpm db:migrate`; não afrouxe o teste para passar.
+- Dinheiro: `bigint` + sufixo `_cents` no banco, inteiro na API, nunca float (`shared/money`).
+  Quantidades e porcentagens: `numeric`.
+- Datas: `timestamptz`; mês/dia em America/Sao_Paulo via `shared/dates`.
+- Ausente = `null` (nunca 0 ou ""). A API não inventa valor.
+- Inglês em rotas, código e tabelas; mensagens ao usuário em pt-BR.
+- Erros: lance `AppException` com um `ErrorCode` (códigos são estáveis; só adicione).
+- Validação: schema zod em `shared/schemas` + `createZodDto` no controller + `@ZodResponse`.
+  Não use `.meta({ id })` no schema raiz de um DTO (quebra o `cleanupOpenApiDoc`).
+- `shared/` é TS puro: nada de Nest nem imports de fora dela.
+- Nunca logar `description`, `content`, tokens ou chaves (o logger redige, mas não passe adiante).
+- Segredos só no `.env`. Integrações externas só pelos clients de `src/integrations`.
+- Não use `import type` para classes injetadas (o ESLint já está configurado para isso).

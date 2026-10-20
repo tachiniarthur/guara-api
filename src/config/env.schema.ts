@@ -1,0 +1,106 @@
+import { z } from "zod";
+
+const optionalString = z
+  .string()
+  .trim()
+  .transform((value) => (value === "" ? undefined : value))
+  .optional();
+
+const csv = z
+  .string()
+  .trim()
+  .transform((value) =>
+    value
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean),
+  );
+
+/**
+ * Chaves de serviços externos. Não são obrigatórias em development/test porque os clients
+ * ainda são esqueletos, mas a subida em produção falha se alguma faltar.
+ */
+const EXTERNAL_KEYS = [
+  "BRAPI_TOKEN",
+  "ANTHROPIC_API_KEY",
+  "RESEND_API_KEY",
+  "EXPO_ACCESS_TOKEN",
+] as const;
+
+export const envSchema = z
+  .object({
+    NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+    PORT: z.coerce.number().int().positive().default(3333),
+    LOG_LEVEL: z.enum(["fatal", "error", "warn", "info", "debug", "trace"]).default("info"),
+    CORS_ORIGINS: csv.pipe(z.array(z.url()).min(1)),
+
+    DATABASE_URL: z.url(),
+    // Conexão dos workers (sem RLS). Se ausente, usa a DATABASE_URL em outro pool.
+    DATABASE_SERVICE_URL: optionalString.pipe(z.url().optional()),
+    // session: conexão direta ou pooler em modo sessão. transaction: pooler em modo transação
+    // (porta 6543), que não aceita prepared statements. Vale para as duas URLs acima.
+    DATABASE_POOL_MODE: z.enum(["session", "transaction"]).default("session"),
+
+    SUPABASE_URL: z.url(),
+    SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
+    // jwks (recomendado pelo Supabase): chaves assimétricas em /auth/v1/.well-known/jwks.json.
+    // secret: JWT secret legado (HS256), só por compatibilidade.
+    SUPABASE_JWT_VERIFICATION: z.enum(["jwks", "secret"]).default("jwks"),
+    SUPABASE_JWT_SECRET: optionalString,
+    SUPABASE_JWT_ISSUER: optionalString.pipe(z.url().optional()),
+    SUPABASE_JWT_AUDIENCE: z.string().default("authenticated"),
+
+    REDIS_URL: z.url(),
+
+    // 32 bytes em base64 (gere com `openssl rand -base64 32`).
+    ENCRYPTION_KEY: z.string().refine((value) => Buffer.from(value, "base64").length === 32, {
+      message: "ENCRYPTION_KEY precisa ter 32 bytes em base64",
+    }),
+
+    BRAPI_TOKEN: optionalString,
+    ANTHROPIC_API_KEY: optionalString,
+    RESEND_API_KEY: optionalString,
+    EXPO_ACCESS_TOKEN: optionalString,
+
+    // Malvo (Open Finance): nomes provisórios, confirmar na documentação da Malvo.
+    MALVO_BASE_URL: optionalString.pipe(z.url().optional()),
+    MALVO_CLIENT_ID: optionalString,
+    MALVO_CLIENT_SECRET: optionalString,
+    MALVO_WEBHOOK_SECRET: optionalString,
+  })
+  .superRefine((env, ctx) => {
+    if (env.SUPABASE_JWT_VERIFICATION === "secret" && !env.SUPABASE_JWT_SECRET) {
+      ctx.addIssue({
+        code: "custom",
+        path: ["SUPABASE_JWT_SECRET"],
+        message: "obrigatório quando SUPABASE_JWT_VERIFICATION=secret",
+      });
+    }
+    // 6543 é a porta do pooler em modo transação no Supabase: com prepared statements ligados,
+    // as queries falham ("prepared statement does not exist") ou travam.
+    for (const key of ["DATABASE_URL", "DATABASE_SERVICE_URL"] as const) {
+      const url = env[key];
+      if (env.DATABASE_POOL_MODE === "session" && url && new URL(url).port === "6543") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["DATABASE_POOL_MODE"],
+          message: `use "transaction": ${key} aponta para a porta 6543 (pooler em modo transação)`,
+        });
+      }
+    }
+    if (env.NODE_ENV === "production") {
+      for (const key of EXTERNAL_KEYS) {
+        if (!env[key]) {
+          ctx.addIssue({ code: "custom", path: [key], message: "obrigatório em produção" });
+        }
+      }
+    }
+  })
+  .transform((env) => ({
+    ...env,
+    DATABASE_SERVICE_URL: env.DATABASE_SERVICE_URL ?? env.DATABASE_URL,
+    SUPABASE_JWT_ISSUER:
+      env.SUPABASE_JWT_ISSUER ?? `${env.SUPABASE_URL.replace(/\/$/, "")}/auth/v1`,
+  }));
+
+export type Env = z.output<typeof envSchema>;

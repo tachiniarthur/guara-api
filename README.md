@@ -1,98 +1,111 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# guara-api
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+API do Guará em NestJS. É o único back-end: o front web (Next.js) e o mobile (Expo) só falam
+com ela, e nenhum serviço externo (Malvo, Brapi, Claude, FIPE, Expo Push, Resend) é chamado
+direto pelos fronts.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+Roda em dois processos a partir do mesmo código:
 
-## Description
+- **HTTP** (`src/main.ts`): rotas em `/v1`, Swagger em `/docs` fora de produção.
+- **Worker** (`src/worker.ts`): consome as filas do BullMQ, sem servidor HTTP.
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+Arquitetura e convenções: [`docs/architecture.md`](docs/architecture.md).
 
-## Project setup
+## Requisitos
+
+- Node 24 (`nvm use`) e pnpm 12 (`corepack enable` ou a versão do `packageManager`)
+- Docker (Supabase local e Redis)
+
+## Subindo tudo localmente
 
 ```bash
-$ pnpm install
+nvm use
+pnpm install
+
+# 1. Chave de assinatura do JWT local (ES256, igual à produção). Só na primeira vez.
+echo '[]' > supabase/signing_keys.json
+pnpm supabase gen signing-key --algorithm ES256 --append
+
+# 2. Supabase local (Postgres, Auth, Studio). Mostra as URLs e chaves no final.
+pnpm supabase start
+#    Para subir só o necessário para a API (o supavisor, pooler na 54329, é usado pelos e2e):
+#    pnpm supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,mailpit
+
+# 3. Redis (filas e cache), publicado na porta 6380
+docker compose up -d
+
+# 4. Variáveis de ambiente
+cp .env.example .env
+#    - SUPABASE_SERVICE_ROLE_KEY: "Secret" de `pnpm supabase status`
+#    - ENCRYPTION_KEY: `openssl rand -base64 32`
+
+# 5. Migrações
+pnpm db:migrate
+
+# 6. API e worker (cada um num terminal)
+pnpm start:dev
+pnpm start:worker:dev
 ```
 
-## Compile and run the project
+Conferindo:
+
+- <http://localhost:3333/v1/health>: `{"status":"ok","checks":{"database":"up","redis":"up"}}`
+- <http://localhost:3333/docs>: Swagger
+- <http://127.0.0.1:54323>: Supabase Studio
+
+Para chamar rotas autenticadas, pegue um access token do Supabase Auth local (cadastro e login
+via `POST http://127.0.0.1:54321/auth/v1/signup` e `.../token?grant_type=password`, com o header
+`apikey` igual à "Publishable" key) e envie `Authorization: Bearer <token>`.
+
+## Migrações (Drizzle)
+
+O schema fica em `src/infra/database/schema/`, um arquivo por domínio, e o drizzle-kit é a fonte
+da verdade (as migrações do Supabase CLI estão desligadas em `supabase/config.toml`).
 
 ```bash
-# development
-$ pnpm run start
-
-# watch mode
-$ pnpm run start:dev
-
-# production mode
-$ pnpm run start:prod
+# 1. Altere/crie o schema em src/infra/database/schema/ (e exporte no index.ts)
+# 2. Gere a migração SQL
+pnpm db:generate --name descricao_curta
+# 3. Revise o SQL gerado em src/infra/database/migrations/
+#    Tabela de usuário nova? Acrescente à mão: trigger de updated_at e GRANT para authenticated
+#    (veja o bloco final de 0000_init.sql).
+# 4. Aplique
+pnpm db:migrate
+# 5. Confira: o e2e test/schema-health aponta tabela sem RLS, policy, trigger ou com grant demais
+pnpm test:e2e
+# Navegar nos dados
+pnpm db:studio
 ```
 
-## Run tests
+Recomeçar o banco local do zero: `pnpm supabase db reset && pnpm db:migrate`.
 
-```bash
-# unit tests
-$ pnpm run test
+## Pooler do Supabase
 
-# e2e tests
-$ pnpm run test:e2e
+Localmente a API fala direto com o Postgres (`DATABASE_POOL_MODE=session`, o padrão). Se a
+`DATABASE_URL` de um ambiente for o Transaction pooler (porta 6543), use
+`DATABASE_POOL_MODE=transaction`: o postgres-js deixa de usar prepared statements, que esse
+modo não suporta. Para a API e o worker, que são processos de vida longa, a recomendação do
+Supabase é a conexão direta ou o Session pooler (porta 5432); o modo transação é para ambientes
+serverless.
 
-# test coverage
-$ pnpm run test:cov
-```
+O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
+(`[db.pooler]` em `supabase/config.toml`, porta 54329). Para apontar para outro pooler, use
+`E2E_POOLER_URL`.
 
-## Deployment
+## Scripts
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+| Script                                     | O que faz                                                        |
+| ------------------------------------------ | ---------------------------------------------------------------- |
+| `start:dev` / `start:worker:dev`           | HTTP / worker com watch                                          |
+| `build`                                    | compila para `dist/`                                             |
+| `start` / `start:worker`                   | roda o build (`dist/main.js` / `dist/worker.js`)                 |
+| `lint` / `typecheck`                       | ESLint / `tsc --noEmit`                                          |
+| `test`                                     | testes unitários (sem dependências externas)                     |
+| `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé) |
+| `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                      |
+| `format` / `format:check`                  | Prettier                                                         |
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+## CI
 
-```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
-```
-
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
-
-## Resources
-
-Check out a few resources that may come in handy when working with NestJS:
-
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
-
-## Support
-
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
-
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+`.github/workflows/ci.yml` roda lint, typecheck, testes unitários e build com Node 24 e pnpm em
+todo push na `main` e em pull requests.

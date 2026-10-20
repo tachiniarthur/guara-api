@@ -1,0 +1,61 @@
+import { z } from "zod";
+import type { AgentTool } from "./agent-tool";
+import { ToolRegistry, ToolRegistryError } from "./tool-registry";
+
+const echoTool: AgentTool<z.ZodObject<{ text: z.ZodString }>, { userId: string; text: string }> = {
+  name: "echo_text",
+  description: "Devolve o texto recebido",
+  inputSchema: z.object({ text: z.string().min(1) }),
+  execute: (ctx, input) => Promise.resolve({ userId: ctx.userId, text: input.text }),
+};
+
+describe("ToolRegistry", () => {
+  it("registra, lista e gera definições com JSON Schema", () => {
+    const registry = new ToolRegistry();
+    registry.register(echoTool);
+    expect(registry.list().map((tool) => tool.name)).toEqual(["echo_text"]);
+    const [definition] = registry.definitions();
+    expect(definition).toMatchObject({
+      name: "echo_text",
+      inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+    });
+  });
+
+  it("executa validando a entrada e usando o userId do contexto", async () => {
+    const registry = new ToolRegistry();
+    registry.register(echoTool);
+    await expect(registry.execute("echo_text", { userId: "u1" }, { text: "oi" })).resolves.toEqual({
+      userId: "u1",
+      text: "oi",
+    });
+  });
+
+  it("não deixa a entrada do modelo trocar o userId", async () => {
+    const registry = new ToolRegistry();
+    registry.register(echoTool);
+    const result = await registry.execute(
+      "echo_text",
+      { userId: "u1" },
+      { text: "oi", userId: "u2" },
+    );
+    expect(result).toEqual({ userId: "u1", text: "oi" });
+  });
+
+  it("rejeita entrada inválida", async () => {
+    const registry = new ToolRegistry();
+    registry.register(echoTool);
+    await expect(
+      registry.execute("echo_text", { userId: "u1" }, { text: "" }),
+    ).rejects.toBeInstanceOf(z.ZodError);
+  });
+
+  it("rejeita nome inválido, duplicado ou desconhecido", async () => {
+    const registry = new ToolRegistry();
+    registry.register(echoTool);
+    expect(() => registry.register(echoTool as AgentTool)).toThrow(ToolRegistryError);
+    expect(() => registry.register({ ...echoTool, name: "Echo Text" })).toThrow(ToolRegistryError);
+    await expect(registry.execute("nao_existe", { userId: "u1" }, {})).rejects.toBeInstanceOf(
+      ToolRegistryError,
+    );
+  });
+});

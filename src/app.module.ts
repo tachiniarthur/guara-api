@@ -1,10 +1,43 @@
-import { Module } from '@nestjs/common';
-import { AppController } from './app.controller';
-import { AppService } from './app.service';
+import { Module } from "@nestjs/common";
+import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
+import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod";
+import { AuthModule } from "@/common/auth";
+import { GlobalExceptionFilter } from "@/common/errors";
+import { IdempotencyInterceptor } from "@/common/http";
+import { PlansModule } from "@/common/plans";
+import { ConfigModule } from "@/config";
+import { CacheModule } from "@/infra/cache";
+import { CryptoModule } from "@/infra/crypto";
+import { DatabaseModule } from "@/infra/database";
+import { LoggerModule } from "@/infra/logger";
+import { QueueModule } from "@/infra/queue";
+import { IntegrationsModule } from "@/integrations";
+import { AiModule } from "@/modules/ai";
+import { HealthModule } from "@/modules/health/health.module";
+import { UsersModule } from "@/modules/users/users.module";
 
+/** Módulo raiz do processo HTTP. */
 @Module({
-  imports: [],
-  controllers: [AppController],
-  providers: [AppService],
+  imports: [
+    ConfigModule,
+    LoggerModule,
+    DatabaseModule,
+    CacheModule,
+    QueueModule,
+    CryptoModule,
+    IntegrationsModule,
+    AuthModule,
+    PlansModule,
+    AiModule,
+    HealthModule,
+    UsersModule,
+  ],
+  providers: [
+    { provide: APP_FILTER, useClass: GlobalExceptionFilter },
+    { provide: APP_PIPE, useClass: ZodValidationPipe },
+    // Ordem importa: o de idempotência fica por fora e guarda a resposta já serializada.
+    { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
+    { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
+  ],
 })
 export class AppModule {}
