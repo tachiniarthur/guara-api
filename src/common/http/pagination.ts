@@ -23,6 +23,11 @@ export function decodeCursor<T extends z.ZodType>(cursor: string, schema: T): z.
 /**
  * Monta a página a partir de uma consulta que buscou `limit + 1` linhas, ordenada de forma
  * estável (ex.: `created_at desc, id desc`). A linha extra só indica que existe próxima página.
+ *
+ * Cursor com timestamp: o `Date` do JS tem milissegundos e o Postgres, microssegundos. Ordene e
+ * compare por `date_trunc('milliseconds', created_at)` e passe o cursor como texto ISO com
+ * `::timestamptz`; senão linhas do mesmo instante (mesma transação) são puladas. Exemplo em
+ * `modules/notifications/inbox.repository.ts`.
  */
 export function toCursorPage<Row, Item = Row>(
   rows: Row[],

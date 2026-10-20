@@ -10,6 +10,13 @@ export type NewNotification = Pick<
   "userId" | "type" | "title" | "body" | "data" | "dedupeKey"
 >;
 
+/**
+ * `created_at` truncado em milissegundos, para ordenar e paginar. O Postgres guarda
+ * microssegundos e o `Date` do cursor só milissegundos: comparar com o valor cheio pularia
+ * linhas (ex.: várias notificações criadas na mesma transação têm o mesmo `now()`).
+ */
+const createdAtMs = sql`date_trunc('milliseconds', ${notifications.createdAt})`;
+
 /** SQL da inbox. Recebe o executor do `withUser()` (ou o de serviço, no worker) e filtra por `userId`. */
 @Injectable()
 export class InboxRepository {
@@ -50,11 +57,11 @@ export class InboxRepository {
           eq(notifications.userId, userId),
           options.unread ? isNull(notifications.readAt) : undefined,
           options.after
-            ? sql`(${notifications.createdAt}, ${notifications.id}) < (${options.after.createdAt}, ${options.after.id})`
+            ? sql`(${createdAtMs}, ${notifications.id}) < (${options.after.createdAt.toISOString()}::timestamptz, ${options.after.id}::uuid)`
             : undefined,
         ),
       )
-      .orderBy(desc(notifications.createdAt), desc(notifications.id))
+      .orderBy(desc(createdAtMs), desc(notifications.id))
       .limit(options.limit + 1);
   }
 
