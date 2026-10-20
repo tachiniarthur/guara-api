@@ -1,0 +1,27 @@
+/**
+ * Aritmética de dia civil sobre "YYYY-MM-DD", sem fuso: serve para janelas de pregão e séries
+ * diárias, que já chegam como dia de São Paulo.
+ *
+ * TS puro, sem Nest.
+ */
+const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function parse(day: string): [number, number, number] {
+  const match = DAY_KEY.exec(day);
+  if (!match) throw new RangeError(`dia inválido: ${day}`);
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+const format = (date: Date) => date.toISOString().slice(0, 10);
+
+export function addDaysToDayKey(day: string, days: number): string {
+  const [year, month, date] = parse(day);
+  return format(new Date(Date.UTC(year, month - 1, date + days)));
+}
+
+/** Soma meses; se o dia não existe no mês de destino, usa o último (31/03 − 1 mês = 28/02). */
+export function addMonthsToDayKey(day: string, months: number): string {
+  const [year, month, date] = parse(day);
+  const lastDay = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
+  return format(new Date(Date.UTC(year, month - 1 + months, Math.min(date, lastDay))));
+}
