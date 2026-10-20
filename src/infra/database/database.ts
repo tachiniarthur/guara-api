@@ -7,7 +7,7 @@ import * as schema from "./schema";
 
 export type Schema = typeof schema;
 export type Db = PostgresJsDatabase<Schema>;
-/** Transação aberta pelo `withUser()` ou pelo `ServiceDatabase.transaction()`. */
+/** Transação aberta pelo `withUser()` ou pelo `ServiceDatabase.db.transaction()`. */
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** Qualquer coisa que executa SQL: use nos repositories. */
 export type DbExecutor = Db | Tx;
@@ -16,6 +16,11 @@ export type DbExecutor = Db | Tx;
  * O pooler em modo transação (Supavisor/PgBouncer, porta 6543) troca de conexão do Postgres a
  * cada transação, então um prepared statement criado numa não existe na próxima. Nesse modo o
  * postgres-js manda as queries sem nome (`prepare: false`).
+ *
+ * O pooler também não aceita pipelining, e o postgres-js não deixa desligá-lo: quando o pool
+ * está cheio, ele enfileira na mesma conexão as queries soltas SEM parâmetros (as com parâmetro
+ * esperam a resposta), e o Supavisor trava. Por isso, fora de transação, nada de SQL sem
+ * parâmetros: use `db.transaction()`. O `withUser()` e o `ping()` já fazem isso.
  */
 function createClient(url: string, max: number, poolMode: Env["DATABASE_POOL_MODE"]) {
   return postgres(url, {
@@ -57,9 +62,9 @@ export class Database implements OnApplicationShutdown {
     });
   }
 
-  /** `select 1` para o health check. Não lê dado de usuário. */
+  /** `select 1` para o health check. Não lê dado de usuário. Em transação: veja `createClient`. */
   async ping(): Promise<void> {
-    await this.db.execute(sql`select 1`);
+    await this.db.transaction((tx) => tx.execute(sql`select 1`));
   }
 
   async onApplicationShutdown(): Promise<void> {
@@ -74,6 +79,9 @@ export class Database implements OnApplicationShutdown {
  * sessão num job, então quem usa este client é responsável por filtrar por `user_id` em TODA
  * consulta (`where user_id = $1`). Nunca use no processo HTTP para atender requisição de
  * usuário; lá o caminho é `Database.withUser()`.
+ *
+ * Com `DATABASE_POOL_MODE=transaction`, SQL sem parâmetros só dentro de `db.transaction()`
+ * (veja `createClient`).
  */
 @Injectable()
 export class ServiceDatabase implements OnApplicationShutdown {
@@ -90,7 +98,7 @@ export class ServiceDatabase implements OnApplicationShutdown {
   }
 
   async ping(): Promise<void> {
-    await this.db.execute(sql`select 1`);
+    await this.db.transaction((tx) => tx.execute(sql`select 1`));
   }
 
   async onApplicationShutdown(): Promise<void> {
