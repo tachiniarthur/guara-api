@@ -50,7 +50,8 @@ src/
 │   ├── cache/                  Redis (CacheService)
 │   ├── crypto/                 AES-256-GCM para tokens do Open Finance
 │   └── logger/                 pino com redação
-├── integrations/               clients externos (interface + implementação)
+├── integrations/               clients externos (interface + implementação); `http.ts` com o
+│                               fetch injetável (recusa tudo em teste) e `UpstreamError`
 ├── shared/                     TS puro, sem Nest: money, dates, schemas zod
 └── modules/                    módulos de domínio
 ```
@@ -104,6 +105,11 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 - Padrão: 5 tentativas, backoff exponencial a partir de 5 s, limpeza de jobs antigos.
 - Producers podem ser usados nos dois processos; processors são registrados só no `WorkerModule`.
 - Fila de exemplo: `system`, job `ping`.
+- Fila `market`: `sync-asset-catalog` (todo dia às 7h de SP) e `refresh-quotes` (no intervalo
+  de atualização do plano da Brapi). Jobs recorrentes são agendados na subida do worker com
+  `upsertJobScheduler` (idempotente) e desligados com `SCHEDULER_ENABLED=false`.
+- Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
+  fonte de tickers e um ouvinte em `QuotedSymbolsRegistry`, em vez de o mercado importá-lo.
 
 ## Erros
 
@@ -123,7 +129,8 @@ Corpos de requisição e resposta não são logados.
 ## Módulos planejados
 
 Existem hoje `health`, `users`, `notifications` (aparelhos e preferências), `onboarding`,
-`investor-profile` e as interfaces de `ai`. O andamento fase a fase está em
+`investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
+`MarketWorkerModule` no worker) e as interfaces de `ai`. O andamento fase a fase está em
 [`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |
@@ -143,7 +150,7 @@ Existem hoje `health`, `users`, `notifications` (aparelhos e preferências), `on
 | `reports`          | relatórios                                                |
 | `investments`      | carteira de investimentos                                 |
 | `belongings`       | bens (veículos via FIPE, imóveis etc.)                    |
-| `market`           | cotações e dados de mercado (Brapi)                       |
+| `market`           | cotações e dados de mercado (Brapi; CDI pelo SGS do BCB)  |
 | `price-alerts`     | alertas de preço                                          |
 | `simulations`      | simulador                                                 |
 | `goals`            | metas                                                     |

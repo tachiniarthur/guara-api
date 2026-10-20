@@ -46,5 +46,9 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   Não use `.meta({ id })` no schema raiz de um DTO (quebra o `cleanupOpenApiDoc`).
 - `shared/` é TS puro: nada de Nest nem imports de fora dela.
 - Nunca logar `description`, `content`, tokens ou chaves (o logger redige, mas não passe adiante).
-- Segredos só no `.env`. Integrações externas só pelos clients de `src/integrations`.
+- Segredos só no `.env`. Integrações externas só pelos clients de `src/integrations`, com o
+  `fetch` de `HTTP_FETCH` (em `NODE_ENV=test` ele recusa qualquer chamada). Testes usam fixtures
+  de `test/fixtures` (e2e: `test/utils/fixture-fetch.ts` no lugar do `HTTP_FETCH`).
+- Falha de serviço externo chega como `UpstreamError`; o service decide entre `null`, cópia em
+  cache (`MarketCache.remember`) ou `UPSTREAM_UNAVAILABLE`.
 - Não use `import type` para classes injetadas (o ESLint já está configurado para isso).
