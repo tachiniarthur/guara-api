@@ -10,7 +10,8 @@
  *   (`globalReadPolicy()`), senão o `withUser()` lê vazio sem erro, e `authenticated` não tem
  *   INSERT/UPDATE/DELETE nela (só o worker escreve);
  * - toda tabela tem o trigger de `updated_at`, menos as de `UPDATED_AT_EXEMPT`;
- * - `authenticated` nunca tem TRUNCATE, REFERENCES nem TRIGGER.
+ * - `authenticated` nunca tem TRUNCATE, REFERENCES nem TRIGGER;
+ * - função `security definer` do `public` tem `search_path` fixo e `anon` não executa.
  */
 import postgres from "postgres";
 
@@ -140,6 +141,29 @@ async function findSchemaViolations(
       );
     }
   }
+  const definers = await sql<{ name: string; fixedSearchPath: boolean; anonCanExecute: boolean }[]>`
+    select
+      p.oid::regprocedure::text as name,
+      exists (select 1 from unnest(coalesce(p.proconfig, '{}')) as setting where setting like 'search_path=%')
+        as "fixedSearchPath",
+      has_function_privilege('anon', p.oid, 'EXECUTE') as "anonCanExecute"
+    from pg_proc p
+    where p.pronamespace = 'public'::regnamespace and p.prosecdef
+    order by 1
+  `;
+  for (const fn of definers) {
+    if (!fn.fixedSearchPath) {
+      violations.push(
+        `função "${fn.name}": security definer sem search_path fixo (SET search_path = '')`,
+      );
+    }
+    if (fn.anonCanExecute) {
+      violations.push(
+        `função "${fn.name}": security definer executável por anon (revogue de PUBLIC e anon)`,
+      );
+    }
+  }
+
   const tables = rows.map((row) => row.name);
   for (const name of Object.keys(updatedAtExempt)) {
     if (!tables.includes(name)) {
@@ -256,6 +280,20 @@ describe("saúde do schema public (e2e)", () => {
     expect(found).toEqual([
       'tabela "e2e_mutable": está em UPDATED_AT_EXEMPT, mas tem updated_at (tire da lista e crie o trigger)',
       'UPDATED_AT_EXEMPT cita "e2e_gone", que não existe no public (tire da lista)',
+    ]);
+  });
+  it("aponta função security definer sem search_path fixo ou aberta para anon", async () => {
+    const found = await inRolledBackTransaction(sql, async (tx) => {
+      await tx`
+        create function public.e2e_definer() returns integer language sql security definer
+        as 'select 1'
+      `;
+      return (await findSchemaViolations(tx)).violations;
+    });
+
+    expect(found).toEqual([
+      `função "e2e_definer()": security definer sem search_path fixo (SET search_path = '')`,
+      'função "e2e_definer()": security definer executável por anon (revogue de PUBLIC e anon)',
     ]);
   });
 });
