@@ -21,6 +21,12 @@ export const timestamps = {
   updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
 };
 
+/**
+ * Só `created_at`, para tabelas que só recebem inserções (eventos, snapshots, entregas). A
+ * tabela precisa entrar em `UPDATED_AT_EXEMPT` no teste de saúde do schema, com justificativa.
+ */
+export const createdAtOnly = { createdAt: timestamps.createdAt };
+
 /** `user_id` referenciando `auth.users`, apagado em cascata junto com a conta. */
 export const userIdColumn = () =>
   uuid("user_id")
@@ -44,4 +50,17 @@ export function ownerPolicies(table: string, userId: AnyPgColumn) {
     }),
     pgPolicy(`${table}_delete_own`, { for: "delete", to: authenticatedRole, using: isOwner }),
   ];
+}
+
+/**
+ * Leitura liberada para `authenticated` em tabela global (sem `user_id`, ex.: catálogo de
+ * ativos). Sem ela, a consulta pelo `withUser()` volta vazia sem erro. A escrita fica só com o
+ * worker: na migração, dê apenas `GRANT SELECT` para `authenticated`.
+ */
+export function globalReadPolicy(table: string) {
+  return pgPolicy(`${table}_select_all`, {
+    for: "select",
+    to: authenticatedRole,
+    using: sql`true`,
+  });
 }
