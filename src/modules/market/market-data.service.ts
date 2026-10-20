@@ -74,4 +74,20 @@ export class MarketDataService {
       this.sgs.getSeries(SGS_SERIES.CDI_DAILY, addDaysToDayKey(today, -CDI_WINDOW_DAYS), today),
     );
   }
+
+  /**
+   * CDI diário desde `from` (inclusive). Dentro da janela padrão, reaproveita o cache dela;
+   * antes disso, guarda a série inteira por chave de data inicial.
+   */
+  async cdiDailySince(from: string, now = new Date()): Promise<SgsPoint[]> {
+    const today = dayKeyInSaoPaulo(now);
+    if (from >= addDaysToDayKey(today, -CDI_WINDOW_DAYS)) {
+      const { value } = await this.cdiDaily(now);
+      return value.filter((point) => point.date >= from);
+    }
+    const { value } = await this.cache.remember(`cdi:daily:since:${from}`, CDI_TTL_SECONDS, () =>
+      this.sgs.getSeries(SGS_SERIES.CDI_DAILY, from, today),
+    );
+    return value;
+  }
 }
