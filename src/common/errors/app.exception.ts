@@ -15,6 +15,11 @@ export class AppException extends HttpException {
     super(message, ERROR_STATUS[code]);
   }
 
+  /** VALIDATION_ERROR de regra de negócio, no mesmo formato de `details.issues` do zod. */
+  static validation(message: string, issues: { path: string; code: string; message: string }[]) {
+    return new AppException(ErrorCode.VALIDATION_ERROR, message, { issues });
+  }
+
   static notFound(message?: string): AppException {
     return new AppException(ErrorCode.NOT_FOUND, message);
   }

@@ -89,9 +89,14 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
   só usa `set local` e `set_config(..., true)`, que valem até o fim da transação.
 - O papel `authenticated` recebe só `SELECT, INSERT, UPDATE, DELETE` (sem `TRUNCATE`, que ignora
   o RLS). O papel `anon` não tem acesso às tabelas.
+- Tabelas globais (sem `user_id`, como o catálogo de ativos) têm RLS e a policy de leitura
+  `globalReadPolicy()`; `authenticated` só tem SELECT nelas e quem escreve é o worker.
+- Tabelas só de inserção (eventos, snapshots, entregas) têm só `created_at`, sem trigger, e
+  ficam listadas, com justificativa, em `UPDATED_AT_EXEMPT` no teste de saúde do schema.
 - Trigger e grants são escritos à mão na migração. O e2e `test/schema-health.e2e-spec.ts` confere
   pelo `pg_catalog` que toda tabela do `public` tem RLS, as quatro policies de dono (se tiver
-  `user_id`), o trigger de `updated_at` e nenhum TRUNCATE/REFERENCES/TRIGGER para `authenticated`.
+  `user_id`) ou a de leitura global (se não tiver), o trigger de `updated_at` (salvo as
+  exceções) e nenhum TRUNCATE/REFERENCES/TRIGGER para `authenticated`.
 
 ## Filas
 
@@ -116,8 +121,9 @@ Corpos de requisição e resposta não são logados.
 
 ## Módulos planejados
 
-Só `health`, `users` e as interfaces de `ai` existem hoje. Os demais entram um por vez, seguindo
-o padrão abaixo:
+Existem hoje `health`, `users`, `notifications` (aparelhos e preferências), `onboarding`,
+`investor-profile` e as interfaces de `ai`. O andamento fase a fase está em
+[`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |
 | ------------------ | --------------------------------------------------------- |

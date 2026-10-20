@@ -28,10 +28,14 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   `db.transaction()`. `test/pooler.e2e-spec.ts` cobre o `withUser()` nesse modo.
 - Tabela de usuário nova: `userIdColumn()`, `...timestamps`, `ownerPolicies()` e `.enableRLS()`
   no schema; na migração gerada, acrescente trigger `set_updated_at` e `GRANT` para
-  `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`. A rede de segurança desse passo
+  `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`.
+- Tabela global (sem `user_id`): `globalReadPolicy()` e `.enableRLS()`; na migração, só
+  `GRANT SELECT` para `authenticated` (revogue o resto). Quem escreve é o worker.
+- Tabela só de inserção (eventos, snapshots, entregas): `createdAtOnly` no lugar de
+  `timestamps`, sem trigger, e uma entrada justificada em `UPDATED_AT_EXEMPT` no teste. A rede de segurança desse passo
   manual é `test/schema-health.e2e-spec.ts`: ele lê o `pg_catalog` e falha, com tabela e regra,
-  se faltar RLS, policy de dono ou trigger, ou se `authenticated` tiver TRUNCATE, REFERENCES ou
-  TRIGGER. Rode `pnpm test:e2e` depois de `pnpm db:migrate`; não afrouxe o teste para passar.
+  se faltar RLS, policy (de dono ou de leitura global) ou trigger, ou se `authenticated` tiver
+  TRUNCATE, REFERENCES, TRIGGER ou escrita em tabela global. Rode `pnpm test:e2e` depois de `pnpm db:migrate`; não afrouxe o teste para passar.
 - Dinheiro: `bigint` + sufixo `_cents` no banco, inteiro na API, nunca float (`shared/money`).
   Quantidades e porcentagens: `numeric`.
 - Datas: `timestamptz`; mês/dia em America/Sao_Paulo via `shared/dates`.

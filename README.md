@@ -9,7 +9,8 @@ Roda em dois processos a partir do mesmo código:
 - **HTTP** (`src/main.ts`): rotas em `/v1`, Swagger em `/docs` fora de produção.
 - **Worker** (`src/worker.ts`): consome as filas do BullMQ, sem servidor HTTP.
 
-Arquitetura e convenções: [`docs/architecture.md`](docs/architecture.md).
+Arquitetura e convenções: [`docs/architecture.md`](docs/architecture.md). Andamento e decisões
+por fase: [`docs/progress.md`](docs/progress.md).
 
 ## Requisitos
 
@@ -68,7 +69,8 @@ da verdade (as migrações do Supabase CLI estão desligadas em `supabase/config
 pnpm db:generate --name descricao_curta
 # 3. Revise o SQL gerado em src/infra/database/migrations/
 #    Tabela de usuário nova? Acrescente à mão: trigger de updated_at e GRANT para authenticated
-#    (veja o bloco final de 0000_init.sql).
+#    (veja o bloco final de 0000_init.sql). Tabela global: só GRANT SELECT para authenticated.
+#    Tabela só de inserção: sem trigger, e liste em UPDATED_AT_EXEMPT no teste de schema.
 # 4. Aplique
 pnpm db:migrate
 # 5. Confira: o e2e test/schema-health aponta tabela sem RLS, policy, trigger ou com grant demais
