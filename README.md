@@ -79,6 +79,15 @@ pnpm db:studio
 
 Recomeçar o banco local do zero: `pnpm supabase db reset && pnpm db:migrate`.
 
+## Pooler do Supabase
+
+Localmente a API fala direto com o Postgres (`DATABASE_POOL_MODE=session`, o padrão). Se a
+`DATABASE_URL` de um ambiente for o Transaction pooler (porta 6543), use
+`DATABASE_POOL_MODE=transaction`: o postgres-js deixa de usar prepared statements, que esse
+modo não suporta. Para a API e o worker, que são processos de vida longa, a recomendação do
+Supabase é a conexão direta ou o Session pooler (porta 5432); o modo transação é para ambientes
+serverless.
+
 ## Scripts
 
 | Script                                     | O que faz                                                        |

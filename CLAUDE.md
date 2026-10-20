@@ -22,6 +22,8 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - `userId` só via `@CurrentUser()`. Rotas abertas com `@Public()`.
 - Dados de usuário no HTTP: `Database.withUser(userId, tx => repo.x(tx, userId, ...))`.
   Workers: `ServiceDatabase` (sem RLS), sempre `where user_id = ...` na mão.
+- Pooler em modo transação (`DATABASE_POOL_MODE=transaction`): nada de estado de sessão (`set`
+  sem `local`, advisory lock de sessão, `listen`, tabela temporária).
 - Tabela de usuário nova: `userIdColumn()`, `...timestamps`, `ownerPolicies()` e `.enableRLS()`
   no schema; na migração gerada, acrescente trigger `set_updated_at` e `GRANT` para
   `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`. A rede de segurança desse passo

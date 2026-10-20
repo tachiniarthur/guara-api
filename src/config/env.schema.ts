@@ -37,6 +37,9 @@ export const envSchema = z
     DATABASE_URL: z.url(),
     // Conexão dos workers (sem RLS). Se ausente, usa a DATABASE_URL em outro pool.
     DATABASE_SERVICE_URL: optionalString.pipe(z.url().optional()),
+    // session: conexão direta ou pooler em modo sessão. transaction: pooler em modo transação
+    // (porta 6543), que não aceita prepared statements. Vale para as duas URLs acima.
+    DATABASE_POOL_MODE: z.enum(["session", "transaction"]).default("session"),
 
     SUPABASE_URL: z.url(),
     SUPABASE_SERVICE_ROLE_KEY: z.string().min(1),
@@ -72,6 +75,18 @@ export const envSchema = z
         path: ["SUPABASE_JWT_SECRET"],
         message: "obrigatório quando SUPABASE_JWT_VERIFICATION=secret",
       });
+    }
+    // 6543 é a porta do pooler em modo transação no Supabase: com prepared statements ligados,
+    // as queries falham ("prepared statement does not exist") ou travam.
+    for (const key of ["DATABASE_URL", "DATABASE_SERVICE_URL"] as const) {
+      const url = env[key];
+      if (env.DATABASE_POOL_MODE === "session" && url && new URL(url).port === "6543") {
+        ctx.addIssue({
+          code: "custom",
+          path: ["DATABASE_POOL_MODE"],
+          message: `use "transaction": ${key} aponta para a porta 6543 (pooler em modo transação)`,
+        });
+      }
     }
     if (env.NODE_ENV === "production") {
       for (const key of EXTERNAL_KEYS) {

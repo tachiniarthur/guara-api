@@ -2,7 +2,7 @@ import { Injectable, type OnApplicationShutdown } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import { type PostgresJsDatabase, drizzle } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
-import { AppConfig } from "@/config";
+import { AppConfig, type Env } from "@/config";
 import * as schema from "./schema";
 
 export type Schema = typeof schema;
@@ -12,9 +12,18 @@ export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];
 /** Qualquer coisa que executa SQL: use nos repositories. */
 export type DbExecutor = Db | Tx;
 
-function createClient(url: string, max: number) {
-  // prepare: false para funcionar também atrás do pooler de transação do Supabase (porta 6543).
-  return postgres(url, { max, prepare: false, idle_timeout: 20, connect_timeout: 10 });
+/**
+ * O pooler em modo transação (Supavisor/PgBouncer, porta 6543) troca de conexão do Postgres a
+ * cada transação, então um prepared statement criado numa não existe na próxima. Nesse modo o
+ * postgres-js manda as queries sem nome (`prepare: false`).
+ */
+function createClient(url: string, max: number, poolMode: Env["DATABASE_POOL_MODE"]) {
+  return postgres(url, {
+    max,
+    prepare: poolMode === "session",
+    idle_timeout: 20,
+    connect_timeout: 10,
+  });
 }
 
 /**
@@ -28,7 +37,7 @@ export class Database implements OnApplicationShutdown {
   private readonly db: Db;
 
   constructor(config: AppConfig) {
-    this.client = createClient(config.get("DATABASE_URL"), 10);
+    this.client = createClient(config.get("DATABASE_URL"), 10, config.get("DATABASE_POOL_MODE"));
     this.db = drizzle(this.client, { schema });
   }
 
@@ -36,7 +45,8 @@ export class Database implements OnApplicationShutdown {
    * Abre uma transação, troca o papel para `authenticated` e grava as claims do usuário em
    * `request.jwt.claims`. Dentro de `fn`, `auth.uid()` devolve `userId` e as policies de RLS
    * se aplicam. As duas configurações são locais à transação (somem no commit/rollback), então
-   * a conexão volta limpa para o pool.
+   * a conexão volta limpa para o pool. Por não depender de estado de sessão, funciona também
+   * atrás do pooler em modo transação (`DATABASE_POOL_MODE=transaction`).
    */
   async withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
     const claims = JSON.stringify({ sub: userId, role: "authenticated" });
@@ -71,7 +81,11 @@ export class ServiceDatabase implements OnApplicationShutdown {
   readonly db: Db;
 
   constructor(config: AppConfig) {
-    this.client = createClient(config.get("DATABASE_SERVICE_URL"), 5);
+    this.client = createClient(
+      config.get("DATABASE_SERVICE_URL"),
+      5,
+      config.get("DATABASE_POOL_MODE"),
+    );
     this.db = drizzle(this.client, { schema });
   }
 

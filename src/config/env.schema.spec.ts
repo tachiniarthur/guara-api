@@ -18,6 +18,30 @@ describe("parseEnv", () => {
     expect(env.SUPABASE_JWT_VERIFICATION).toBe("jwks");
     expect(env.SUPABASE_JWT_ISSUER).toBe("http://127.0.0.1:54321/auth/v1");
     expect(env.DATABASE_SERVICE_URL).toBe(valid.DATABASE_URL);
+    expect(env.DATABASE_POOL_MODE).toBe("session");
+  });
+
+  describe("DATABASE_POOL_MODE", () => {
+    const pooler =
+      "postgresql://postgres.ref:senha@aws-0-sa-east-1.pooler.supabase.com:6543/postgres";
+
+    it("aceita o modo transação para o pooler na 6543", () => {
+      const env = parseEnv({ ...valid, DATABASE_URL: pooler, DATABASE_POOL_MODE: "transaction" });
+      expect(env.DATABASE_POOL_MODE).toBe("transaction");
+    });
+
+    it("rejeita valor desconhecido", () => {
+      expect(() => parseEnv({ ...valid, DATABASE_POOL_MODE: "statement" })).toThrow(
+        /DATABASE_POOL_MODE/,
+      );
+    });
+
+    it.each(["DATABASE_URL", "DATABASE_SERVICE_URL"])(
+      "rejeita o modo sessão com %s na porta 6543",
+      (key) => {
+        expect(() => parseEnv({ ...valid, [key]: pooler })).toThrow(/DATABASE_POOL_MODE/);
+      },
+    );
   });
 
   it("falha listando todas as variáveis obrigatórias ausentes", () => {

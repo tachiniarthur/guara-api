@@ -81,6 +81,10 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
   `user_id` (defesa em profundidade).
 - `ServiceDatabase` é a conexão dos workers: ignora o RLS e exige filtro manual por `user_id`.
 - `updated_at` é mantido pelo trigger `public.set_updated_at()`.
+- `DATABASE_POOL_MODE` diz como a conexão chega ao Postgres: `session` (padrão; direta ou
+  Session pooler) ou `transaction` (Transaction pooler, porta 6543). No modo transação o
+  postgres-js roda sem prepared statements, e o código não pode depender de estado de sessão.
+  O `withUser()` só usa `set local` e `set_config(..., true)`, que valem até o fim da transação.
 - O papel `authenticated` recebe só `SELECT, INSERT, UPDATE, DELETE` (sem `TRUNCATE`, que ignora
   o RLS). O papel `anon` não tem acesso às tabelas.
 - Trigger e grants são escritos à mão na migração. O e2e `test/schema-health.e2e-spec.ts` confere
