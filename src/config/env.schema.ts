@@ -16,6 +16,10 @@ const csv = z
       .filter(Boolean),
   );
 
+const booleanFlag = z
+  .enum(["true", "false"], { message: 'use "true" ou "false"' })
+  .transform((value) => value === "true");
+
 /**
  * Chaves de serviços externos. Não são obrigatórias em development/test porque os clients
  * ainda são esqueletos, mas a subida em produção falha se alguma faltar.
@@ -58,6 +62,14 @@ export const envSchema = z
     }),
 
     BRAPI_TOKEN: optionalString,
+    BRAPI_BASE_URL: z.url().default("https://brapi.dev/api"),
+    // Plano contratado: define lote de tickers, histórico máximo e recursos pagos (proventos,
+    // balanço, cripto). Recurso fora do plano vira null sem chamar a Brapi.
+    BRAPI_PLAN: z.enum(["free", "startup", "pro"]).default("free"),
+    // Séries temporais do Banco Central (CDI). Pública, sem chave.
+    BCB_SGS_BASE_URL: z.url().default("https://api.bcb.gov.br/dados/serie"),
+    // Agenda dos jobs recorrentes no worker. Desligada nos testes.
+    SCHEDULER_ENABLED: booleanFlag.default(true),
     ANTHROPIC_API_KEY: optionalString,
     RESEND_API_KEY: optionalString,
     EXPO_ACCESS_TOKEN: optionalString,

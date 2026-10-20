@@ -8,3 +8,5 @@ import { applyDotenvFile } from "@/config";
 process.env.NODE_ENV = "test";
 process.env.LOG_LEVEL = process.env.E2E_LOG_LEVEL ?? "warn";
 applyDotenvFile(resolve(__dirname, "..", ".env"));
+// Nenhum job recorrente nos testes: cada spec enfileira o que precisa.
+process.env.SCHEDULER_ENABLED = "false";
