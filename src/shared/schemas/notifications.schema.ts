@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { NOTIFICATION_TYPES } from "../notifications/templates";
+import { cursorPageSchema, cursorPaginationQuerySchema } from "./pagination.schema";
 
 export const DEVICE_PLATFORMS = ["ios", "android", "web"] as const;
 export const devicePlatformSchema = z.enum(DEVICE_PLATFORMS);
@@ -54,3 +56,37 @@ export const updateNotificationSettingsRequestSchema = z
 export type UpdateNotificationSettingsRequest = z.output<
   typeof updateNotificationSettingsRequestSchema
 >;
+
+export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
+
+/** Item da inbox. `data` traz o que o front precisa para abrir a tela certa (ex.: `alertId`). */
+export const notificationSchema = z.object({
+  id: z.uuid(),
+  type: notificationTypeSchema,
+  title: z.string(),
+  body: z.string(),
+  data: z.record(z.string(), z.unknown()),
+  readAt: z.iso.datetime().nullable(),
+  createdAt: z.iso.datetime(),
+});
+export type Notification = z.output<typeof notificationSchema>;
+
+export const notificationListQuerySchema = cursorPaginationQuerySchema.extend({
+  unread: z
+    .enum(["true", "false"])
+    .transform((value) => value === "true")
+    .optional()
+    .describe("true: só as não lidas"),
+});
+export type NotificationListQuery = z.output<typeof notificationListQuerySchema>;
+
+export const notificationListResponseSchema = cursorPageSchema(notificationSchema);
+export type NotificationListResponse = z.output<typeof notificationListResponseSchema>;
+
+export const unreadCountResponseSchema = z.object({ count: z.number().int().nonnegative() });
+export type UnreadCountResponse = z.output<typeof unreadCountResponseSchema>;
+
+export const notificationIdParamSchema = z.object({ id: z.uuid() });
+
+export const testNotificationResponseSchema = z.object({ id: z.uuid() });
+export type TestNotificationResponse = z.output<typeof testNotificationResponseSchema>;
