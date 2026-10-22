@@ -68,8 +68,9 @@ da verdade (as migrações do Supabase CLI estão desligadas em `supabase/config
 # 2. Gere a migração SQL
 pnpm db:generate --name descricao_curta
 # 3. Revise o SQL gerado em src/infra/database/migrations/
-#    Tabela de usuário nova? Acrescente à mão: trigger de updated_at e GRANT para authenticated
-#    (veja o bloco final de 0000_init.sql). Tabela global: só GRANT SELECT para authenticated.
+#    Tabela de usuário nova? Acrescente à mão: trigger de updated_at e GRANT para guara_api
+#    (o papel da API; veja o fim de 0009_api_role.sql). Tabela global: só GRANT SELECT para
+#    guara_api. Nunca dê nada a anon, authenticated ou service_role.
 #    Tabela só de inserção: sem trigger, e liste em UPDATED_AT_EXEMPT no teste de schema.
 # 4. Aplique
 pnpm db:migrate
@@ -106,6 +107,76 @@ O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
 | `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé) |
 | `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                      |
 | `format` / `format:check`                  | Prettier                                                         |
+
+## Deploy
+
+### O banco só é acessado pela API
+
+A API entra no Postgres pela `DATABASE_URL` e, em cada requisição, o `withUser()` troca para o
+papel `guara_api` (NOLOGIN, criado na migração `0009_api_role`). `anon`, `authenticated` e
+`service_role`, os papéis com que a Data API do Supabase (PostgREST e GraphQL) executa, não têm
+nenhum privilégio no `public`. A migração concede `guara_api` ao usuário que a roda, então rode
+`pnpm db:migrate` com o mesmo usuário da `DATABASE_URL` da API (no Supabase, `postgres`; pelo
+pooler, `postgres.<ref>` é o mesmo papel).
+
+Os default privileges que a migração revoga são os do `postgres`, que cria as tabelas. Os do
+`supabase_admin` no `public` o `postgres` não consegue alterar; eles só valem para objeto criado
+pela plataforma (extensão instalada no `public`, por exemplo), e o e2e `test/schema-health`
+falha se algo assim aparecer com privilégio para os papéis da Data API.
+
+### Fechar a Data API no projeto Supabase
+
+Os grants já bloqueiam o acesso; fechar a Data API é a segunda camada. Localmente isso está no
+`supabase/config.toml` (`[api] enabled = false` e `schemas = []`: lista vazia sozinha não basta,
+o PostgREST volta para `public`). No projeto de produção, pelo Dashboard (caminhos da
+documentação do Supabase em outubro de 2026):
+
+1. **Integrations → Data API → Settings**
+   (`https://supabase.com/dashboard/project/<ref>/integrations/data_api/settings`): em
+   **Exposed schemas**, tire `public` e `graphql_public` e salve. Se o projeto tiver a aba
+   **Data API → Hardening**, confira que `public` também não está marcado lá: há relato de ela
+   sobrescrever a lista de Settings
+   ([supabase/supabase#45904](https://github.com/supabase/supabase/issues/45904)).
+2. Na mesma página, desligue **Automatically expose new tables**. A migração 0009 já revogou
+   esses default privileges; isto deixa o painel coerente com o banco. (O Supabase aplica esse
+   padrão a todos os projetos existentes a partir de 30/10/2026.)
+3. **Integrations → Data API → Overview**
+   (`https://supabase.com/dashboard/project/<ref>/integrations/data_api/overview`): desligue
+   **Enable Data API**. A guara-api é o único back-end e os fronts não usam supabase-js para
+   dados, REST nem GraphQL; só o Auth, que não depende da Data API. Com ela desligada, o
+   PostgREST pode registrar `schema "pg_pgrst_no_exposed_schemas" does not exist` no log: é
+   esperado e inofensivo, segundo o Supabase.
+4. **Database → Extensions**: confira se `pg_graphql` está desligada (projetos criados a partir
+   de 18/05/2026 já vêm sem ela). Sem a Data API, o endpoint `/graphql/v1` não responde de
+   qualquer forma.
+5. Confira, com um usuário de teste:
+
+   ```bash
+   # Login (Auth continua no ar): devolve access_token e refresh_token
+   curl -s -X POST "https://<ref>.supabase.co/auth/v1/token?grant_type=password" \
+     -H "apikey: <publishable key>" -H "content-type: application/json" \
+     -d '{"email":"<email>","password":"<senha>"}'
+   # Refresh e JWKS
+   curl -s -X POST "https://<ref>.supabase.co/auth/v1/token?grant_type=refresh_token" \
+     -H "apikey: <publishable key>" -H "content-type: application/json" \
+     -d '{"refresh_token":"<refresh_token>"}'
+   curl -s "https://<ref>.supabase.co/auth/v1/.well-known/jwks.json"
+   # Data API: nenhuma das duas pode devolver 200
+   curl -i "https://<ref>.supabase.co/rest/v1/profiles?select=*" \
+     -H "apikey: <publishable key>" -H "Authorization: Bearer <access_token>"
+   curl -i -X POST "https://<ref>.supabase.co/graphql/v1" \
+     -H "apikey: <publishable key>" -H "Authorization: Bearer <access_token>" \
+     -H "content-type: application/json" -d '{"query":"{ __typename }"}'
+   # A API aceita o token
+   curl -i "https://<api>/v1/me" -H "Authorization: Bearer <access_token>"
+   ```
+
+O e2e `test/data-api.e2e-spec.ts` faz essas mesmas checagens contra a stack local.
+
+Referências: [Hardening the Data API](https://supabase.com/docs/guides/api/hardening-data-api),
+[Securing your API](https://supabase.com/docs/guides/database/data-api),
+[Tabelas novas não expostas automaticamente](https://supabase.com/changelog/45329-breaking-change-tables-not-exposed-to-data-and-graphql-api-automatically),
+[pg_pgrst_no_exposed_schemas](https://supabase.com/docs/guides/troubleshooting/schema-pg_pgrst_no_exposed_schemas-does-not-exist).
 
 ## CI
 
