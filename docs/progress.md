@@ -790,6 +790,9 @@ Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
     status `limit_reached`, `truncated`, `refused` ou `error`. Nunca um 500.
 - **Cancelamento**: fechar a conexão SSE aborta a chamada; o texto parcial é gravado com status
   `interrupted` e o uso, estimado.
+- **Uma mensagem por vez por usuário** (lock no Redis, com TTL de `AI_TIMEOUT_MS` + 60 s):
+  outra mensagem enquanto uma responde recebe 409 `CONFLICT` ("Espere a resposta anterior
+  terminar antes de mandar outra mensagem.") e não é gravada.
 - **Uso** (`ai_usage`, só inserção): uma linha por chamada ao modelo, com modelo, assistente,
   tokens de entrada, saída, escrita e leitura de cache, `estimated` e `cost_usd` pela tabela de
   preços de `src/config/ai-pricing.ts` (com faixa por tamanho do prompt; modelo sem preço
@@ -812,7 +815,7 @@ Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
   -termo), com trecho marcado por « e » e respeitando o RLS.
 - **Teste manual** (`pnpm test:ai-manual`): roda só com `AI_MANUAL_TEST=1` e a chave no `.env`;
   limita a 5 chamadas e imprime mensagens, `ai_usage` e o custo total.
-- Testes: 351 unitários e 94 e2e passando (15 do chat, todos com o client falso).
+- Testes: 351 unitários e 96 e2e passando (17 do chat, todos com o client falso).
 
 ### Histórico enviado ao modelo (estratégia)
 
@@ -843,8 +846,9 @@ Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
 - O teto diário conta entrada + escrita de cache + saída. Leitura de cache fica fora (custa um
   décimo e puniria conversas longas).
 - `AI_TIMEOUT_MS` é o tempo total da mensagem (todas as chamadas e tools), não por chamada.
-- O teto é checado antes de começar (429) e entre as rodadas de tools (`limit_reached`).
-  Mensagens simultâneas podem passar um pouco do teto.
+- O teto é checado antes de começar (429) e antes de toda chamada seguinte ao modelo (rodadas
+  de tool e o especialista chamado pela Capivara; `limit_reached`). Com uma mensagem por vez,
+  o máximo que passa do teto é uma chamada (a entrada dela mais o `max_tokens`).
 - Sem fallback automático de recusa (o recurso do servidor ainda é beta): a recusa vira aviso.
 - `eager_input_streaming` desligado: as entradas das tools são pequenas e o registry valida
   com zod.
@@ -857,8 +861,11 @@ Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
   conversa".
 - O encaminhamento silencioso da Capivara (sem texto, só `call_assistant`) não vira mensagem;
   a resposta do especialista sai com `calledBy: "capivara"`.
-- Uso depois de cancelamento é estimado (caracteres / 3; sem `message_start`, a entrada é
-  estimada pelo tamanho do pedido) e marcado `estimated`.
+- Chamada cortada (cancelamento, prazo ou erro no meio) grava a saída como o `max_tokens` do
+  pedido, o máximo que ela pode ter custado, marcada `estimated`. O texto que chegou
+  subestimaria: o pensamento é cobrado e pode nem vir no streaming. A entrada é a do
+  `message_start` ou, sem ele, estimada pelo tamanho do pedido (caracteres / 3). O custo
+  dessas linhas é um teto, não o valor cobrado.
 - Busca sem `unaccent` (o dicionário `portuguese` já cobre plural e flexão); marcadores « ».
 - `Idempotency-Key` não vale na rota SSE (a resposta é um streaming, não um corpo repetível).
 

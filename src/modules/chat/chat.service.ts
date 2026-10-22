@@ -3,6 +3,7 @@ import { z } from "zod";
 import { AppException, ErrorCode } from "@/common/errors";
 import { decodeCursor, toCursorPage } from "@/common/http";
 import { AppConfig } from "@/config";
+import { CacheService } from "@/infra/cache";
 import { Database } from "@/infra/database";
 import { ASSISTANTS } from "@/modules/ai";
 import { type HistoryMessage, historyWindow, mentionedAssistant } from "@/shared/ai";
@@ -28,6 +29,9 @@ const DEFAULT_TITLE = "Nova conversa";
 const TITLE_LENGTH = 60;
 /** Mensagens lidas para montar a janela do histórico (o corte fino é por tokens). */
 const HISTORY_SCAN = 50;
+/** Folga do lock de uma mensagem em andamento além do prazo total (`AI_TIMEOUT_MS`). */
+const RUN_LOCK_SLACK_SECONDS = 60;
+const BUSY_MESSAGE = "Espere a resposta anterior terminar antes de mandar outra mensagem.";
 
 const conversationCursor = z.object({ lastMessageAt: z.coerce.date(), id: z.uuid() });
 const messageCursor = z.object({ createdAt: z.coerce.date(), id: z.uuid() });
@@ -37,6 +41,8 @@ export interface PreparedMessage {
   userMessage: ChatMessage;
   run: RunInput;
 }
+
+const runLockKey = (userId: string) => `chat:run:${userId}`;
 
 /** Título a partir da primeira mensagem: o começo dela, cortado numa palavra. */
 function titleFrom(content: string): string {
@@ -55,6 +61,7 @@ export class ChatService {
     private readonly repository: ChatRepository,
     private readonly runner: AssistantRunner,
     private readonly config: AppConfig,
+    private readonly cache: CacheService,
   ) {}
 
   assistants(): AssistantListResponse {
@@ -155,8 +162,9 @@ export class ChatService {
   }
 
   /**
-   * Antes do streaming: confere a conversa e o teto diário (estourado: 429 em pt-BR, sem
-   * chamar o modelo), grava a mensagem do usuário e monta a janela do histórico.
+   * Antes do streaming: confere a conversa, pega o lock de mensagem em andamento (409 se já há
+   * outra), confere o teto diário (estourado: 429 em pt-BR, sem chamar o modelo), grava a
+   * mensagem do usuário e monta a janela do histórico. O lock só sai no fim do `respond`.
    */
   async prepareMessage(
     userId: string,
@@ -165,6 +173,39 @@ export class ChatService {
     now = new Date(),
   ): Promise<PreparedMessage> {
     const conversation = await this.findConversation(userId, conversationId);
+    // Uma mensagem por vez por usuário: mensagens simultâneas passariam juntas pela checagem
+    // do teto diário.
+    const ttl = Math.ceil(this.config.get("AI_TIMEOUT_MS") / 1000) + RUN_LOCK_SLACK_SECONDS;
+    if (!(await this.cache.setIfAbsent(runLockKey(userId), true, ttl))) {
+      throw AppException.conflict(BUSY_MESSAGE);
+    }
+    try {
+      return await this.startMessage(userId, conversationId, conversation.title, body, now);
+    } catch (error) {
+      await this.cache.delete(runLockKey(userId));
+      throw error;
+    }
+  }
+
+  /** O streaming da resposta (depois de `prepareMessage`). Solta o lock no fim. */
+  async respond(prepared: PreparedMessage, sink: ChatSink, signal: AbortSignal): Promise<void> {
+    try {
+      sink.send("message", { message: prepared.userMessage });
+      await this.runner.run(prepared.run, sink, signal);
+      const { usedTokens, limitTokens } = await this.usage(prepared.run.userId, prepared.run.now);
+      sink.send("done", { usage: { usedTokens, limitTokens } });
+    } finally {
+      await this.cache.delete(runLockKey(prepared.run.userId));
+    }
+  }
+
+  private async startMessage(
+    userId: string,
+    conversationId: string,
+    conversationTitle: string,
+    body: SendChatMessageRequest,
+    now: Date,
+  ): Promise<PreparedMessage> {
     const used = await this.usedTokens(userId, dayKeyInSaoPaulo(now));
     if (used >= this.config.get("AI_DAILY_TOKEN_LIMIT")) {
       throw new AppException(ErrorCode.AI_USAGE_LIMIT_REACHED);
@@ -182,7 +223,7 @@ export class ChatService {
       });
       await this.repository.updateConversation(tx, userId, conversationId, {
         lastMessageAt: row.createdAt,
-        ...(conversation.title === DEFAULT_TITLE ? { title: titleFrom(body.content) } : {}),
+        ...(conversationTitle === DEFAULT_TITLE ? { title: titleFrom(body.content) } : {}),
       });
       const rows = await this.repository.listMessages(tx, userId, conversationId, {
         limit: HISTORY_SCAN,
@@ -210,14 +251,6 @@ export class ChatService {
         now,
       },
     };
-  }
-
-  /** O streaming da resposta (depois de `prepareMessage`). */
-  async respond(prepared: PreparedMessage, sink: ChatSink, signal: AbortSignal): Promise<void> {
-    sink.send("message", { message: prepared.userMessage });
-    await this.runner.run(prepared.run, sink, signal);
-    const { usedTokens, limitTokens } = await this.usage(prepared.run.userId, prepared.run.now);
-    sink.send("done", { usage: { usedTokens, limitTokens } });
   }
 
   private usedTokens(userId: string, day: string): Promise<number> {

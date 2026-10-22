@@ -490,8 +490,9 @@ describe("chat e assistentes (e2e)", () => {
         { type: "notice", text: CHAT_NOTICES.timeout },
       ],
     });
+    // Chamada cortada: a saída conta como o `max_tokens` do pedido (o máximo possível).
     expect(await usageRows(userId)).toEqual([
-      expect.objectContaining({ estimated: true, input_tokens: 100 }),
+      expect.objectContaining({ estimated: true, input_tokens: 100, output_tokens: 4096 }),
     ]);
   });
 
@@ -545,7 +546,36 @@ describe("chat e assistentes (e2e)", () => {
       ],
     });
     const [usage] = await usageRows(userId);
-    expect(usage).toMatchObject({ estimated: true, input_tokens: 100, output_tokens: 5 });
+    expect(usage).toMatchObject({ estimated: true, input_tokens: 100, output_tokens: 4096 });
+  });
+
+  it("uma mensagem por vez por usuário: a segunda, simultânea, recebe 409 e não é gravada", async () => {
+    const api = await as(await users.create());
+    const conversationId = await api.conversation();
+    anthropic.reply({ ...text("Primeira resposta"), delayMs: 50 }, text("Terceira resposta"));
+
+    const first = api.send(conversationId, { content: "primeira" });
+    for (let attempt = 0; attempt < 100 && anthropic.calls.length === 0; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    expect(anthropic.calls).toHaveLength(1);
+    const busy = await api
+      .post(`/v1/chat/conversations/${conversationId}/messages`, { content: "segunda" })
+      .expect(409);
+    expect(busy.body.error).toEqual({
+      code: "CONFLICT",
+      message: "Espere a resposta anterior terminar antes de mandar outra mensagem.",
+      details: null,
+    });
+    await first;
+
+    // Terminada a primeira, o lock sai e a próxima passa.
+    await api.send(conversationId, { content: "terceira" });
+    expect(anthropic.calls).toHaveLength(2);
+    const userTexts = (await api.messages(conversationId))
+      .filter((m) => m.role === "user")
+      .map((m) => m.text);
+    expect(userTexts).toEqual(["terceira", "primeira"]);
   });
 
   it("teto diário: para entre rodadas e, estourado, responde 429 sem chamar o modelo", async () => {
@@ -581,6 +611,23 @@ describe("chat e assistentes (e2e)", () => {
     await api.delete(`/v1/chat/conversations/${conversationId}`).expect(204);
     expect((await usageRows(userId))[0]).toMatchObject({ conversation_id: null, message_id: null });
     expect((await api.get("/v1/chat/usage").expect(200)).body.remainingTokens).toBe(0);
+  });
+
+  it("teto diário: o especialista chamado pela Capivara também confere antes de chamar", async () => {
+    const userId = await users.create();
+    const api = await as(userId);
+    const conversationId = await api.conversation();
+    anthropic.reply({ ...delegate("onca"), usage: { input_tokens: 300_000, output_tokens: 10 } });
+    const { events } = await api.send(conversationId, { content: "minhas metas" });
+    expect(anthropic.calls).toHaveLength(1);
+    expect(replies(events)).toEqual([
+      expect.objectContaining({
+        assistant: "onca",
+        calledBy: "capivara",
+        status: "limit_reached",
+        blocks: [{ type: "notice", text: CHAT_NOTICES.daily }],
+      }),
+    ]);
   });
 
   it("histórico: só texto das últimas mensagens, até o teto de tokens, começando no usuário", async () => {

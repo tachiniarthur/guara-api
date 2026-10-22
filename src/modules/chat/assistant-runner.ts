@@ -90,6 +90,8 @@ interface Run {
   timedOut: () => boolean;
   /** Tokens já gastos nesta mensagem (contam no teto antes de gravados). */
   pendingTokens: number;
+  /** Chamadas ao modelo já feitas nesta mensagem. */
+  calls: number;
 }
 
 interface Outcome {
@@ -137,6 +139,7 @@ export class AssistantRunner {
       deadline: Date.now() + timeoutMs,
       timedOut: () => timedOut,
       pendingTokens: 0,
+      calls: 0,
     };
     try {
       const delegateTo = await this.reply(run, ASSISTANTS[input.target], null);
@@ -178,7 +181,9 @@ export class AssistantRunner {
     ];
     const maxRounds = this.config.get("AI_MAX_TOOL_ROUNDS");
     for (let round = 1; ; round += 1) {
-      if (round > 1 && (await this.overDailyLimit(run))) {
+      // A primeira chamada já passou pela checagem do `prepareMessage`; as outras (rodadas de
+      // tool e o especialista chamado pela Capivara) checam de novo.
+      if (run.calls > 0 && (await this.overDailyLimit(run))) {
         this.stop(outcome, "limit_reached", CHAT_NOTICES.daily);
         break;
       }
@@ -262,6 +267,7 @@ export class AssistantRunner {
     }
     let started: LlmUsage | null = null;
     let streamed = "";
+    run.calls += 1;
     try {
       const stream = this.anthropic.stream(request, {
         signal: run.signal,
@@ -295,31 +301,24 @@ export class AssistantRunner {
       return message;
     } catch (error) {
       const kind = llmErrorKind(error);
-      if (started) {
-        // A entrada já foi cobrada; a saída é estimada pelo que chegou.
+      if (started || kind === "aborted" || kind === "timeout") {
+        // Cortada no meio: a saída conta como `max_tokens` (o máximo que ela pode ter custado).
+        // O que chegou pelo streaming subestima: o pensamento é cobrado e pode nem vir no
+        // streaming. A entrada é a do `message_start` ou, sem ele, estimada pelo pedido.
         this.track(
           run,
           outcome,
           assistant.id,
           request.model,
           {
-            ...usageOf(started),
-            outputTokens: estimateTokens(streamed),
-          },
-          true,
-        );
-      } else if (kind === "aborted" || kind === "timeout") {
-        // Cancelada antes do primeiro evento: estima a entrada pelo tamanho do pedido.
-        this.track(
-          run,
-          outcome,
-          assistant.id,
-          request.model,
-          {
-            inputTokens: estimateTokens(JSON.stringify(request)),
-            cacheCreationInputTokens: 0,
-            cacheReadInputTokens: 0,
-            outputTokens: 0,
+            ...(started
+              ? usageOf(started)
+              : {
+                  inputTokens: estimateTokens(JSON.stringify(request)),
+                  cacheCreationInputTokens: 0,
+                  cacheReadInputTokens: 0,
+                }),
+            outputTokens: request.max_tokens,
           },
           true,
         );

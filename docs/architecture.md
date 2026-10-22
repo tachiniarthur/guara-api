@@ -226,10 +226,13 @@ abaixo). O andamento fase a fase está em
 - **Travas de custo**: `max_tokens` por resposta (`AI_ROUTER_MAX_TOKENS`,
   `AI_ASSISTANT_MAX_TOKENS`), `AI_MAX_TOOL_ROUNDS` por mensagem, `AI_TIMEOUT_MS` no total e
   `AI_DAILY_TOKEN_LIMIT` por usuário e dia de São Paulo (checado antes de começar, 429
-  `AI_USAGE_LIMIT_REACHED`, e entre rodadas). Estourar qualquer uma termina numa mensagem
-  gravada com aviso em pt-BR; nunca um 500.
+  `AI_USAGE_LIMIT_REACHED`, e antes de cada chamada seguinte). Estourar qualquer uma termina
+  numa mensagem gravada com aviso em pt-BR; nunca um 500. Uma mensagem por vez por usuário
+  (lock no Redis; a simultânea recebe 409), para o teto não ser checado por várias ao mesmo
+  tempo.
 - **Cancelamento**: o fechamento da conexão SSE (`res.on("close")`) aborta a chamada; o texto
-  parcial fica gravado como `interrupted` e o uso, marcado como estimado.
+  parcial fica gravado como `interrupted`. O uso de uma chamada cortada conta a saída como o
+  `max_tokens` do pedido (teto conservador, marcado `estimated`).
 - **Uso e custo**: `ai_usage` (só inserção), uma linha por chamada, com tokens de entrada,
   saída, escrita e leitura de cache e `cost_usd` pela tabela de `config/ai-pricing.ts`.
 - **Busca**: `chat_messages.search` é uma coluna gerada `to_tsvector('portuguese', ...)` com
