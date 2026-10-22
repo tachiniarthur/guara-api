@@ -11,6 +11,14 @@ export interface RecordedRequest {
   body: unknown;
 }
 
+/** Séries do SGS com fixture (código → arquivo). */
+const SGS_FIXTURES: Record<string, string> = {
+  "12": "bcb/sgs-12-cdi.json",
+  "4389": "bcb/sgs-4389-cdi-annualized.json",
+  "432": "bcb/sgs-432-selic-target.json",
+  "13522": "bcb/sgs-13522-ipca-12-months.json",
+};
+
 type QuotePayload = { results: Array<{ symbol: string }> };
 type TickersPayload = { results: unknown[] };
 
@@ -64,7 +72,11 @@ export function fixtureFetch() {
   const route = (url: URL, body: unknown): Response => {
     const path = url.pathname.replace(/^\/api/, "");
     const symbols = url.searchParams.get("symbols") ?? "";
-    if (url.host === "api.bcb.gov.br") return jsonResponse(fixture("bcb/sgs-12-cdi.json"));
+    if (url.host === "api.bcb.gov.br") {
+      const series = /bcdata\.sgs\.(\d+)\//.exec(url.pathname)?.[1];
+      const file = series && SGS_FIXTURES[series];
+      return file ? jsonResponse(fixture(file)) : jsonResponse([], 404);
+    }
     if (url.host === "exp.host") return expo(url.pathname, body);
     if (url.host === "api.resend.com") return jsonResponse(fixture("resend/send-ok.json"));
     switch (path) {

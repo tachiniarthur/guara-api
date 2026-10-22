@@ -36,7 +36,8 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   no schema (as policies já saem para `guara_api`); na migração gerada, acrescente trigger
   `set_updated_at` e `GRANT` para `guara_api` (sem TRUNCATE). Exporte no `schema/index.ts`. Se
   ela tem FK para outra tabela de usuário e a API pode inserir, some `ownedParentPolicies()`: a
-  checagem de FK não passa pelo RLS e aceitaria apontar para o pai de outra conta.
+  checagem de FK não passa pelo RLS e aceitaria apontar para o pai de outra conta (`nullable`
+  para FK opcional, `name` quando há dois pais).
 - Tabela global (sem `user_id`): `globalReadPolicy()` e `.enableRLS()`; na migração, só
   `GRANT SELECT` para `guara_api`. Quem escreve é o worker.
 - Função nova no `public`: `REVOKE ALL ... FROM PUBLIC` não é mais preciso (default privileges),
@@ -58,7 +59,8 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - Inglês em rotas, código e tabelas; mensagens ao usuário em pt-BR.
 - Erros: lance `AppException` com um `ErrorCode` (códigos são estáveis; só adicione).
 - Validação: schema zod em `shared/schemas` + `createZodDto` no controller + `@ZodResponse`.
-  Não use `.meta({ id })` no schema raiz de um DTO (quebra o `cleanupOpenApiDoc`).
+  Não use `.meta({ id })` no schema raiz de um DTO (quebra o `cleanupOpenApiDoc`). Raiz em
+  união: DTO como valor com nome à mão e pipe no `@Body` (padrão em `simulations.controller`).
 - `shared/` é TS puro: nada de Nest nem imports de fora dela.
 - Nunca logar `description`, `content`, tokens ou chaves (o logger redige, mas não passe adiante).
 - Segredos só no `.env`. Integrações externas só pelos clients de `src/integrations`, com o

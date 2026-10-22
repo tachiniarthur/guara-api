@@ -1,0 +1,122 @@
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from "@nestjs/common";
+import { ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
+import { ZodResponse, ZodValidationPipe, createZodDto } from "nestjs-zod";
+import { CurrentUser } from "@/common/auth";
+import {
+  type CreateSimulationRequest,
+  type RunSimulationRequest,
+  type SavedSimulation,
+  type SimulationDefaultsResponse,
+  type SimulationListResponse,
+  type SimulationRun,
+  createSimulationRequestSchema,
+  runSimulationRequestSchema,
+  savedSimulationSchema,
+  simulationDefaultsResponseSchema,
+  simulationIdParamSchema,
+  simulationListResponseSchema,
+  simulationRunSchema,
+  updateSimulationRequestSchema,
+} from "@/shared/schemas";
+import { SimulationsService } from "./simulations.service";
+
+class SimulationDefaultsDto extends createZodDto(simulationDefaultsResponseSchema) {}
+class UpdateSimulationDto extends createZodDto(updateSimulationRequestSchema) {}
+class SimulationListDto extends createZodDto(simulationListResponseSchema) {}
+class SimulationIdParamDto extends createZodDto(simulationIdParamSchema) {}
+// Uniões por `kind`: uma classe não pode estender um tipo união, então estes DTOs ficam como
+// valor, com o nome dado à mão (é o nome do schema no OpenAPI; sem ele, todos viram
+// `AugmentedZodDto`). O body é validado pelo pipe do próprio parâmetro (o global não vê o tipo).
+const named = <T extends object>(name: string, dto: T): T =>
+  Object.defineProperty(dto, "name", { value: name });
+const RunSimulationDto = named("RunSimulationDto", createZodDto(runSimulationRequestSchema));
+const CreateSimulationDto = named(
+  "CreateSimulationDto",
+  createZodDto(createSimulationRequestSchema),
+);
+const SimulationRunDto = named("SimulationRunDto", createZodDto(simulationRunSchema));
+const SavedSimulationDto = named("SavedSimulationDto", createZodDto(savedSimulationSchema));
+
+const ESTIMATE_NOTE =
+  "Estimativa a partir das premissas (padrão: CDI anualizado e IPCA de 12 meses salvos do " +
+  "Banco Central), com valores nominais e de hoje. Sem taxa salva e sem valor informado, 422.";
+
+@ApiTags("simulations")
+@Controller("simulations")
+export class SimulationsController {
+  constructor(private readonly simulations: SimulationsService) {}
+
+  @Get("defaults")
+  @ApiOperation({
+    summary: "Premissas padrão, taxas do Banco Central e valor investido da carteira",
+    description: "Taxa que nunca foi salva vem null; `stale` indica valor antigo.",
+  })
+  @ZodResponse({ type: SimulationDefaultsDto })
+  defaults(@CurrentUser() userId: string): Promise<SimulationDefaultsResponse> {
+    return this.simulations.defaults(userId);
+  }
+
+  @Post("run")
+  @HttpCode(200)
+  @ApiOperation({ summary: "Calcula uma simulação sem salvar", description: ESTIMATE_NOTE })
+  @ApiBody({ type: RunSimulationDto })
+  @ZodResponse({ status: 200, type: SimulationRunDto })
+  run(
+    @CurrentUser() userId: string,
+    @Body(new ZodValidationPipe(RunSimulationDto)) body: RunSimulationRequest,
+  ): Promise<SimulationRun> {
+    return this.simulations.run(userId, body);
+  }
+
+  @Post()
+  @ApiOperation({
+    summary: "Calcula e salva uma simulação",
+    description: `${ESTIMATE_NOTE} Guarda a entrada e as premissas; o resultado é refeito na leitura.`,
+  })
+  @ApiBody({ type: CreateSimulationDto })
+  @ZodResponse({ status: 201, type: SavedSimulationDto })
+  create(
+    @CurrentUser() userId: string,
+    @Body(new ZodValidationPipe(CreateSimulationDto)) body: CreateSimulationRequest,
+  ): Promise<SavedSimulation> {
+    return this.simulations.create(userId, body);
+  }
+
+  @Get()
+  @ApiOperation({ summary: "Simulações salvas, da mais nova para a mais antiga" })
+  @ZodResponse({ type: SimulationListDto })
+  list(@CurrentUser() userId: string): Promise<SimulationListResponse> {
+    return this.simulations.list(userId);
+  }
+
+  @Get(":id")
+  @ApiOperation({ summary: "Uma simulação salva, com as premissas de quando foi salva" })
+  @ZodResponse({ type: SavedSimulationDto })
+  get(
+    @CurrentUser() userId: string,
+    @Param() params: SimulationIdParamDto,
+  ): Promise<SavedSimulation> {
+    return this.simulations.get(userId, params.id);
+  }
+
+  @Patch(":id")
+  @ApiOperation({ summary: "Renomeia a simulação" })
+  @ZodResponse({ type: SavedSimulationDto })
+  rename(
+    @CurrentUser() userId: string,
+    @Param() params: SimulationIdParamDto,
+    @Body() body: UpdateSimulationDto,
+  ): Promise<SavedSimulation> {
+    return this.simulations.rename(userId, params.id, body.name);
+  }
+
+  @Delete(":id")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Apaga a simulação",
+    description: "Metas criadas a partir dela continuam, sem o vínculo.",
+  })
+  remove(@CurrentUser() userId: string, @Param() params: SimulationIdParamDto): Promise<void> {
+    return this.simulations.remove(userId, params.id);
+  }
+}

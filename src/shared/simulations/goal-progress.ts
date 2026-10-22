@@ -1,0 +1,78 @@
+/**
+ * Progresso de uma meta: quanto do alvo (nominal, na data) já existe e, pelas premissas, quanto
+ * ele vale hoje e quanto falta aportar por mês até a data. TS puro, sem Nest.
+ */
+import { Decimal, dec, toPercentString } from "../finance";
+import { type RequiredContribution, requiredContribution } from "./modes";
+import { type MonthlyRates, growth, requiredMonthlyContribution, toCents } from "./projection";
+
+const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function parseDay(day: string): [number, number, number] {
+  const match = DAY_KEY.exec(day);
+  if (!match) throw new RangeError(`dia inválido: ${day}`);
+  return [Number(match[1]), Number(match[2]), Number(match[3])];
+}
+
+/** Meses inteiros de `from` até `to` (dias "YYYY-MM-DD"); 0 se `to` já passou. */
+export function wholeMonthsBetween(from: string, to: string): number {
+  const [fy, fm, fd] = parseDay(from);
+  const [ty, tm, td] = parseDay(to);
+  const months = (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
+  return Math.max(0, months);
+}
+
+export interface GoalProgressInput {
+  /** Alvo nominal na data. */
+  targetCents: number;
+  targetDate: string;
+  /** Hoje, dia de São Paulo. */
+  today: string;
+  /** Valor atual; `null` quando não há valor informado ou nenhuma posição tem valor. */
+  currentCents: number | null;
+  /** Premissas padrão; `null` quando falta alguma taxa. */
+  rates: MonthlyRates | null;
+}
+
+export interface GoalProgress {
+  currentCents: number | null;
+  pct: string | null;
+  remainingCents: number | null;
+  achieved: boolean | null;
+  monthsLeft: number;
+  targetTodayCents: number | null;
+  requiredContribution: RequiredContribution | null;
+}
+
+export function goalProgress(input: GoalProgressInput): GoalProgress {
+  const monthsLeft = wholeMonthsBetween(input.today, input.targetDate);
+  const { currentCents, rates } = input;
+  const targetToday = rates
+    ? dec(input.targetCents).dividedBy(growth(rates.inflation, monthsLeft))
+    : null;
+  const achieved = currentCents === null ? null : currentCents >= input.targetCents;
+
+  let required: RequiredContribution | null = null;
+  if (rates && targetToday && currentCents !== null) {
+    const monthly = requiredMonthlyContribution({
+      targetTodayCents: targetToday,
+      initialCents: currentCents,
+      months: monthsLeft,
+      rates,
+    });
+    if (monthly) required = requiredContribution(monthly, rates, monthsLeft);
+  }
+
+  return {
+    currentCents,
+    pct:
+      currentCents === null
+        ? null
+        : toPercentString(new Decimal(currentCents).dividedBy(input.targetCents)),
+    remainingCents: currentCents === null ? null : Math.max(0, input.targetCents - currentCents),
+    achieved,
+    monthsLeft,
+    targetTodayCents: targetToday && toCents(targetToday),
+    requiredContribution: required,
+  };
+}

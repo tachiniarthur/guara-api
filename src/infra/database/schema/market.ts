@@ -1,5 +1,14 @@
 import { sql } from "drizzle-orm";
-import { boolean, check, index, pgTable, text, timestamp } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  date,
+  index,
+  numeric,
+  pgTable,
+  text,
+  timestamp,
+} from "drizzle-orm/pg-core";
 import { globalReadPolicy, timestamps } from "./_shared";
 
 /**
@@ -32,3 +41,28 @@ export const assetCatalog = pgTable(
 ).enableRLS();
 
 export type AssetCatalogEntry = typeof assetCatalog.$inferSelect;
+
+/**
+ * Último valor conhecido das taxas de referência do Banco Central (tabela global): CDI
+ * anualizado, meta da Selic e IPCA de 12 meses, em % ao ano. O worker atualiza uma vez por
+ * dia pelo SGS; se a fonte cair, a linha fica com o último valor e a data dele. São as
+ * premissas padrão do simulador.
+ */
+export const referenceRates = pgTable(
+  "reference_rates",
+  {
+    series: text("series").primaryKey(),
+    valuePct: numeric("value_pct", { precision: 12, scale: 6 }).notNull(),
+    /** Data do dado no SGS (para o IPCA, o mês de referência). */
+    referenceDate: date("reference_date", { mode: "string" }).notNull(),
+    /** Última sincronização que deu certo. */
+    syncedAt: timestamp("synced_at", { withTimezone: true, mode: "date" }).notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    check("reference_rates_series_check", sql`${t.series} in ('cdi', 'selic_target', 'ipca_12m')`),
+    globalReadPolicy("reference_rates"),
+  ],
+).enableRLS();
+
+export type ReferenceRateRow = typeof referenceRates.$inferSelect;

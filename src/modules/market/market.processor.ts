@@ -6,6 +6,7 @@ import {
   type CatalogSyncResult,
   MarketJobsService,
   type QuotesRefreshResult,
+  type ReferenceRatesSyncResult,
 } from "./market-jobs.service";
 
 /** Consumidor da fila `market`. Registrado só no worker. */
@@ -17,7 +18,9 @@ export class MarketProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job): Promise<CatalogSyncResult | QuotesRefreshResult> {
+  async process(
+    job: Job,
+  ): Promise<CatalogSyncResult | QuotesRefreshResult | ReferenceRatesSyncResult> {
     switch (job.name) {
       case MarketJob.SYNC_ASSET_CATALOG: {
         const result = await this.jobs.syncCatalog();
@@ -26,6 +29,11 @@ export class MarketProcessor extends WorkerHost {
       }
       case MarketJob.REFRESH_QUOTES:
         return this.jobs.refreshTrackedQuotes();
+      case MarketJob.SYNC_REFERENCE_RATES: {
+        const result = await this.jobs.syncReferenceRates();
+        this.logger.log({ jobId: job.id, ...result }, "taxas de referência sincronizadas");
+        return result;
+      }
       default:
         throw new Error(`job desconhecido na fila ${QueueName.MARKET}: ${job.name}`);
     }

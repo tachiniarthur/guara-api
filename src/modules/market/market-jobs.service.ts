@@ -1,7 +1,9 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ServiceDatabase } from "@/infra/database";
-import { BrapiClient } from "@/integrations";
+import { BcbSgsClient, BrapiClient, SGS_SERIES, isUpstreamError } from "@/integrations";
+import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type { AssetType } from "@/shared/schemas";
+import { REFERENCE_RATE_STALE_HOURS, type ReferenceRateSeries } from "@/shared/simulations";
 import { isQuoteWindow } from "./market-ttl";
 import { MarketRepository } from "./market.repository";
 import { QuotedSymbolsRegistry } from "./quoted-symbols.registry";
@@ -12,6 +14,22 @@ import { QuotesService } from "./quotes.service";
  * incompleta da fonte do que metade da bolsa ter saído: atualiza, mas não desativa ninguém.
  */
 const MIN_CATALOG_RATIO = 0.5;
+
+/**
+ * Série do SGS de cada taxa de referência e quantos dias para trás buscar o último valor: o
+ * CDI e a Selic saem todo dia útil; o IPCA de 12 meses sai uma vez por mês, com atraso.
+ */
+const REFERENCE_RATE_SOURCES: Record<ReferenceRateSeries, { code: number; days: number }> = {
+  cdi: { code: SGS_SERIES.CDI_ANNUALIZED, days: 30 },
+  selic_target: { code: SGS_SERIES.SELIC_TARGET, days: 30 },
+  ipca_12m: { code: SGS_SERIES.IPCA_12_MONTHS, days: 120 },
+};
+
+export interface ReferenceRatesSyncResult {
+  updated: ReferenceRateSeries[];
+  /** Fonte fora do ar ou sem dado na janela: a linha fica com o último valor salvo. */
+  failed: ReferenceRateSeries[];
+}
 
 export interface CatalogSyncResult {
   upserted: number;
@@ -33,6 +51,7 @@ export class MarketJobsService {
     private readonly serviceDb: ServiceDatabase,
     private readonly repository: MarketRepository,
     private readonly brapi: BrapiClient,
+    private readonly sgs: BcbSgsClient,
     private readonly quotes: QuotesService,
     private readonly registry: QuotedSymbolsRegistry,
   ) {}
@@ -81,5 +100,64 @@ export class MarketJobsService {
     const quotes = await this.quotes.refresh(targets, now);
     await this.registry.notify(quotes);
     return { tracked: symbols.length, refreshed: targets.length };
+  }
+
+  /**
+   * Busca no SGS o último valor de cada taxa de referência e grava. Uma série que falha não
+   * para as outras e não apaga o valor salvo; se todas falharem, o job falha (e tenta de novo).
+   */
+  async syncReferenceRates(now = new Date()): Promise<ReferenceRatesSyncResult> {
+    const today = dayKeyInSaoPaulo(now);
+    const result: ReferenceRatesSyncResult = { updated: [], failed: [] };
+    for (const [series, source] of Object.entries(REFERENCE_RATE_SOURCES) as Array<
+      [ReferenceRateSeries, { code: number; days: number }]
+    >) {
+      try {
+        const points = await this.sgs.getSeries(
+          source.code,
+          addDaysToDayKey(today, -source.days),
+          today,
+        );
+        const last = points.at(-1);
+        if (!last) {
+          this.logger.warn({ series }, "taxa de referência sem dado na janela");
+          result.failed.push(series);
+          continue;
+        }
+        await this.serviceDb.db.transaction((tx) =>
+          this.repository.upsertReferenceRate(tx, {
+            series,
+            valuePct: last.value,
+            referenceDate: last.date,
+            syncedAt: now,
+          }),
+        );
+        result.updated.push(series);
+      } catch (error) {
+        if (!isUpstreamError(error)) throw error;
+        this.logger.warn(
+          { series, kind: error.kind, status: error.status },
+          "taxa de referência indisponível",
+        );
+        result.failed.push(series);
+      }
+    }
+    if (result.updated.length === 0) {
+      throw new Error(`nenhuma taxa de referência atualizada (${result.failed.join(", ")})`);
+    }
+    return result;
+  }
+
+  /** Falta alguma taxa ou a última sincronização já passou de um dia. */
+  async referenceRatesNeedSync(now = new Date()): Promise<boolean> {
+    const rates = await this.serviceDb.db.transaction((tx) =>
+      this.repository.listReferenceRates(tx),
+    );
+    const freshSince = now.getTime() - (REFERENCE_RATE_STALE_HOURS / 2) * 3_600_000;
+    return (
+      Object.keys(REFERENCE_RATE_SOURCES).some(
+        (series) => !rates.some((rate) => rate.series === series),
+      ) || rates.some((rate) => rate.syncedAt.getTime() < freshSince)
+    );
   }
 }

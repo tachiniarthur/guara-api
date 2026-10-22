@@ -9,11 +9,14 @@ import { QuotesService } from "./quotes.service";
 
 /** Catálogo todo dia às 7h de São Paulo, antes do pregão. */
 const CATALOG_CRON = "0 7 * * *";
+/** Taxas de referência às 9h30: o BCB publica o CDI do dia útil anterior pela manhã. */
+const REFERENCE_RATES_CRON = "30 9 * * *";
 
 /**
  * Agenda os jobs recorrentes da fila `market` na subida do worker (desligado com
  * `SCHEDULER_ENABLED=false`). `upsertJobScheduler` é idempotente: vários workers subindo não
- * duplicam a agenda. Com o catálogo vazio, sincroniza na hora.
+ * duplicam a agenda. Com o catálogo vazio, ou com taxa de referência faltando ou velha,
+ * sincroniza na hora.
  */
 @Injectable()
 export class MarketScheduler implements OnApplicationBootstrap {
@@ -38,6 +41,18 @@ export class MarketScheduler implements OnApplicationBootstrap {
       { pattern: CATALOG_CRON, tz: APP_TIME_ZONE },
       { name: MarketJob.SYNC_ASSET_CATALOG },
     );
+    await this.queue.upsertJobScheduler(
+      MarketJob.SYNC_REFERENCE_RATES,
+      { pattern: REFERENCE_RATES_CRON, tz: APP_TIME_ZONE },
+      { name: MarketJob.SYNC_REFERENCE_RATES },
+    );
+    if (await this.jobs.referenceRatesNeedSync()) {
+      await this.queue.add(
+        MarketJob.SYNC_REFERENCE_RATES,
+        {},
+        { jobId: `${MarketJob.SYNC_REFERENCE_RATES}-boot-${dayKeyInSaoPaulo(new Date())}` },
+      );
+    }
     if (await this.jobs.isCatalogEmpty()) {
       this.logger.log("catálogo de ativos vazio; sincronizando agora");
       await this.queue.add(

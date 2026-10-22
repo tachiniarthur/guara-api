@@ -1,4 +1,5 @@
 export * from "./belongings.schema";
+export * from "./goals.schema";
 export * from "./health.schema";
 export * from "./investments.schema";
 export * from "./investor-profile.schema";
@@ -7,4 +8,5 @@ export * from "./notifications.schema";
 export * from "./onboarding.schema";
 export * from "./pagination.schema";
 export * from "./price-alerts.schema";
+export * from "./simulations.schema";
 export * from "./users.schema";

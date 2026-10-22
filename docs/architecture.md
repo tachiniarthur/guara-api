@@ -104,8 +104,13 @@ UPDATE, DELETE` (sem `TRUNCATE`, que ignora o RLS). Funções novas só executam
 EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Supabase (tabelas,
   sequências e funções do `public` para `anon`/`authenticated`/`service_role`, e `EXECUTE` de
   `PUBLIC` em função nova).
-- Tabelas globais (sem `user_id`, como o catálogo de ativos) têm RLS e a policy de leitura
-  `globalReadPolicy()`; `guara_api` só tem SELECT nelas e quem escreve é o worker.
+- Tabelas globais (sem `user_id`, como o catálogo de ativos e as taxas de referência) têm RLS e
+  a policy de leitura `globalReadPolicy()`; `guara_api` só tem SELECT nelas e quem escreve é o
+  worker.
+- FK de uma tabela de usuário para outra (meta → simulação, vínculo → meta e posição) leva
+  `ownedParentPolicies()`: policies restritivas de INSERT e UPDATE que exigem o pai da mesma
+  conta, porque a checagem de FK não passa pelo RLS. `nullable: true` aceita a FK nula; `name`
+  distingue as policies quando a tabela tem dois pais.
 - `claim_push_token()` é `security definer` (o RLS não deixa apagar o token de outra conta) e só
   `guara_api` executa; o `auth.uid()` dela vem das claims gravadas pelo `withUser()`. O trigger
   `price_alerts_guard` impede que `guara_api` grave status e disparo do alerta (só o worker).
@@ -125,8 +130,10 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Padrão: 5 tentativas, backoff exponencial a partir de 5 s, limpeza de jobs antigos.
 - Producers podem ser usados nos dois processos; processors são registrados só no `WorkerModule`.
 - Fila de exemplo: `system`, job `ping`.
-- Fila `market`: `sync-asset-catalog` (todo dia às 7h de SP) e `refresh-quotes` (no intervalo
-  de atualização do plano da Brapi). Jobs recorrentes são agendados na subida do worker com
+- Fila `market`: `sync-asset-catalog` (todo dia às 7h de SP), `refresh-quotes` (no intervalo
+  de atualização do plano da Brapi) e `sync-reference-rates` (CDI, Selic meta e IPCA 12 meses
+  do SGS para `reference_rates`, às 9h30 de SP e na subida se faltar taxa ou ela tiver mais de
+  24 h). Jobs recorrentes são agendados na subida do worker com
   `upsertJobScheduler` (idempotente) e desligados com `SCHEDULER_ENABLED=false`.
 - Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
   `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
@@ -158,7 +165,8 @@ push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
 evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
-`price-alerts` (com `PriceAlertsWorkerModule` no worker) e as interfaces de `ai`. O andamento fase a fase está em
+`price-alerts` (com `PriceAlertsWorkerModule` no worker), `simulations` (simulador e
+simulações salvas; contas em `shared/simulations`), `goals` e as interfaces de `ai`. O andamento fase a fase está em
 [`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |
@@ -202,7 +210,9 @@ modules/<nome>/
 
 Crie só os arquivos que o módulo usa. Schemas de request e response ficam em
 `shared/schemas/<nome>.schema.ts` (zod puro); os DTOs (`createZodDto`) ficam no controller.
-`users` é o módulo de referência.
+`users` é o módulo de referência. Schema raiz que é união (`z.discriminatedUnion`) não vira
+subclasse (o TS não estende tipo união): o DTO fica como valor com nome dado à mão, o body usa
+`@Body(new ZodValidationPipe(Dto))` e `@ApiBody({ type: Dto })` (veja `simulations.controller`).
 
 ## Convenções obrigatórias
 
