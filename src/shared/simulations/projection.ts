@@ -48,12 +48,17 @@ function annualGrowth(annualPct: DecimalInput): Decimal {
   return growth;
 }
 
+/** Taxa ao mês equivalente a uma taxa anual: (1 + a)^(1/12) − 1. */
+export function monthlyRate(annualPct: DecimalInput): Decimal {
+  return annualGrowth(annualPct).pow(TWELFTH).minus(1);
+}
+
 export function monthlyRates(assumptions: Assumptions): MonthlyRates {
   const nominal = annualGrowth(assumptions.annualReturnPct);
   const inflation = annualGrowth(assumptions.annualInflationPct);
   return {
-    nominal: nominal.pow(TWELFTH).minus(1),
-    inflation: inflation.pow(TWELFTH).minus(1),
+    nominal: monthlyRate(assumptions.annualReturnPct),
+    inflation: monthlyRate(assumptions.annualInflationPct),
     real: nominal.dividedBy(inflation).pow(TWELFTH).minus(1),
   };
 }

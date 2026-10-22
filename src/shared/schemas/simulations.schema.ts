@@ -138,11 +138,27 @@ export const resolvedAssumptionsSchema = z.object({
   annualReturnPct: z.string(),
   annualInflationPct: z.string(),
   annualRealReturnPct: percentSchema.describe("Rentabilidade acima da inflação"),
-  annualReturnSource: z.enum(["user", "cdi"]),
+  annualReturnSource: z
+    .enum(["user", "cdi", "long_term_real"])
+    .describe(
+      "user: informada; cdi: CDI atual (prazo até shortHorizonMaxMonths); long_term_real: taxa " +
+        "real de longo prazo somada à inflação (prazo maior)",
+    ),
   annualInflationSource: z.enum(["user", "ipca_12m"]),
-  /** Data da taxa do Banco Central usada (null quando o valor veio do usuário). */
+  /** Data da taxa do Banco Central usada (null quando o valor não veio do CDI ou do IPCA). */
   annualReturnReferenceDate: z.iso.date().nullable(),
   annualInflationReferenceDate: z.iso.date().nullable(),
+  horizonMonths: z
+    .number()
+    .int()
+    .describe("Prazo que escolhe a rentabilidade padrão (aposentadoria: acumulação e renda)"),
+  shortHorizonMaxMonths: z.number().int().describe("Até este prazo, o padrão é o CDI"),
+  longTermRealReturnPct: z
+    .string()
+    .nullable()
+    .describe("Taxa real de longo prazo usada; null quando a rentabilidade veio de outra fonte"),
+  annualReturnReason: z.string().describe("Qual rentabilidade foi usada e por quê"),
+  annualInflationReason: z.string(),
   summary: z.string(),
 });
 export type ResolvedAssumptionsView = z.output<typeof resolvedAssumptionsSchema>;
@@ -172,7 +188,8 @@ const requiredContributionSchema = z.object({
 });
 
 const goalSuggestionSchema = z.object({
-  targetCents: cents.describe("Alvo nominal para criar uma meta"),
+  targetTodayCents: cents.describe("Alvo para criar uma meta, em valores de hoje"),
+  targetNominalCents: cents.describe("O mesmo alvo corrigido pela inflação até o fim do prazo"),
   months: z.number().int(),
 });
 
@@ -299,11 +316,26 @@ export type SimulationListResponse = z.output<typeof simulationListResponseSchem
 
 /** `GET /v1/simulations/defaults`: o que o front usa para preencher o formulário. */
 export const simulationDefaultsResponseSchema = z.object({
-  assumptions: z.object({
-    annualReturnPct: z.string().nullable().describe("CDI anualizado; null se nunca houve valor"),
-    annualInflationPct: z.string().nullable().describe("IPCA de 12 meses; null se nunca houve"),
-    annualRealReturnPct: percentSchema.nullable(),
-  }),
+  assumptions: z
+    .object({
+      annualReturnPct: z.string().nullable().describe("CDI anualizado; null se nunca houve valor"),
+      annualInflationPct: z.string().nullable().describe("IPCA de 12 meses; null se nunca houve"),
+      annualRealReturnPct: percentSchema.nullable(),
+    })
+    .describe("Padrão para prazos até returnByHorizon.shortHorizonMaxMonths"),
+  returnByHorizon: z
+    .object({
+      shortHorizonMaxMonths: z.number().int(),
+      longTermRealReturnPct: z.string().describe("Taxa real de longo prazo, % ao ano"),
+      longTermAnnualReturnPct: z
+        .string()
+        .nullable()
+        .describe("Ela somada ao IPCA de 12 meses; null sem IPCA"),
+    })
+    .describe(
+      "Rentabilidade padrão por prazo: até shortHorizonMaxMonths, o CDI atual; acima, a taxa " +
+        "real de longo prazo somada à inflação",
+    ),
   referenceRates: referenceRatesSchema,
   portfolio: z.object({
     investedCents: cents.describe(

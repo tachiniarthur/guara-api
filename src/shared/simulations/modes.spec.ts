@@ -39,7 +39,8 @@ describe("simulador: aposentadoria", () => {
     expect(income.sustainableMonthlyTodayCents).toBeGreaterThan(income.perpetualMonthlyTodayCents!);
     expect(result.desired).toBeNull();
     expect(result.goalSuggestion).toEqual({
-      targetCents: result.accumulation.finalNominalCents,
+      targetTodayCents: result.accumulation.finalTodayCents,
+      targetNominalCents: result.accumulation.finalNominalCents,
       months: 360,
     });
   });
@@ -64,7 +65,11 @@ describe("simulador: aposentadoria", () => {
       current,
     );
     expect(check.desired!.reached).toBe(true);
-    expect(result.goalSuggestion.targetCents).toBe(desired.requiredPatrimonyNominalCents);
+    expect(result.goalSuggestion).toEqual({
+      targetTodayCents: desired.requiredPatrimonyTodayCents,
+      targetNominalCents: desired.requiredPatrimonyNominalCents,
+      months: 360,
+    });
   });
 
   it("prazo zero: aposenta hoje com o que tem; sem tempo para aportar", () => {
@@ -137,7 +142,11 @@ describe("simulador: objetivo com valor e prazo", () => {
     });
     expect(short.finalTodayCents).toBeLessThan(20_000_000);
     expect(result.withContribution).toBeNull();
-    expect(result.goalSuggestion).toEqual({ targetCents: result.targetNominalCents, months: 60 });
+    expect(result.goalSuggestion).toEqual({
+      targetTodayCents: 20_000_000,
+      targetNominalCents: result.targetNominalCents,
+      months: 60,
+    });
   });
 
   it("com o aporte informado: onde chega e em quantos meses", () => {
@@ -244,7 +253,8 @@ describe("simulador: cortar um gasto", () => {
     );
     expect(result.differenceTodayCents).toBeGreaterThan(0);
     expect(result.goalSuggestion).toEqual({
-      targetCents: result.invested.finalNominalCents,
+      targetTodayCents: result.invested.finalTodayCents,
+      targetNominalCents: result.invested.finalNominalCents,
       months: 120,
     });
     expect(spendingCutSummary(result)).toMatch(

@@ -12,10 +12,12 @@ import type {
   UpdateGoalRequest,
 } from "@/shared/schemas";
 import {
-  type Assumptions,
+  type GoalTargetConversion,
   SIMULATION_DISCLAIMER,
   goalProgress,
+  goalTargetFromSimulation,
   monthlyRates,
+  wholeMonthsBetween,
 } from "@/shared/simulations";
 import {
   type GoalPatch,
@@ -27,7 +29,8 @@ import {
 /** O que o cálculo do progresso precisa, carregado uma vez por requisição. */
 interface ProgressContext {
   today: string;
-  assumptions: Assumptions | null;
+  /** Premissas padrão para um prazo (a rentabilidade padrão depende dele). */
+  assumptionsFor: (months: number) => ReturnType<SimulationsService["defaultAssumptionsFor"]>;
   /** Só carregada quando alguma meta usa posições. */
   valuation: PortfolioValuation | null;
 }
@@ -51,7 +54,9 @@ const positionTaken = (positionIds: string[]) =>
 /**
  * Metas: um valor nominal até uma data, com vínculo opcional com a simulação que a originou.
  * Progresso pelo valor informado (`manual`) ou pela soma do valor atual das posições
- * vinculadas (`positions`); alvo de hoje e aporte estimado pelas premissas padrão.
+ * vinculadas (`positions`); alvo de hoje e aporte estimado pelas premissas padrão do prazo
+ * que falta. Vinda de simulação, a meta converte o alvo dela (em reais de hoje) para o valor
+ * nominal na data, pela inflação das premissas salvas, e guarda a conversão.
  */
 @Injectable()
 export class GoalsService {
@@ -76,6 +81,7 @@ export class GoalsService {
   async create(userId: string, body: CreateGoalRequest, now = new Date()): Promise<Goal> {
     const today = dayKeyInSaoPaulo(now);
     let { name, targetCents, targetDate } = body;
+    let targetConversion: GoalTargetConversion | null = null;
     if (body.simulationId) {
       const fromSimulation = await this.simulations.goalSuggestion(userId, body.simulationId);
       if (!fromSimulation) {
@@ -84,8 +90,16 @@ export class GoalsService {
         ]);
       }
       name ??= fromSimulation.name;
-      targetCents ??= fromSimulation.suggestion.targetCents;
       targetDate ??= addMonthsToDayKey(today, fromSimulation.suggestion.months);
+      if (targetCents === undefined) {
+        // O alvo da simulação é em reais de hoje; a meta guarda o nominal na data dela.
+        targetConversion = goalTargetFromSimulation({
+          targetTodayCents: fromSimulation.suggestion.targetTodayCents,
+          annualInflationPct: fromSimulation.annualInflationPct,
+          months: wholeMonthsBetween(today, targetDate),
+        });
+        targetCents = targetConversion.targetNominalCents;
+      }
     }
     if (!name || !targetCents || !targetDate) {
       throw AppException.validation(
@@ -110,6 +124,7 @@ export class GoalsService {
           progressSource: body.progressSource,
           currentAmountCents: body.currentAmountCents ?? null,
           currentAmountDate: body.currentAmountCents === undefined ? null : today,
+          targetConversion,
         });
         await this.repository.replacePositions(tx, userId, row.id, positionIds);
         return row.id;
@@ -138,6 +153,10 @@ export class GoalsService {
       // Sempre presente: o `set` do drizzle não aceita patch vazio (ex.: só `positionIds`).
       progressSource: source,
     };
+    // A conversão da simulação só descreve o alvo enquanto valor e data são os dela.
+    if (body.targetCents !== undefined || body.targetDate !== undefined) {
+      patch.targetConversion = null;
+    }
     if (source === "positions") {
       // O valor informado só vale no progresso manual.
       patch.currentAmountCents = null;
@@ -177,11 +196,15 @@ export class GoalsService {
 
   private async context(userId: string, rows: GoalRow[], now: Date): Promise<ProgressContext> {
     const needsValuation = rows.some((row) => row.progressSource === "positions");
-    const [assumptions, valuation] = await Promise.all([
-      this.simulations.defaultAssumptions(userId),
+    const [rates, valuation] = await Promise.all([
+      this.simulations.referenceRates(userId),
       needsValuation ? this.investments.investedValue(userId, now) : null,
     ]);
-    return { today: dayKeyInSaoPaulo(now), assumptions, valuation };
+    return {
+      today: dayKeyInSaoPaulo(now),
+      assumptionsFor: (months) => this.simulations.defaultAssumptionsFor(rates, months),
+      valuation,
+    };
   }
 
   private async assertOwnPositions(userId: string, positionIds: string[], now: Date) {
@@ -271,12 +294,13 @@ function toGoal(row: GoalWithPositions, context: ProgressContext): Goal {
     row.progressSource === "positions"
       ? currentFromPositions(row, context.valuation)
       : { currentCents: row.currentAmountCents, unvaluedPositions: 0 };
+  const assumptions = context.assumptionsFor(wholeMonthsBetween(context.today, row.targetDate));
   const progress = goalProgress({
     targetCents: row.targetCents,
     targetDate: row.targetDate,
     today: context.today,
     currentCents: fromPositions.currentCents,
-    rates: context.assumptions && monthlyRates(context.assumptions),
+    rates: assumptions && monthlyRates(assumptions),
   });
   return {
     id: row.id,
@@ -298,10 +322,13 @@ function toGoal(row: GoalWithPositions, context: ProgressContext): Goal {
       unvaluedPositions: fromPositions.unvaluedPositions,
       requiredContribution: progress.requiredContribution,
     },
-    assumptions: context.assumptions && {
-      annualReturnPct: context.assumptions.annualReturnPct,
-      annualInflationPct: context.assumptions.annualInflationPct,
+    assumptions: assumptions && {
+      annualReturnPct: assumptions.annualReturnPct,
+      annualInflationPct: assumptions.annualInflationPct,
+      annualReturnSource: assumptions.annualReturnSource,
+      annualReturnReason: assumptions.reason,
     },
+    fromSimulation: (row.targetConversion as GoalTargetConversion | null) ?? null,
     disclaimer: SIMULATION_DISCLAIMER,
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),

@@ -1,7 +1,8 @@
 /**
  * Os três modos do simulador: aposentadoria, objetivo com valor e prazo, e cortar um gasto.
  * Cada resultado traz os valores nominais e os de hoje (descontada a inflação) e uma sugestão
- * de meta (`goalSuggestion`, alvo nominal e prazo) para transformar a simulação em meta.
+ * de meta (`goalSuggestion`: alvo em reais de hoje e nominal, e prazo) para transformar a
+ * simulação em meta.
  * TS puro, sem Nest.
  */
 import { Decimal, dec } from "../finance";
@@ -20,10 +21,29 @@ import {
 export const SIMULATION_KINDS = ["retirement", "goal", "spending_cut"] as const;
 export type SimulationKind = (typeof SIMULATION_KINDS)[number];
 
-/** Alvo nominal e prazo para criar uma meta a partir da simulação. */
+/**
+ * Alvo para criar uma meta a partir da simulação. A simulação pensa em reais de hoje; a meta
+ * guarda o valor nominal na data, convertido na criação (`goalTargetFromSimulation`).
+ */
 export interface GoalSuggestion {
-  targetCents: number;
+  targetTodayCents: number;
+  /** O alvo de hoje corrigido pela inflação das premissas até o fim do prazo. */
+  targetNominalCents: number;
   months: number;
+}
+
+/**
+ * Prazo em que o dinheiro fica aplicado, para escolher a rentabilidade padrão. Aposentadoria:
+ * acumulação e renda juntas (o patrimônio segue rendendo enquanto paga a renda).
+ */
+export function horizonMonths(
+  run:
+    | { kind: "retirement"; input: Pick<RetirementInput, "currentAge" | "incomeUntilAge"> }
+    | { kind: "goal" | "spending_cut"; input: { months: number } },
+): number {
+  return run.kind === "retirement"
+    ? Math.max(0, (run.input.incomeUntilAge - run.input.currentAge) * 12)
+    : run.input.months;
 }
 
 /** Aporte necessário: o de hoje e o primeiro e o último em valor nominal (corrigidos). */
@@ -139,10 +159,17 @@ export function simulateRetirement(input: RetirementInput, rates: MonthlyRates):
       perpetualMonthlyNominalCents: perpetual && toCents(toNominal(perpetual, rates, months)),
     },
     desired,
-    goalSuggestion: {
-      targetCents: desired ? desired.requiredPatrimonyNominalCents : accumulation.finalNominalCents,
-      months,
-    },
+    goalSuggestion: desired
+      ? {
+          targetTodayCents: desired.requiredPatrimonyTodayCents,
+          targetNominalCents: desired.requiredPatrimonyNominalCents,
+          months,
+        }
+      : {
+          targetTodayCents: accumulation.finalTodayCents,
+          targetNominalCents: accumulation.finalNominalCents,
+          months,
+        },
   };
 }
 
@@ -230,7 +257,7 @@ export function simulateGoal(input: GoalInput, rates: MonthlyRates): GoalResult 
     alreadyReached: required !== null && required.isZero(),
     required: requiredResult,
     withContribution,
-    goalSuggestion: { targetCents: targetNominalCents, months },
+    goalSuggestion: { targetTodayCents: input.targetCents, targetNominalCents, months },
   };
 }
 
@@ -276,6 +303,10 @@ export function simulateSpendingCut(
       todayCents: notInvestedTodayCents,
     },
     differenceTodayCents: invested.finalTodayCents - notInvestedTodayCents,
-    goalSuggestion: { targetCents: invested.finalNominalCents, months: input.months },
+    goalSuggestion: {
+      targetTodayCents: invested.finalTodayCents,
+      targetNominalCents: invested.finalNominalCents,
+      months: input.months,
+    },
   };
 }
