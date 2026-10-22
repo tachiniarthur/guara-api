@@ -1,6 +1,6 @@
 import { Global, Module } from "@nestjs/common";
 import { AppConfig } from "@/config";
-import { AnthropicClient, NotImplementedAnthropicClient } from "./anthropic/anthropic.client";
+import { AnthropicClient, SdkAnthropicClient } from "./anthropic/anthropic.client";
 import { BcbSgsClient, HttpBcbSgsClient } from "./bcb/bcb-sgs.client";
 import { BrapiClient, HttpBrapiClient } from "./brapi/brapi.client";
 import { EmailClient, HttpEmailClient } from "./email/email.client";
@@ -29,7 +29,7 @@ import { HttpPushClient, PushClient } from "./push/push.client";
     { provide: MalvoClient, useClass: NotImplementedMalvoClient },
     { provide: BrapiClient, useClass: HttpBrapiClient },
     { provide: BcbSgsClient, useClass: HttpBcbSgsClient },
-    { provide: AnthropicClient, useClass: NotImplementedAnthropicClient },
+    { provide: AnthropicClient, useClass: SdkAnthropicClient },
     { provide: FipeClient, useClass: NotImplementedFipeClient },
     { provide: PushClient, useClass: HttpPushClient },
     { provide: EmailClient, useClass: HttpEmailClient },

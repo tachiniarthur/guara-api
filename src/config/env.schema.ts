@@ -72,6 +72,22 @@ export const envSchema = z
     // Agenda dos jobs recorrentes no worker. Desligada nos testes.
     SCHEDULER_ENABLED: booleanFlag.default(true),
     ANTHROPIC_API_KEY: optionalString,
+    // Modelos dos assistentes: a Capivara só conversa e encaminha (modelo menor); Pacu,
+    // Caramelo e Onça consultam dados com tools.
+    AI_ROUTER_MODEL: z.string().min(1).default("claude-haiku-5-5"),
+    AI_ASSISTANT_MODEL: z.string().min(1).default("claude-sonnet-5-5"),
+    // Travas de custo (valem mesmo com o plano liberando o recurso). PROVISÓRIO: valores
+    // iniciais para o dono do produto revisar.
+    AI_ROUTER_MAX_TOKENS: z.coerce.number().int().min(64).default(1024),
+    AI_ASSISTANT_MAX_TOKENS: z.coerce.number().int().min(256).default(4096),
+    // Rodadas de tool use por mensagem do usuário.
+    AI_MAX_TOOL_ROUNDS: z.coerce.number().int().min(1).max(32).default(8),
+    // Tempo total para responder uma mensagem (todas as chamadas), em ms.
+    AI_TIMEOUT_MS: z.coerce.number().int().min(1000).default(60_000),
+    // Teto diário por usuário (dia de São Paulo): entrada + escrita de cache + saída.
+    AI_DAILY_TOKEN_LIMIT: z.coerce.number().int().min(1).default(300_000),
+    // Histórico enviado ao modelo: as últimas mensagens da conversa até esta estimativa.
+    AI_HISTORY_MAX_TOKENS: z.coerce.number().int().min(500).default(8_000),
     RESEND_API_KEY: optionalString,
     RESEND_BASE_URL: z.url().default("https://api.resend.com"),
     // Remetente dos e-mails, ex.: "Guará <avisos@guara.com.br>" (domínio verificado no Resend).

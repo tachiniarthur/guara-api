@@ -2,6 +2,7 @@ import { Test } from "@nestjs/testing";
 import { ConfigModule } from "@/config";
 import {
   AnthropicClient,
+  AnthropicNotConfiguredError,
   BcbSgsClient,
   BrapiClient,
   FipeClient,
@@ -11,6 +12,7 @@ import {
   MalvoClient,
   NotImplementedError,
   PushClient,
+  llmErrorKind,
 } from "./index";
 
 describe("IntegrationsModule", () => {
@@ -56,12 +58,43 @@ describe("IntegrationsModule", () => {
     const moduleRef = await compile();
     const calls: Array<() => unknown> = [
       () => moduleRef.get(MalvoClient).listAccounts("item"),
-      () =>
-        moduleRef.get(AnthropicClient).createMessage({ system: "", messages: [], maxTokens: 1 }),
       () => moduleRef.get(FipeClient).listBrands("cars"),
     ];
     for (const call of calls) {
       expect(call).toThrow(NotImplementedError);
+    }
+  });
+
+  const request = {
+    model: "claude-haiku-5-5",
+    max_tokens: 16,
+    messages: [{ role: "user" as const, content: "oi" }],
+  };
+
+  it("Anthropic sem chave: erro de não configurado, sem chamada", async () => {
+    const moduleRef = await compile();
+    const call = () => moduleRef.get(AnthropicClient).stream(request);
+    expect(call).toThrow(AnthropicNotConfiguredError);
+  });
+
+  it("Anthropic com chave usa o fetch comum: em teste, a chamada é recusada", async () => {
+    process.env.ANTHROPIC_API_KEY = "sk-ant-test";
+    try {
+      const moduleRef = await compile();
+      const error = await moduleRef
+        .get(AnthropicClient)
+        .stream(request)
+        .finalMessage()
+        .then(
+          () => null,
+          (reason: unknown) => reason,
+        );
+      expect(llmErrorKind(error)).toBe("unavailable");
+      expect(String((error as Error).cause ?? error)).toMatch(
+        /bloqueada em teste: api\.anthropic\.com/,
+      );
+    } finally {
+      delete process.env.ANTHROPIC_API_KEY;
     }
   });
 });

@@ -16,3 +16,7 @@ Respostas dos serviços externos usadas pelos testes (nenhum teste chama serviç
   (`https://docs.expo.dev/push-notifications/sending-notifications/`).
 - `resend/*.json`: resposta de envio e erro de limite da documentação do Resend
   (`https://resend.com/docs/api-reference/emails/send-email` e `/errors`).
+- `anthropic/message-stream.json`: eventos de streaming da Messages API (um texto e um tool use)
+  no formato da documentação (`https://platform.claude.com/docs/en/build-with-claude/streaming`).
+  O client falso (`src/integrations/anthropic/testing.ts`) gera eventos nesse formato e o teste
+  dele confere; o mesmo arquivo alimenta o SDK real por um `fetch` falso.
