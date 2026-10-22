@@ -10,6 +10,45 @@ aprovado; não precisa pedir aprovação de novo.
   `fix/db-api-role` (banco só pela API, pelo papel `guara_api`).
 - **Próxima fase:** 6, simulador e metas, na branch `feat/api-simulations`.
 
+## Antes do primeiro deploy
+
+O que só vale em produção e ainda não foi feito (nenhum projeto remoto foi tocado). Conferir
+item a item antes de subir a API e o worker.
+
+1. **Data API desligada no projeto Supabase**: seguir o README, seção "Deploy" (tirar
+   `public` e `graphql_public` de Exposed schemas, desligar "Automatically expose new tables" e
+   "Enable Data API", conferir com `curl` que `/rest/v1` e `/graphql/v1` não respondem e que
+   login, refresh e JWKS funcionam).
+2. **Conexão em modo session**: API e worker são processos de vida longa, então
+   `DATABASE_POOL_MODE=session` com a conexão direta ou o Session pooler (porta 5432), nunca o
+   Transaction pooler (6543; a validação do env recusa essa porta em modo session). A conexão
+   direta do Supabase é só IPv6 sem o add-on de IPv4: se o host não tiver IPv6, use o Session
+   pooler. O usuário é o `postgres` (pelo pooler, `postgres.<ref>`).
+3. **Migrações** (definido agora, provisório): passo próprio do deploy, antes de subir a versão
+   nova da API e do worker, rodado uma vez só:
+   - `pnpm install` (o `drizzle-kit` é dependência de desenvolvimento e não vai na imagem) e
+     `pnpm db:migrate` com a `DATABASE_URL` de produção, pelo mesmo usuário da API (a `0009`
+     concede `guara_api` a quem a roda) e por conexão direta ou Session pooler;
+   - a API e o worker não migram na subida (várias instâncias disputariam a mesma migração);
+   - migração compatível com a versão que ainda está no ar (primeiro acrescenta; remover só
+     depois de o código novo subir), porque há uma janela em que o código antigo roda no
+     schema novo;
+   - a garantia de grants e policies é o `test/schema-health` na CI, contra o banco local com
+     as mesmas migrações; ele não roda contra produção.
+4. **Chaves de assinatura do JWT**: a API valida por JWKS (`SUPABASE_JWT_VERIFICATION=jwks`),
+   então o projeto precisa usar as chaves assimétricas (JWT Signing Keys, ES256), como a stack
+   local. Se ainda estiver no secret legado, migrar as chaves ou usar `secret` com
+   `SUPABASE_JWT_SECRET`.
+5. **Variáveis obrigatórias em produção** (a subida falha sem elas): `BRAPI_TOKEN`,
+   `ANTHROPIC_API_KEY`, `RESEND_API_KEY`, `EMAIL_FROM`, `EXPO_ACCESS_TOKEN`. Também
+   `CORS_ORIGINS` com os domínios dos fronts, `SUPABASE_SERVICE_ROLE_KEY` (a secret key do
+   projeto) e uma `ENCRYPTION_KEY` própria, gerada com `openssl rand -base64 32`.
+6. **E-mail**: definir o remetente (`EMAIL_FROM`) e verificar o domínio no Resend (fase 3).
+7. **Plano da Brapi**: o free não aguenta a carteira de muitos usuários (1 ticker por chamada,
+   15 mil chamadas/mês); decidir o plano e ajustar `BRAPI_PLAN` (tabela da fase 2).
+8. **Redis de produção**: persistente e com `maxmemory-policy noeviction` (o BullMQ perde jobs
+   se o Redis despejar chaves), como no `docker-compose.yml`.
+
 ## Regras do trabalho (combinadas com o dono do projeto)
 
 - Uma branch por fase (`feat/api-<fase>`) saindo da `main`; commits pequenos em Conventional
@@ -20,7 +59,7 @@ aprovado; não precisa pedir aprovação de novo.
   Anthropic e diante de decisão de produto que não dê para deixar provisória.
 - Nada pode depender da Malvo (Open Finance) por enquanto.
 - Banco: tabela de usuário no padrão do `0000_init`; tabela global com `globalReadPolicy()` e só
-  SELECT para `authenticated`; tabela só de inserção com `createdAtOnly` e entrada justificada
+  SELECT para `guara_api` (o banco só é acessado pela API, por esse papel); tabela só de inserção com `createdAtOnly` e entrada justificada
   em `UPDATED_AT_EXEMPT`. Dinheiro em centavos; juros, rentabilidade e porcentagens com
   biblioteca decimal, arredondando para centavos só no fim. Ausente = `null`.
 
