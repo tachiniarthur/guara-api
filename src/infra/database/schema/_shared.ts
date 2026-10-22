@@ -75,21 +75,26 @@ export function globalReadPolicy(table: string) {
  * a linha só vale se o pai referenciado também for do usuário. Sem ela, a FK aceita apontar
  * para o pai de outra conta (a checagem de FK não passa pelo RLS). Use em toda tabela de
  * usuário com FK para outra tabela de usuário que o papel da API possa inserir.
+ *
+ * `nullable`: a FK é opcional e a linha sem pai também vale. `name`: parte do nome da policy,
+ * para tabela com mais de um pai (padrão `parent`: `<tabela>_insert_parent_own`).
  */
 export function ownedParentPolicies(
   table: string,
   parentId: AnyPgColumn,
-  parent: { table: string; id: string; userId: string },
+  parent: { table: string; id: string; userId: string; nullable?: boolean; name?: string },
 ) {
-  const parentIsOwn: SQL = sql`exists (select 1 from ${sql.raw(`public.${parent.table}`)} p where p.${sql.raw(parent.id)} = ${parentId} and p.${sql.raw(parent.userId)} = ${authUid})`;
+  const exists: SQL = sql`exists (select 1 from ${sql.raw(`public.${parent.table}`)} p where p.${sql.raw(parent.id)} = ${parentId} and p.${sql.raw(parent.userId)} = ${authUid})`;
+  const parentIsOwn: SQL = parent.nullable ? sql`${parentId} is null or ${exists}` : exists;
+  const name = parent.name ?? "parent";
   return [
-    pgPolicy(`${table}_insert_parent_own`, {
+    pgPolicy(`${table}_insert_${name}_own`, {
       as: "restrictive",
       for: "insert",
       to: apiRole,
       withCheck: parentIsOwn,
     }),
-    pgPolicy(`${table}_update_parent_own`, {
+    pgPolicy(`${table}_update_${name}_own`, {
       as: "restrictive",
       for: "update",
       to: apiRole,

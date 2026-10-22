@@ -29,6 +29,8 @@ const UPDATED_AT_EXEMPT: Record<string, string> = {
     "histórico de suitability: refazer o questionário grava uma linha nova; guara_api só tem SELECT e INSERT",
   investment_movements:
     "evento de aporte/resgate: corrigir a posição é um PATCH nela, não no evento; guara_api só tem SELECT e INSERT",
+  goal_positions:
+    "vínculo entre meta e posição: muda apagando e inserindo de novo; guara_api só tem SELECT, INSERT e DELETE",
   portfolio_snapshots:
     "foto diária do patrimônio gravada pelo worker uma vez por dia (on conflict do nothing); guara_api só tem SELECT",
 };
