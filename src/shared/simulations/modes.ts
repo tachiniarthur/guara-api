@@ -34,7 +34,7 @@ export interface RequiredContribution {
 }
 
 /** Arredonda o aporte necessário para cima: com ele, o alvo é alcançado. */
-function requiredContribution(
+export function requiredContribution(
   monthlyToday: Decimal,
   rates: MonthlyRates,
   months: number,
