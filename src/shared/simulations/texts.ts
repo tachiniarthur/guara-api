@@ -4,6 +4,7 @@
  */
 import { formatBRL } from "../money";
 import type { GoalResult, RetirementInput, RetirementResult, SpendingCutResult } from "./modes";
+import type { ReturnByHorizonConfig, ReturnSource } from "./assumptions";
 import type { Assumptions } from "./projection";
 
 export const SIMULATION_DISCLAIMER =
@@ -26,6 +27,41 @@ export function formatMonths(months: number): string {
   if (years > 0) parts.push(`${years} ${years === 1 ? "ano" : "anos"}`);
   if (rest > 0) parts.push(`${rest} ${rest === 1 ? "mês" : "meses"}`);
   return parts.join(" e ");
+}
+
+/** Por que a rentabilidade usada é essa (a padrão depende do prazo). */
+export function returnReason(input: {
+  source: ReturnSource;
+  horizonMonths: number;
+  annualReturnPct: string;
+  annualInflationPct: string;
+  config: ReturnByHorizonConfig;
+}): string {
+  const { config } = input;
+  const horizon = `Prazo de ${formatMonths(input.horizonMonths)}`;
+  const limit = formatMonths(config.shortHorizonMaxMonths);
+  switch (input.source) {
+    case "user":
+      return "Rentabilidade informada por você.";
+    case "cdi":
+      return (
+        `${horizon} (até ${limit}): rentabilidade padrão pelo CDI atual, de ` +
+        `${pct(input.annualReturnPct)} ao ano.`
+      );
+    case "long_term_real":
+      return (
+        `${horizon} (acima de ${limit}): o CDI de hoje não deve durar o prazo todo, então a ` +
+        `rentabilidade padrão é uma taxa de longo prazo de ${pct(config.longTermRealReturnPct)} ` +
+        `ao ano acima da inflação de ${pct(input.annualInflationPct)} ao ano, ou ` +
+        `${pct(input.annualReturnPct)} ao ano.`
+      );
+  }
+}
+
+export function inflationReason(source: "user" | "ipca_12m"): string {
+  return source === "user"
+    ? "Inflação informada por você."
+    : "Inflação padrão pelo IPCA acumulado em 12 meses.";
 }
 
 export function assumptionsSummary(assumptions: Assumptions, realReturnPct: string): string {

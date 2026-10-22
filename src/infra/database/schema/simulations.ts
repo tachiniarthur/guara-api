@@ -64,6 +64,8 @@ export const goals = pgTable(
     progressSource: text("progress_source").notNull().default("manual"),
     currentAmountCents: bigint("current_amount_cents", { mode: "number" }),
     currentAmountDate: date("current_amount_date", { mode: "string" }),
+    /** Como o alvo saiu da simulação (reais de hoje → nominal na data); null se informado. */
+    targetConversion: jsonb("target_conversion"),
     ...timestamps,
   },
   (t) => [

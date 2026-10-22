@@ -148,6 +148,11 @@ describe("simulador e metas (e2e)", () => {
       const defaults = await api.get("/v1/simulations/defaults").expect(200);
       expect(defaults.body).toEqual({
         assumptions: { annualReturnPct: null, annualInflationPct: null, annualRealReturnPct: null },
+        returnByHorizon: {
+          shortHorizonMaxMonths: 60,
+          longTermRealReturnPct: "4",
+          longTermAnnualReturnPct: null,
+        },
         referenceRates: { cdi: emptyRate, selicTarget: emptyRate, ipca12m: emptyRate },
         portfolio: { investedCents: 0, unvaluedPositions: 0 },
         maxMonths: 1200,
@@ -175,7 +180,15 @@ describe("simulador e metas (e2e)", () => {
         annualInflationSource: "user",
         annualReturnReferenceDate: null,
         annualInflationReferenceDate: null,
+        annualReturnReason: "Rentabilidade informada por você.",
+        annualInflationReason: "Inflação informada por você.",
+        longTermRealReturnPct: null,
       });
+      // Prazo longo sem IPCA: a taxa padrão sai da inflação, então só ela falta.
+      const longMissing = await api
+        .post("/v1/simulations/run", { ...goalRun, input: { ...goalRun.input, months: 120 } })
+        .expect(422);
+      expect(issuePaths(longMissing.body)).toEqual(["assumptions.annualInflationPct"]);
     });
 
     it("sincroniza do Banco Central; com a fonte fora do ar, fica o último valor e a data", async () => {
@@ -191,6 +204,11 @@ describe("simulador e metas (e2e)", () => {
         annualReturnPct: "13.65",
         annualInflationPct: "4.58",
         annualRealReturnPct: "8.67",
+      });
+      expect(fresh.body.returnByHorizon).toEqual({
+        shortHorizonMaxMonths: 60,
+        longTermRealReturnPct: "4",
+        longTermAnnualReturnPct: "8.7632",
       });
       expect(fresh.body.referenceRates).toEqual({
         cdi: {
@@ -287,9 +305,26 @@ describe("simulador e metas (e2e)", () => {
       );
       expect(desired!.monthlyNominalCents).toBeGreaterThan(desired!.monthlyTodayCents);
       expect(body.result.goalSuggestion).toEqual({
-        targetCents: desired!.requiredPatrimonyNominalCents,
+        targetTodayCents: desired!.requiredPatrimonyTodayCents,
+        targetNominalCents: desired!.requiredPatrimonyNominalCents,
         months: 360,
       });
+      // 55 anos entre acumular e viver da renda: prazo longo, taxa real de longo prazo + IPCA.
+      expect(body.assumptions).toMatchObject({
+        annualReturnPct: "8.7632",
+        annualInflationPct: "4.58",
+        annualRealReturnPct: "4.00",
+        annualReturnSource: "long_term_real",
+        annualReturnReferenceDate: null,
+        horizonMonths: 660,
+        shortHorizonMaxMonths: 60,
+        longTermRealReturnPct: "4",
+      });
+      expect(body.assumptions.annualReturnReason).toBe(
+        "Prazo de 55 anos (acima de 5 anos): o CDI de hoje não deve durar o prazo todo, então " +
+          "a rentabilidade padrão é uma taxa de longo prazo de 4% ao ano acima da inflação de " +
+          "4,58% ao ano, ou 8,7632% ao ano.",
+      );
       expect(body.summary).toMatch(/estimativa|valores de hoje/i);
       expect(body.disclaimer).toContain("não é recomendação");
 
@@ -310,8 +345,35 @@ describe("simulador e metas (e2e)", () => {
       expect(goal.body.result.required.monthlyTodayCents).toBeGreaterThan(0);
       expect(goal.body.result.withContribution).toBeNull();
       expect(goal.body.result.goalSuggestion).toEqual({
-        targetCents: goal.body.result.targetNominalCents,
+        targetTodayCents: 10_000_000,
+        targetNominalCents: goal.body.result.targetNominalCents,
         months: 60,
+      });
+      // 5 anos é o limite do prazo curto: CDI atual.
+      expect(goal.body.assumptions).toMatchObject({
+        annualReturnPct: "13.65",
+        annualReturnSource: "cdi",
+        annualReturnReferenceDate: "2026-10-20",
+        horizonMonths: 60,
+        longTermRealReturnPct: null,
+        annualReturnReason:
+          "Prazo de 5 anos (até 5 anos): rentabilidade padrão pelo CDI atual, de 13,65% ao ano.",
+        annualInflationReason: "Inflação padrão pelo IPCA acumulado em 12 meses.",
+      });
+      // Um mês a mais já é prazo longo; o usuário continua podendo informar a taxa.
+      const longer = { ...goalRun, input: { ...goalRun.input, months: 61 } };
+      const long = await api.post("/v1/simulations/run", longer).expect(200);
+      expect(long.body.assumptions).toMatchObject({
+        annualReturnPct: "8.7632",
+        annualReturnSource: "long_term_real",
+      });
+      const own = await api
+        .post("/v1/simulations/run", { ...longer, assumptions: { annualReturnPct: "12" } })
+        .expect(200);
+      expect(own.body.assumptions).toMatchObject({
+        annualReturnPct: "12",
+        annualReturnSource: "user",
+        annualInflationSource: "ipca_12m",
       });
 
       const cut = await api
@@ -446,10 +508,25 @@ describe("simulador e metas (e2e)", () => {
           monthsLeft: 60,
           unvaluedPositions: 0,
         },
-        assumptions: { annualReturnPct: "13.65", annualInflationPct: "4.58" },
+        assumptions: {
+          annualReturnPct: "13.65",
+          annualInflationPct: "4.58",
+          annualReturnSource: "cdi",
+        },
+        fromSimulation: null,
         disclaimer: expect.stringContaining("não promessa"),
       });
       expect(created.body.targetTodayCents).toBeLessThan(10_000_000);
+      // Meta mais longe que o prazo curto: a premissa padrão é a de longo prazo.
+      const far = await api
+        .post("/v1/goals", { ...manualGoal, targetDate: "2046-10-22" })
+        .expect(201);
+      expect(far.body.assumptions).toMatchObject({
+        annualReturnPct: "8.7632",
+        annualReturnSource: "long_term_real",
+        annualReturnReason: expect.stringContaining("Prazo de 20 anos (acima de 5 anos)"),
+      });
+      await api.delete(`/v1/goals/${far.body.id}`).expect(204);
       expect(created.body.progress.requiredContribution.monthlyTodayCents).toBeGreaterThan(0);
 
       const cleared = await api.patch(`/v1/goals/${id}`, { currentAmountCents: null }).expect(200);
@@ -581,15 +658,29 @@ describe("simulador e metas (e2e)", () => {
           .expect(201)
       ).body;
 
+      // O alvo da simulação é R$ 100 mil de hoje; com a inflação salva (4% ao ano), na data
+      // da meta, 5 anos depois, ele vale 100.000 × 1,04^5 = R$ 121.665,29 nominais.
+      expect(simulation.result.goalSuggestion).toEqual({
+        targetTodayCents: 10_000_000,
+        targetNominalCents: 12_166_529,
+        months: 60,
+      });
       const goal = await owner.post("/v1/goals", { simulationId: simulation.id }).expect(201);
       expect(goal.body).toMatchObject({
         name: "Carro",
-        targetCents: simulation.result.goalSuggestion.targetCents,
+        targetCents: 12_166_529,
         targetDate: "2031-10-22",
         simulationId: simulation.id,
         progressSource: "manual",
         currentAmountCents: null,
+        fromSimulation: {
+          targetTodayCents: 10_000_000,
+          annualInflationPct: "4",
+          months: 60,
+          targetNominalCents: 12_166_529,
+        },
       });
+      // Outra data: a conversão usa o prazo até ela (39 meses), não o da simulação.
       const custom = await owner
         .post("/v1/goals", {
           simulationId: simulation.id,
@@ -597,7 +688,29 @@ describe("simulador e metas (e2e)", () => {
           targetDate: "2030-01-31",
         })
         .expect(201);
-      expect(custom.body).toMatchObject({ name: "Carro novo", targetDate: "2030-01-31" });
+      expect(custom.body).toMatchObject({
+        name: "Carro novo",
+        targetDate: "2030-01-31",
+        targetCents: 11_359_477,
+        fromSimulation: {
+          targetTodayCents: 10_000_000,
+          months: 39,
+          targetNominalCents: 11_359_477,
+        },
+      });
+      // Valor informado: nada a converter. Mudar valor ou data apaga a conversão.
+      const explicit = await owner
+        .post("/v1/goals", { simulationId: simulation.id, targetCents: 5_000_000 })
+        .expect(201);
+      expect(explicit.body).toMatchObject({ targetCents: 5_000_000, fromSimulation: null });
+      const moved = await owner
+        .patch(`/v1/goals/${custom.body.id}`, { targetDate: "2032-01-31" })
+        .expect(200);
+      expect(moved.body).toMatchObject({ targetCents: 11_359_477, fromSimulation: null });
+      const renamed = await owner
+        .patch(`/v1/goals/${goal.body.id}`, { name: "Carro usado" })
+        .expect(200);
+      expect(renamed.body.fromSimulation).toMatchObject({ targetNominalCents: 12_166_529 });
 
       const foreign = await other.post("/v1/goals", { simulationId: simulation.id }).expect(422);
       expect(issuePaths(foreign.body)).toEqual(["simulationId"]);

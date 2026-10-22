@@ -1,10 +1,11 @@
 /**
- * Premissas do simulador: o que o usuário informou ou o padrão das taxas atuais do Banco
- * Central (CDI anualizado para a rentabilidade, IPCA de 12 meses para a inflação). Sem a taxa
- * padrão e sem valor do usuário, a premissa fica faltando: a API pede o valor, não inventa.
- * TS puro, sem Nest.
+ * Premissas do simulador: o que o usuário informou ou o padrão. Inflação padrão: IPCA de 12
+ * meses. Rentabilidade padrão pelo prazo: até `shortHorizonMaxMonths`, o CDI anualizado atual;
+ * acima disso, uma taxa real de longo prazo composta com a inflação em uso, porque o CDI de
+ * hoje não dura 30 anos. Sem a taxa padrão e sem valor do usuário, a premissa fica faltando: a
+ * API pede o valor, não inventa. TS puro, sem Nest.
  */
-import { dec } from "../finance";
+import { Decimal, dec, percentToFraction } from "../finance";
 import type { Assumptions } from "./projection";
 
 export const REFERENCE_RATE_SERIES = ["cdi", "selic_target", "ipca_12m"] as const;
@@ -42,27 +43,60 @@ export function referenceRateView(rate: ReferenceRate | undefined, now: Date): R
 }
 
 export type AssumptionField = keyof Assumptions;
-export type ReturnSource = "user" | "cdi";
+export type ReturnSource = "user" | "cdi" | "long_term_real";
 export type InflationSource = "user" | "ipca_12m";
+
+/** Regra da rentabilidade padrão por prazo (valores em `config/simulations.config.ts`). */
+export interface ReturnByHorizonConfig {
+  /** Até este prazo (inclusive), o padrão é o CDI atual. */
+  shortHorizonMaxMonths: number;
+  /** Acima dele, esta taxa real (% ao ano) composta com a inflação. */
+  longTermRealReturnPct: string;
+}
 
 export interface ResolvedAssumptions {
   /** `null` se falta alguma premissa (veja `missing`). */
   assumptions: Assumptions | null;
   missing: AssumptionField[];
   sources: { annualReturn: ReturnSource; annualInflation: InflationSource };
+  /** Prazo usado para escolher a rentabilidade padrão. */
+  horizonMonths: number;
 }
 
-/** Escolhe entre o valor do usuário e o padrão do Banco Central, campo a campo. */
+/** Rentabilidade nominal de uma taxa real composta com a inflação: (1+r)(1+i) − 1, 4 casas. */
+export function nominalFromRealPct(realPct: string, inflationPct: string): string {
+  return percentToFraction(realPct)
+    .plus(1)
+    .times(percentToFraction(inflationPct).plus(1))
+    .minus(1)
+    .times(100)
+    .toDecimalPlaces(4, Decimal.ROUND_HALF_EVEN)
+    .toString();
+}
+
+/**
+ * Escolhe, campo a campo, entre o valor do usuário e o padrão. A inflação vem primeiro: no prazo
+ * longo, a rentabilidade padrão depende dela (a do usuário, se ele informou).
+ */
 export function resolveAssumptions(
   input: Partial<Assumptions> | undefined,
   rates: Partial<Record<ReferenceRateSeries, ReferenceRate>>,
+  horizonMonths: number,
+  config: ReturnByHorizonConfig,
 ): ResolvedAssumptions {
-  const defaultReturn = rates.cdi && dec(rates.cdi.valuePct).toString();
-  const defaultInflation = rates.ipca_12m && dec(rates.ipca_12m.valuePct).toString();
+  const annualInflationPct =
+    input?.annualInflationPct ?? (rates.ipca_12m && dec(rates.ipca_12m.valuePct).toString());
+  const longTerm = horizonMonths > config.shortHorizonMaxMonths;
+  const defaultReturnSource: ReturnSource = longTerm ? "long_term_real" : "cdi";
+  const defaultReturn = longTerm
+    ? annualInflationPct !== undefined
+      ? nominalFromRealPct(config.longTermRealReturnPct, annualInflationPct)
+      : undefined
+    : rates.cdi && dec(rates.cdi.valuePct).toString();
   const annualReturnPct = input?.annualReturnPct ?? defaultReturn;
-  const annualInflationPct = input?.annualInflationPct ?? defaultInflation;
   const missing: AssumptionField[] = [];
-  if (annualReturnPct === undefined) missing.push("annualReturnPct");
+  // No prazo longo sem inflação, o que falta é só a inflação (a rentabilidade sai dela).
+  if (annualReturnPct === undefined && !longTerm) missing.push("annualReturnPct");
   if (annualInflationPct === undefined) missing.push("annualInflationPct");
   return {
     assumptions:
@@ -71,8 +105,9 @@ export function resolveAssumptions(
         : null,
     missing,
     sources: {
-      annualReturn: input?.annualReturnPct !== undefined ? "user" : "cdi",
+      annualReturn: input?.annualReturnPct !== undefined ? "user" : defaultReturnSource,
       annualInflation: input?.annualInflationPct !== undefined ? "user" : "ipca_12m",
     },
+    horizonMonths,
   };
 }

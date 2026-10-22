@@ -1,4 +1,4 @@
-import { goalProgress, wholeMonthsBetween } from "./goal-progress";
+import { goalProgress, goalTargetFromSimulation, wholeMonthsBetween } from "./goal-progress";
 import { monthlyRates, project } from "./projection";
 
 const current = monthlyRates({ annualReturnPct: "13.65", annualInflationPct: "4.58" });
@@ -12,6 +12,34 @@ describe("wholeMonthsBetween", () => {
     expect(wholeMonthsBetween("2026-10-22", "2026-11-22")).toBe(1);
     expect(wholeMonthsBetween("2026-10-22", "2036-10-22")).toBe(120);
     expect(wholeMonthsBetween("2026-10-22", "2025-01-01")).toBe(0);
+  });
+});
+
+describe("goalTargetFromSimulation", () => {
+  it("leva o alvo de hoje ao valor nominal na data pela inflação salva", () => {
+    // R$ 100 mil de hoje, inflação de 4% ao ano, 5 anos: 100.000 × 1,04^5 = 121.665,29024.
+    expect(
+      goalTargetFromSimulation({
+        targetTodayCents: 10_000_000,
+        annualInflationPct: "4",
+        months: 60,
+      }),
+    ).toEqual({
+      targetTodayCents: 10_000_000,
+      annualInflationPct: "4",
+      months: 60,
+      targetNominalCents: 12_166_529,
+    });
+  });
+
+  it("capitaliza ao mês: 12 meses dão a inflação anual inteira; prazo zero não corrige", () => {
+    const convert = (months: number) =>
+      goalTargetFromSimulation({ targetTodayCents: 10_000_000, annualInflationPct: "4.58", months })
+        .targetNominalCents;
+    expect(convert(12)).toBe(10_458_000);
+    expect(convert(0)).toBe(10_000_000);
+    expect(convert(6)).toBeGreaterThan(10_000_000);
+    expect(convert(6)).toBeLessThan(10_229_000);
   });
 });
 

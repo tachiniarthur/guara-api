@@ -1,10 +1,17 @@
 /**
- * Progresso de uma meta: quanto do alvo (nominal, na data) já existe e, pelas premissas, quanto
- * ele vale hoje e quanto falta aportar por mês até a data. TS puro, sem Nest.
+ * Metas: a conversão do alvo de uma simulação (em reais de hoje) para o valor nominal na data, e
+ * o progresso (quanto do alvo nominal já existe e, pelas premissas, quanto ele vale hoje e
+ * quanto falta aportar por mês até a data). TS puro, sem Nest.
  */
 import { Decimal, dec, toPercentString } from "../finance";
 import { type RequiredContribution, requiredContribution } from "./modes";
-import { type MonthlyRates, growth, requiredMonthlyContribution, toCents } from "./projection";
+import {
+  type MonthlyRates,
+  growth,
+  monthlyRate,
+  requiredMonthlyContribution,
+  toCents,
+} from "./projection";
 
 const DAY_KEY = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -20,6 +27,32 @@ export function wholeMonthsBetween(from: string, to: string): number {
   const [ty, tm, td] = parseDay(to);
   const months = (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
   return Math.max(0, months);
+}
+
+export interface GoalTargetConversion {
+  /** O alvo da simulação, em reais de hoje. */
+  targetTodayCents: number;
+  /** Inflação das premissas salvas na simulação, % ao ano. */
+  annualInflationPct: string;
+  /** Meses de hoje até a data da meta. */
+  months: number;
+  /** O que a meta guarda: o alvo de hoje × (1 + inflação ao mês)^meses. */
+  targetNominalCents: number;
+}
+
+/**
+ * Alvo de simulação (reais de hoje) → valor nominal na data da meta, pela inflação das premissas
+ * da simulação, capitalizada ao mês como no simulador.
+ */
+export function goalTargetFromSimulation(input: {
+  targetTodayCents: number;
+  annualInflationPct: string;
+  months: number;
+}): GoalTargetConversion {
+  const nominal = dec(input.targetTodayCents).times(
+    growth(monthlyRate(input.annualInflationPct), input.months),
+  );
+  return { ...input, targetNominalCents: toCents(nominal) };
 }
 
 export interface GoalProgressInput {

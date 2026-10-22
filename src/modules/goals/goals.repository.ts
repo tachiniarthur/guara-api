@@ -15,6 +15,7 @@ export type NewGoal = Pick<
   | "progressSource"
   | "currentAmountCents"
   | "currentAmountDate"
+  | "targetConversion"
 >;
 export type GoalPatch = Partial<Omit<NewGoal, "simulationId">>;
 
