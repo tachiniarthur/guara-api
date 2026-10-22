@@ -6,8 +6,8 @@ aprovado; não precisa pedir aprovação de novo.
 
 ## Estado
 
-- **Fase concluída mais recente:** 4 (investimentos manuais e bens), na `main`.
-- **Próxima fase:** 5, alertas de preço, na branch `feat/api-price-alerts`.
+- **Fase concluída mais recente:** 5 (alertas de preço), na `main`.
+- **Próxima fase:** 6, simulador e metas, na branch `feat/api-simulations`.
 
 ## Regras do trabalho (combinadas com o dono do projeto)
 
@@ -437,14 +437,110 @@ integrar depois, implemente o `FipeClient` (stub em `src/integrations/fipe`), pr
 - Proventos do ano (`dividendsYearCents` fica `null`; dá para calcular por Brapi paga só com o
   histórico de posições).
 
-## Fase 5: alertas de preço (próxima)
+### Correções de segurança depois da fase 4 (`fix/investments-hardening`)
+
+A revisão automática dos commits da fase 4 falhou com HTTP 429 e foi refeita à mão sobre
+`bbcfdfa..a546bfe`. Grants, RLS e filtros por `userId` estavam corretos. Dois achados, ambos de
+severidade baixa, corrigidos com o aval do dono:
+
+1. **Movimento apontando para posição de outra conta.** A policy de INSERT de
+   `investment_movements` só checava `user_id`. Pelo PostgREST (o schema `public` fica
+   exposto), um usuário com o próprio JWT gravava um movimento ligado à posição de outro: a
+   checagem de FK não passa pelo RLS. Confirmado numa transação com rollback. Correção:
+   `ownedParentPolicies()` em `_shared.ts`, policies RESTRITIVAS de INSERT e UPDATE exigindo
+   que o pai seja do usuário (migração `0006`). O e2e tem controle negativo (a posição da
+   vítima é recusada com `42501`; a própria passa). A regra foi para o `CLAUDE.md`.
+2. **Estouro do `bigint`.** Quantidade × preço médio podia passar do limite e dar 500 (e
+   derrubar a foto diária daquele usuário). Correção: teto de R$ 100 bilhões por posição
+   (`MAX_AMOUNT_CENTS`) para custo, preço médio, valor informado e valores dos bens, e
+   quantidade com até 12 dígitos inteiros. Passar do teto é `VALIDATION_ERROR`.
+
+## Fase 5: alertas de preço (concluída)
+
+Branch `feat/api-price-alerts`, merge na `main`.
+
+### Entregue
+
+- **Regras puras** em `shared/price-alerts` (com testes):
+  - condição: compra dispara com preço ≤ alvo, venda com preço ≥ alvo;
+  - distância até o alvo: alvo − preço, em centavos e em % do preço atual, com sinal
+    (negativo = o preço precisa cair).
+- **Tabela** `price_alerts` (migração `0007`): ticker, direção, preço-alvo, status (`active` |
+  `triggered`), `triggered_at` e `triggered_price_cents`, com índice parcial dos ativos por
+  ticker.
+- **Rotas** (`/v1/price-alerts`):
+  - `GET` lista (`?status=active|triggered`), com `limit` do plano e `activeCount`;
+  - `POST` cria; `GET /:id`; `PATCH /:id` muda direção ou alvo; `DELETE /:id`;
+  - toda resposta traz `currentPriceCents`, `quotedAt`, `distanceCents` e `distancePct`
+    (`null` sem cotação).
+- **Condição já satisfeita na criação** (e na edição) é `VALIDATION_ERROR`, com
+  `issues[].code = "condition_already_met"` e mensagem em pt-BR. Exemplo: "O preço atual de
+  PETR4 (R$ 58,00) já está igual ou abaixo do seu alvo de compra (R$ 58,00). Escolha um alvo
+  menor que o preço atual." Sem cotação no momento, aceita.
+- **Limite por plano** via `PlanLimitsService.check(PRICE_ALERTS)`: recurso fora do plano ou
+  alertas ativos no limite viram `PLAN_LIMIT_REACHED`. A contagem roda sob
+  `pg_advisory_xact_lock` por usuário, para duas criações simultâneas não passarem do limite.
+  Hoje os planos liberam tudo (`limit: null`).
+- **Disparo no worker** (`PriceAlertsChecker`):
+  - os tickers com alerta ativo entram no `refresh-quotes` (fonte `price-alerts`);
+  - depois de cada atualização, o ouvinte busca os alertas ativos cuja condição o preço novo
+    satisfaz. Cada disparo é uma transação: `UPDATE ... SET status = 'triggered' WHERE status =
+'active' RETURNING` e `notify()` com `dedupeKey` `price-alert:{id}`;
+  - quem perde a corrida não notifica. O e2e dispara o mesmo alerta 5 vezes em paralelo e
+    confere uma notificação só;
+  - se o `notify()` falhar, a transação desfaz o status e o alerta tenta de novo no próximo
+    ciclo.
+- **Guarda no banco** (migração `0008`, achado da revisão de segurança automática): pelo papel
+  `authenticated` (PostgREST), o alerta só nasce `active` e só muda direção e alvo. O trigger
+  `price_alerts_guard` recusa com `42501` gravar `status`, `triggered_*` ou trocar o ticker; o
+  worker (conexão de serviço) não é afetado. Grant por coluna não serviu, porque o drizzle lista
+  todas as colunas no INSERT. O e2e tem controle negativo.
+- Testes: 284 unitários e 62 e2e passando no fim da fase.
+
+### Decisões tomadas sem perguntar
+
+- **Alerta disparado não volta a ficar ativo.** Editar um disparado é `CONFLICT` (409); para
+  avisar de novo, cria outro. Isso mantém a `dedupeKey` `price-alert:{id}` simples e garante um
+  aviso por alerta.
+- **Cópia antiga não dispara.** Se a Brapi falha, o `refresh-quotes` repassa a última cotação
+  conhecida; o checker ignora cotação buscada há mais de 2 ciclos do plano.
+- **Qualquer ativo do catálogo**, inclusive índice (ex.: `^BVSP`). Ticker fora do catálogo é
+  `VALIDATION_ERROR`.
+- **Preço-alvo entre R$ 0,01 e R$ 100 milhões.** Lista sem paginação (são poucos por usuário),
+  da mais nova para a mais antiga.
+- **Ações só disparam no horário em que o `refresh-quotes` busca** (pregão e um ciclo depois);
+  cripto, a qualquer hora.
+- O aviso respeita as preferências da fase 3: a inbox sempre recebe; push e e-mail seguem
+  `priceAlertsEnabled`.
+
+### Risco em aberto (decisão do dono)
+
+- O schema `public` fica exposto no PostgREST do Supabase, e `authenticated` tem escrita nas
+  tabelas de usuário. Quem chama o PostgREST direto com o próprio JWT pula as regras do service:
+  limite do plano, recusa da condição já satisfeita, validação de ticker no catálogo e o teto da
+  fase 4. O RLS segura o isolamento entre contas. O efeito fica na própria conta, mas o limite
+  do plano é burlável. Como a API é o único back-end, a correção de raiz é tirar o `public` de
+  `[api].schemas` no Supabase (ou revogar a escrita de `authenticated` e escrever pela conexão
+  de serviço). Essa decisão vale para todas as tabelas, então fica com o dono.
+
+### Provisório para revisar
+
+- Textos da recusa (condição já satisfeita) e do alerta disparado (`templates.ts`, fase 3).
+- Limite de alertas ativos por plano: ainda sem planos (`limit: null`).
+- Regra de 2 ciclos para considerar a cotação antiga.
+
+### Depende da Malvo (fora desta fase)
+
+- Nada.
+
+## Fase 6: simulador e metas (próxima)
 
 Checklist de partida:
 
-- tabela de alertas (compra ou venda, preço-alvo, status);
-- criar com a condição já atendida vira `VALIDATION_ERROR` em pt-BR; sem cotação, aceita;
-- respostas com preço atual e distância até o alvo;
-- fonte e ouvinte no `QuotedSymbolsRegistry` (checagem depois de cada `refresh-quotes`);
-- disparo com `UPDATE ... WHERE status = 'active' RETURNING` mais `notify()` na mesma
-  transação, com `dedupeKey` `price-alert:<id>`;
-- limite atrás de `PlanFeature.PRICE_ALERTS`.
+- três modos (aposentadoria; juntar para um objetivo com valor e prazo; cortar um gasto, com o
+  valor informado pelo usuário e nota de que virá do Open Finance);
+- funções puras em `shared/` com testes; premissas (taxa, inflação) com padrão nas taxas atuais
+  (SGS: Selic meta, IPCA 12 meses) e editáveis;
+- números reais do usuário: patrimônio investido de `InvestmentsService.investedValue()`;
+- salvar simulação e transformar em meta; metas com CRUD, progresso e vínculo opcional com a
+  simulação.

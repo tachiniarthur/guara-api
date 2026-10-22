@@ -111,6 +111,8 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 - Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
   `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
 - Fila `portfolio`: `snapshot-portfolio` (todo dia às 21h de SP; foto diária do patrimônio).
+- Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
+  `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
   fonte de tickers e um ouvinte em `QuotedSymbolsRegistry`, em vez de o mercado importá-lo.
 
@@ -135,8 +137,8 @@ Existem hoje `health`, `users`, `notifications` (aparelhos, preferências, inbox
 push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
-evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings` e as
-interfaces de `ai`. O andamento fase a fase está em
+evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
+`price-alerts` (com `PriceAlertsWorkerModule` no worker) e as interfaces de `ai`. O andamento fase a fase está em
 [`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |

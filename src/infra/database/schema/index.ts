@@ -4,4 +4,5 @@ export * from "./investor-profile";
 export * from "./market";
 export * from "./notifications";
 export * from "./onboarding";
+export * from "./price-alerts";
 export * from "./users";

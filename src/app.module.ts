@@ -20,6 +20,7 @@ import { InvestorProfileModule } from "@/modules/investor-profile/investor-profi
 import { MarketModule } from "@/modules/market/market.module";
 import { NotificationsModule } from "@/modules/notifications/notifications.module";
 import { OnboardingModule } from "@/modules/onboarding/onboarding.module";
+import { PriceAlertsModule } from "@/modules/price-alerts/price-alerts.module";
 import { UsersModule } from "@/modules/users/users.module";
 
 /** Módulo raiz do processo HTTP. */
@@ -43,6 +44,7 @@ import { UsersModule } from "@/modules/users/users.module";
     MarketModule,
     BelongingsModule,
     InvestmentsModule,
+    PriceAlertsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
