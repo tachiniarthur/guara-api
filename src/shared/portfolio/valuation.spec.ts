@@ -1,4 +1,11 @@
-import { costOf, isManualValueStale, type PositionForValuation, valuePortfolio } from "./valuation";
+import {
+  MAX_AMOUNT_CENTS,
+  costOf,
+  exceedsAmountLimit,
+  isManualValueStale,
+  type PositionForValuation,
+  valuePortfolio,
+} from "./valuation";
 
 const position = (overrides: Partial<PositionForValuation>): PositionForValuation => ({
   id: "p",
@@ -108,5 +115,22 @@ describe("valuation", () => {
     expect(isManualValueStale("2026-09-19", "2026-10-20")).toBe(true);
     expect(isManualValueStale("2026-09-20", "2026-10-20")).toBe(false);
     expect(isManualValueStale(null, "2026-10-20")).toBe(false);
+  });
+
+  it("teto por posição: custo, preço médio e valor informado", () => {
+    const base = { quantity: "1", averagePriceCents: MAX_AMOUNT_CENTS, manualValueCents: null };
+    expect(exceedsAmountLimit(base)).toBe(false);
+    expect(exceedsAmountLimit({ ...base, averagePriceCents: MAX_AMOUNT_CENTS + 1 })).toBe(true);
+    expect(exceedsAmountLimit({ ...base, quantity: "1.00000001" })).toBe(true);
+    expect(
+      exceedsAmountLimit({ ...base, averagePriceCents: 1, manualValueCents: MAX_AMOUNT_CENTS + 1 }),
+    ).toBe(true);
+    expect(
+      exceedsAmountLimit({
+        quantity: "999999999999",
+        averagePriceCents: 10,
+        manualValueCents: null,
+      }),
+    ).toBe(false);
   });
 });

@@ -24,6 +24,7 @@ import {
   type ValuePoint,
   applyMovement,
   compareAllocation,
+  exceedsAmountLimit,
   isManualValueStale,
   portfolioEvolution,
   previewWarnings,
@@ -62,6 +63,16 @@ type Issue = { path: string; code: string; message: string };
 
 function invalid(path: string, message: string): AppException {
   return AppException.validation(message, [{ path, code: "custom", message }]);
+}
+
+/** Recusa a posição que passa do teto por posição, em vez de estourar o `bigint` no banco. */
+function assertWithinLimit(
+  position: { quantity: string; averagePriceCents: number; manualValueCents: number | null },
+  path: string,
+): void {
+  if (exceedsAmountLimit(position)) {
+    throw invalid(path, "O valor da posição passa do limite de R$ 100 bilhões.");
+  }
 }
 
 function forValuation(row: PositionRow): PositionForValuation {
@@ -179,6 +190,7 @@ export class InvestmentsService {
       if (patch.manualValueDate && patch.manualValueDate > today) {
         throw invalid("manualValueDate", "A data do valor não pode ser futura.");
       }
+      assertWithinLimit({ ...row, ...patch }, "quantity");
       await this.repository.updatePosition(tx, userId, id, patch);
     });
     return this.get(userId, id, now);
@@ -234,6 +246,7 @@ export class InvestmentsService {
         const [path, message] = messages[result.reason];
         throw invalid(path, message);
       }
+      assertWithinLimit(result.position, "amountCents");
       await this.repository.updatePosition(tx, userId, id, result.position);
       return this.repository.insertMovement(tx, userId, {
         positionId: id,
@@ -493,6 +506,7 @@ export class InvestmentsService {
     if (!risk) add("risk", "Escolha o risco do ativo.");
 
     if (issues.length > 0) throw AppException.validation(issues[0]!.message, issues);
+    assertWithinLimit({ ...body, manualValueCents: body.manualValueCents ?? null }, "quantity");
     return {
       assetClass: assetClass!,
       instrumentType: body.instrumentType,

@@ -49,6 +49,27 @@ export interface ValuedPosition {
   portfolioPct: string | null;
 }
 
+/**
+ * Teto por posição (R$ 100 bilhões) para custo, preço médio e valor informado. Bem acima de
+ * qualquer carteira de pessoa física, e deixa as somas longe do limite do `bigint` e do
+ * `Number.MAX_SAFE_INTEGER`.
+ */
+export const MAX_AMOUNT_CENTS = 10_000_000_000_000;
+
+/** A posição passa do teto (custo, preço médio ou valor informado)? */
+export function exceedsAmountLimit(
+  position: Pick<PositionForValuation, "quantity" | "averagePriceCents" | "manualValueCents">,
+): boolean {
+  return (
+    position.averagePriceCents > MAX_AMOUNT_CENTS ||
+    (position.manualValueCents ?? 0) > MAX_AMOUNT_CENTS ||
+    dec(position.quantity)
+      .times(position.averagePriceCents)
+      .dividedBy(100)
+      .gt(MAX_AMOUNT_CENTS / 100)
+  );
+}
+
 export function costOf(
   position: Pick<PositionForValuation, "quantity" | "averagePriceCents">,
 ): number {
