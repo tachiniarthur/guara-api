@@ -1,17 +1,22 @@
 /**
  * Rede de segurança do passo manual das migrações: o drizzle-kit gera tabela, RLS e policies,
- * mas o trigger de `updated_at` e os grants do papel `authenticated` são escritos à mão. Este
- * teste lê o `pg_catalog` e falha apontando a tabela e a regra que ficou faltando.
+ * mas o trigger de `updated_at` e os grants do papel da API (`guara_api`) são escritos à mão.
+ * Este teste lê o `pg_catalog` e falha apontando a tabela e a regra que ficou faltando.
  *
  * Regras:
+ * - o banco só é acessado pela API, pelo papel `guara_api`: `anon`, `authenticated` e
+ *   `service_role` (os papéis do PostgREST e do GraphQL) não têm nenhum privilégio em tabela,
+ *   view ou sequência do `public` nem executam função dele;
+ * - toda policy do `public` vale só para `guara_api` (ele herda de `authenticated` para usar o
+ *   `auth.uid()`, então uma policy para `authenticated` também valeria para a API);
  * - toda tabela do `public` tem RLS;
  * - tabela com `user_id` tem as 4 policies de dono (`ownerPolicies()`);
- * - tabela global (sem `user_id`) tem policy de SELECT para `authenticated`
- *   (`globalReadPolicy()`), senão o `withUser()` lê vazio sem erro, e `authenticated` não tem
- *   INSERT/UPDATE/DELETE nela (só o worker escreve);
+ * - tabela global (sem `user_id`) tem policy de SELECT para `guara_api` (`globalReadPolicy()`),
+ *   senão o `withUser()` lê vazio sem erro, e `guara_api` não tem INSERT/UPDATE/DELETE nela (só
+ *   o worker escreve);
  * - toda tabela tem o trigger de `updated_at`, menos as de `UPDATED_AT_EXEMPT`;
- * - `authenticated` nunca tem TRUNCATE, REFERENCES nem TRIGGER;
- * - função `security definer` do `public` tem `search_path` fixo e `anon` não executa.
+ * - `guara_api` nunca tem TRUNCATE, REFERENCES, TRIGGER nem MAINTAIN;
+ * - função `security definer` do `public` tem `search_path` fixo.
  */
 import postgres from "postgres";
 
@@ -21,14 +26,28 @@ import postgres from "postgres";
  */
 const UPDATED_AT_EXEMPT: Record<string, string> = {
   investor_profile_assessments:
-    "histórico de suitability: refazer o questionário grava uma linha nova; authenticated só tem SELECT e INSERT",
+    "histórico de suitability: refazer o questionário grava uma linha nova; guara_api só tem SELECT e INSERT",
   investment_movements:
-    "evento de aporte/resgate: corrigir a posição é um PATCH nela, não no evento; authenticated só tem SELECT e INSERT",
+    "evento de aporte/resgate: corrigir a posição é um PATCH nela, não no evento; guara_api só tem SELECT e INSERT",
   portfolio_snapshots:
-    "foto diária do patrimônio gravada pelo worker uma vez por dia (on conflict do nothing); authenticated só tem SELECT",
+    "foto diária do patrimônio gravada pelo worker uma vez por dia (on conflict do nothing); guara_api só tem SELECT",
 };
 
 type Executor = postgres.Sql | postgres.TransactionSql;
+
+/** Papel do `withUser()`, criado na migração `0009_api_role`. */
+const API_ROLE = "guara_api";
+/** Papéis que o PostgREST e o GraphQL do Supabase usam. Nada no `public` é deles. */
+const DATA_API_ROLES = ["anon", "authenticated", "service_role"];
+
+const RELATION_KINDS: Record<string, string> = {
+  r: "tabela",
+  p: "tabela",
+  v: "view",
+  m: "view materializada",
+  f: "tabela externa",
+  S: "sequência",
+};
 
 interface TableHealth {
   name: string;
@@ -65,7 +84,7 @@ async function findSchemaViolations(
           where p.polrelid = c.oid
             and p.polcmd = cmd.code
             and p.polpermissive
-            and 'authenticated'::regrole::oid = any (p.polroles)
+            and ${API_ROLE}::regrole::oid = any (p.polroles)
             and (cmd.code = 'a' or pg_get_expr(p.polqual, p.polrelid) = ${OWNER_EXPRESSION})
             and (cmd.code in ('r', 'd') or pg_get_expr(p.polwithcheck, p.polrelid) = ${OWNER_EXPRESSION})
         )
@@ -75,12 +94,12 @@ async function findSchemaViolations(
         where p.polrelid = c.oid
           and p.polcmd in ('r', '*')
           and p.polpermissive
-          and 'authenticated'::regrole::oid = any (p.polroles)
+          and ${API_ROLE}::regrole::oid = any (p.polroles)
       ) as "hasGlobalReadPolicy",
       array(
         select privilege
         from unnest(array['INSERT', 'UPDATE', 'DELETE']) as privilege
-        where has_table_privilege('authenticated', c.oid, privilege)
+        where has_table_privilege(${API_ROLE}, c.oid, privilege)
       ) as "globalWritePrivileges",
       exists (
         select 1 from pg_attribute a
@@ -97,8 +116,8 @@ async function findSchemaViolations(
       ) as "hasUpdatedAtTrigger",
       array(
         select privilege
-        from unnest(array['TRUNCATE', 'REFERENCES', 'TRIGGER']) as privilege
-        where has_table_privilege('authenticated', c.oid, privilege)
+        from unnest(array['TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']) as privilege
+        where has_table_privilege(${API_ROLE}, c.oid, privilege)
       ) as "forbiddenPrivileges"
     from pg_class c
     where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p')
@@ -119,13 +138,13 @@ async function findSchemaViolations(
     }
     if (!table.hasUserId && !table.hasGlobalReadPolicy) {
       violations.push(
-        `${prefix}: é global (sem user_id) e não tem policy de SELECT para authenticated ` +
+        `${prefix}: é global (sem user_id) e não tem policy de SELECT para guara_api ` +
           `(use globalReadPolicy() no schema; sem ela o withUser() lê vazio sem erro)`,
       );
     }
     if (!table.hasUserId && table.globalWritePrivileges.length > 0) {
       violations.push(
-        `${prefix}: é global e o papel authenticated tem ${table.globalWritePrivileges.join(", ")} ` +
+        `${prefix}: é global e o papel guara_api tem ${table.globalWritePrivileges.join(", ")} ` +
           `(só o worker escreve; revogue na migração)`,
       );
     }
@@ -143,30 +162,100 @@ async function findSchemaViolations(
     }
     if (table.forbiddenPrivileges.length > 0) {
       violations.push(
-        `${prefix}: o papel authenticated tem ${table.forbiddenPrivileges.join(", ")} ` +
+        `${prefix}: o papel guara_api tem ${table.forbiddenPrivileges.join(", ")} ` +
           `(revogue na migração; TRUNCATE ignora o RLS)`,
       );
     }
   }
-  const definers = await sql<{ name: string; fixedSearchPath: boolean; anonCanExecute: boolean }[]>`
+
+  const policies = await sql<{ table: string; name: string; roles: string[] }[]>`
+    select
+      c.relname as table,
+      p.polname as name,
+      array(
+        select case when role = 0 then 'public' else role::regrole::text end
+        from unnest(p.polroles) as role
+        where role <> ${API_ROLE}::regrole::oid
+      ) as roles
+    from pg_policy p
+    join pg_class c on c.oid = p.polrelid
+    where c.relnamespace = 'public'::regnamespace
+    order by 1, 2
+  `;
+  for (const policy of policies) {
+    if (policy.roles.length > 0) {
+      violations.push(
+        `tabela "${policy.table}": a policy "${policy.name}" vale para ${policy.roles.join(", ")} ` +
+          `(policy do public é só para guara_api; use ownerPolicies() ou globalReadPolicy())`,
+      );
+    }
+  }
+
+  const grants = await sql<
+    { name: string; kind: string; role: string; privileges: string[]; columnPrivilege: boolean }[]
+  >`
+    select
+      c.relname as name,
+      c.relkind as kind,
+      role,
+      array(
+        select privilege
+        from unnest(
+          case when c.relkind = 'S' then array['USAGE', 'SELECT', 'UPDATE']
+          else array['SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER', 'MAINTAIN']
+          end
+        ) as privilege
+        where case when c.relkind = 'S' then has_sequence_privilege(role, c.oid, privilege)
+          else has_table_privilege(role, c.oid, privilege) end
+      ) as privileges,
+      c.relkind <> 'S' and has_any_column_privilege(role, c.oid, 'SELECT, INSERT, UPDATE, REFERENCES')
+        as "columnPrivilege"
+    from pg_class c
+    cross join unnest(${DATA_API_ROLES}::text[]) as role
+    where c.relnamespace = 'public'::regnamespace and c.relkind in ('r', 'p', 'v', 'm', 'f', 'S')
+    order by 1, 3
+  `;
+  for (const grant of grants) {
+    const held =
+      grant.privileges.length > 0
+        ? grant.privileges.join(", ")
+        : grant.columnPrivilege
+          ? "privilégio por coluna"
+          : null;
+    if (held) {
+      violations.push(
+        `${RELATION_KINDS[grant.kind] ?? "relação"} "${grant.name}": o papel ${grant.role} tem ` +
+          `${held} (o banco só é acessado pela API, pelo papel guara_api; revogue na migração)`,
+      );
+    }
+  }
+
+  const functions = await sql<
+    { name: string; securityDefiner: boolean; fixedSearchPath: boolean; executors: string[] }[]
+  >`
     select
       p.oid::regprocedure::text as name,
+      p.prosecdef as "securityDefiner",
       exists (select 1 from unnest(coalesce(p.proconfig, '{}')) as setting where setting like 'search_path=%')
         as "fixedSearchPath",
-      has_function_privilege('anon', p.oid, 'EXECUTE') as "anonCanExecute"
+      array(
+        select role from unnest(${DATA_API_ROLES}::text[]) as role
+        where has_function_privilege(role, p.oid, 'EXECUTE')
+      ) as executors
     from pg_proc p
-    where p.pronamespace = 'public'::regnamespace and p.prosecdef
+    where p.pronamespace = 'public'::regnamespace
     order by 1
   `;
-  for (const fn of definers) {
-    if (!fn.fixedSearchPath) {
+  for (const fn of functions) {
+    if (fn.securityDefiner && !fn.fixedSearchPath) {
       violations.push(
         `função "${fn.name}": security definer sem search_path fixo (SET search_path = '')`,
       );
     }
-    if (fn.anonCanExecute) {
+    if (fn.executors.length > 0) {
       violations.push(
-        `função "${fn.name}": security definer executável por anon (revogue de PUBLIC e anon)`,
+        `função "${fn.name}": executável por ${fn.executors.join(", ")} ` +
+          `(revogue de PUBLIC, anon, authenticated e service_role; dê EXECUTE só para guara_api)`,
       );
     }
   }
@@ -178,6 +267,24 @@ async function findSchemaViolations(
     }
   }
   return { tables, violations };
+}
+
+/** As 4 policies de `ownerPolicies()` para `guara_api`, como o drizzle-kit as gera. */
+async function createOwnerPolicies(tx: postgres.TransactionSql, table: string) {
+  for (const [command, clause] of [
+    ["select", "using"],
+    ["insert", "with check"],
+    ["delete", "using"],
+  ] as const) {
+    await tx.unsafe(
+      `create policy ${table}_${command}_own on public.${table} for ${command} ` +
+        `to guara_api ${clause} (user_id = (select auth.uid()))`,
+    );
+  }
+  await tx.unsafe(
+    `create policy ${table}_update_own on public.${table} for update to guara_api ` +
+      `using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))`,
+  );
 }
 
 class Rollback extends Error {}
@@ -220,10 +327,10 @@ describe("saúde do schema public (e2e)", () => {
   it("aponta tabela e regra quando o passo manual é esquecido", async () => {
     const found = await inRolledBackTransaction(sql, async (tx) => {
       await tx`create table public.e2e_forgotten (id uuid primary key, user_id uuid, updated_at timestamptz)`;
-      await tx`grant all on table public.e2e_forgotten to authenticated`;
+      await tx`grant all on table public.e2e_forgotten to guara_api`;
       await tx`
         create policy e2e_forgotten_select_own on public.e2e_forgotten for select
-        to authenticated using (user_id = (select auth.uid()))
+        to guara_api using (user_id = (select auth.uid()))
       `;
       return (await findSchemaViolations(tx)).violations;
     });
@@ -232,10 +339,11 @@ describe("saúde do schema public (e2e)", () => {
       'tabela "e2e_forgotten": RLS desabilitado (falta .enableRLS() no schema)',
       'tabela "e2e_forgotten": tem user_id, mas faltam as policies de dono insert, update, delete (use ownerPolicies() no schema)',
       'tabela "e2e_forgotten": sem o trigger BEFORE UPDATE FOR EACH ROW de public.set_updated_at() (acrescente à mão na migração)',
-      'tabela "e2e_forgotten": o papel authenticated tem TRUNCATE, REFERENCES, TRIGGER (revogue na migração; TRUNCATE ignora o RLS)',
+      'tabela "e2e_forgotten": o papel guara_api tem TRUNCATE, REFERENCES, TRIGGER, MAINTAIN (revogue na migração; TRUNCATE ignora o RLS)',
     ]);
   });
-  it("aponta tabela global sem policy de leitura ou com escrita para authenticated", async () => {
+
+  it("aponta tabela global sem policy de leitura ou com escrita para guara_api", async () => {
     const found = await inRolledBackTransaction(sql, async (tx) => {
       await tx`create table public.e2e_global (id text primary key, updated_at timestamptz)`;
       await tx`alter table public.e2e_global enable row level security`;
@@ -243,15 +351,65 @@ describe("saúde do schema public (e2e)", () => {
         create trigger e2e_global_set_updated_at before update on public.e2e_global
         for each row execute function public.set_updated_at()
       `;
-      await tx`revoke all on table public.e2e_global from authenticated`;
-      await tx`grant select, insert, update on table public.e2e_global to authenticated`;
+      await tx`grant select, insert, update on table public.e2e_global to guara_api`;
       return (await findSchemaViolations(tx)).violations;
     });
 
     expect(found).toEqual([
-      'tabela "e2e_global": é global (sem user_id) e não tem policy de SELECT para authenticated (use globalReadPolicy() no schema; sem ela o withUser() lê vazio sem erro)',
-      'tabela "e2e_global": é global e o papel authenticated tem INSERT, UPDATE (só o worker escreve; revogue na migração)',
+      'tabela "e2e_global": é global (sem user_id) e não tem policy de SELECT para guara_api (use globalReadPolicy() no schema; sem ela o withUser() lê vazio sem erro)',
+      'tabela "e2e_global": é global e o papel guara_api tem INSERT, UPDATE (só o worker escreve; revogue na migração)',
     ]);
+  });
+
+  it("aponta privilégio dos papéis do PostgREST e policy fora do papel da API", async () => {
+    const found = await inRolledBackTransaction(sql, async (tx) => {
+      // Tabela de usuário correta para a API, mas aberta também para o PostgREST.
+      await tx`create table public.e2e_exposed (id uuid primary key, user_id uuid, updated_at timestamptz)`;
+      await tx`alter table public.e2e_exposed enable row level security`;
+      await tx`
+        create trigger e2e_exposed_set_updated_at before update on public.e2e_exposed
+        for each row execute function public.set_updated_at()
+      `;
+      await tx`grant select, insert, update, delete on table public.e2e_exposed to guara_api`;
+      await createOwnerPolicies(tx, "e2e_exposed");
+      await tx`grant select on table public.e2e_exposed to authenticated`;
+      await tx`grant select (id) on table public.e2e_exposed to anon`;
+      await tx`create policy e2e_exposed_select_all on public.e2e_exposed for select to authenticated using (true)`;
+      await tx`create view public.e2e_view as select 1 as one`;
+      await tx`grant select on public.e2e_view to anon`;
+      await tx`create sequence public.e2e_seq`;
+      await tx`grant usage on sequence public.e2e_seq to service_role`;
+      await tx`create function public.e2e_fn() returns integer language sql as 'select 1'`;
+      await tx`grant execute on function public.e2e_fn() to authenticated, anon`;
+      return (await findSchemaViolations(tx)).violations;
+    });
+
+    const fix = "(o banco só é acessado pela API, pelo papel guara_api; revogue na migração)";
+    expect(found).toEqual([
+      'tabela "e2e_exposed": a policy "e2e_exposed_select_all" vale para authenticated (policy do public é só para guara_api; use ownerPolicies() ou globalReadPolicy())',
+      `tabela "e2e_exposed": o papel anon tem privilégio por coluna ${fix}`,
+      `tabela "e2e_exposed": o papel authenticated tem SELECT ${fix}`,
+      `sequência "e2e_seq": o papel service_role tem USAGE ${fix}`,
+      `view "e2e_view": o papel anon tem SELECT ${fix}`,
+      'função "e2e_fn()": executável por anon, authenticated (revogue de PUBLIC, anon, authenticated e service_role; dê EXECUTE só para guara_api)',
+    ]);
+  });
+
+  it("objeto novo no public nasce sem privilégio para os papéis do PostgREST", async () => {
+    // Default privileges da migração 0009: sem eles, o Supabase daria tudo a anon,
+    // authenticated e service_role (e EXECUTE a PUBLIC) em cada objeto novo.
+    const found = await inRolledBackTransaction(sql, async (tx) => {
+      await tx`create table public.e2e_fresh (id bigint generated always as identity primary key)`;
+      await tx`create view public.e2e_fresh_view as select 1 as one`;
+      await tx`create function public.e2e_fresh_fn() returns integer language sql as 'select 1'`;
+      return (await findSchemaViolations(tx)).violations;
+    });
+
+    expect(found.filter((violation) => /anon|authenticated|service_role/.test(violation))).toEqual(
+      [],
+    );
+    // A tabela nova ainda falha nas outras regras (RLS, policy de leitura, trigger).
+    expect(found.length).toBeGreaterThan(0);
   });
 
   it("aceita tabela só de inserção listada nas exceções e pega exceção errada ou velha", async () => {
@@ -260,21 +418,7 @@ describe("saúde do schema public (e2e)", () => {
       await tx`create table public.e2e_mutable (id uuid primary key, user_id uuid, updated_at timestamptz)`;
       for (const table of ["e2e_events", "e2e_mutable"]) {
         await tx`alter table ${tx(table)} enable row level security`;
-        await tx`revoke all on table ${tx(table)} from authenticated`;
-        for (const [command, clause] of [
-          ["select", "using"],
-          ["insert", "with check"],
-          ["delete", "using"],
-        ] as const) {
-          await tx.unsafe(
-            `create policy ${table}_${command}_own on public.${table} for ${command} ` +
-              `to authenticated ${clause} (user_id = (select auth.uid()))`,
-          );
-        }
-        await tx.unsafe(
-          `create policy ${table}_update_own on public.${table} for update to authenticated ` +
-            `using (user_id = (select auth.uid())) with check (user_id = (select auth.uid()))`,
-        );
+        await createOwnerPolicies(tx, table);
       }
       const exempt = {
         ...UPDATED_AT_EXEMPT,
@@ -290,18 +434,20 @@ describe("saúde do schema public (e2e)", () => {
       'UPDATED_AT_EXEMPT cita "e2e_gone", que não existe no public (tire da lista)',
     ]);
   });
-  it("aponta função security definer sem search_path fixo ou aberta para anon", async () => {
+
+  it("aponta função security definer sem search_path fixo ou executável por anon", async () => {
     const found = await inRolledBackTransaction(sql, async (tx) => {
       await tx`
         create function public.e2e_definer() returns integer language sql security definer
         as 'select 1'
       `;
+      await tx`grant execute on function public.e2e_definer() to anon`;
       return (await findSchemaViolations(tx)).violations;
     });
 
     expect(found).toEqual([
       `função "e2e_definer()": security definer sem search_path fixo (SET search_path = '')`,
-      'função "e2e_definer()": security definer executável por anon (revogue de PUBLIC e anon)',
+      'função "e2e_definer()": executável por anon (revogue de PUBLIC, anon, authenticated e service_role; dê EXECUTE só para guara_api)',
     ]);
   });
 });

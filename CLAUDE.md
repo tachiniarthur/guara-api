@@ -20,24 +20,35 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   que usar. Referência: `src/modules/users`.
 - Nunca importe o repository de outro módulo; use o service exportado.
 - `userId` só via `@CurrentUser()`. Rotas abertas com `@Public()`.
-- Dados de usuário no HTTP: `Database.withUser(userId, tx => repo.x(tx, userId, ...))`.
+- O banco só é acessado pela API, pelo papel dedicado `guara_api` (NOLOGIN, migração
+  `0009_api_role`). A Data API do Supabase (PostgREST e GraphQL) fica fechada: `[api]` desligada
+  no `supabase/config.toml` e nenhum privilégio para `anon`, `authenticated` ou `service_role`
+  em tabela, view, sequência ou função do `public`, nem policy para eles. Nunca dê grant a esses
+  papéis nem reabra a Data API; o front só fala com o Supabase Auth.
+- Dados de usuário no HTTP: `Database.withUser(userId, tx => repo.x(tx, userId, ...))` (faz
+  `set local role guara_api` e grava as claims; o `auth.uid()` funciona).
   Workers: `ServiceDatabase` (sem RLS), sempre `where user_id = ...` na mão.
 - Pooler em modo transação (`DATABASE_POOL_MODE=transaction`): nada de estado de sessão (`set`
   sem `local`, advisory lock de sessão, `listen`, tabela temporária) e nada de SQL sem parâmetros
   fora de transação (o postgres-js faz pipelining dela e o Supavisor trava); use
   `db.transaction()`. `test/pooler.e2e-spec.ts` cobre o `withUser()` nesse modo.
 - Tabela de usuário nova: `userIdColumn()`, `...timestamps`, `ownerPolicies()` e `.enableRLS()`
-  no schema; na migração gerada, acrescente trigger `set_updated_at` e `GRANT` para
-  `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`. Se ela tem FK para outra
-  tabela de usuário e `authenticated` pode inserir, some `ownedParentPolicies()`: a checagem de
-  FK não passa pelo RLS e aceitaria apontar para o pai de outra conta.
+  no schema (as policies já saem para `guara_api`); na migração gerada, acrescente trigger
+  `set_updated_at` e `GRANT` para `guara_api` (sem TRUNCATE). Exporte no `schema/index.ts`. Se
+  ela tem FK para outra tabela de usuário e a API pode inserir, some `ownedParentPolicies()`: a
+  checagem de FK não passa pelo RLS e aceitaria apontar para o pai de outra conta.
 - Tabela global (sem `user_id`): `globalReadPolicy()` e `.enableRLS()`; na migração, só
-  `GRANT SELECT` para `authenticated` (revogue o resto). Quem escreve é o worker.
+  `GRANT SELECT` para `guara_api`. Quem escreve é o worker.
+- Função nova no `public`: `REVOKE ALL ... FROM PUBLIC` não é mais preciso (default privileges),
+  mas o `GRANT EXECUTE` é só para `guara_api`. `security definer` sempre com `SET search_path = ''`.
 - Tabela só de inserção (eventos, snapshots, entregas): `createdAtOnly` no lugar de
   `timestamps`, sem trigger, e uma entrada justificada em `UPDATED_AT_EXEMPT` no teste. A rede de segurança desse passo
   manual é `test/schema-health.e2e-spec.ts`: ele lê o `pg_catalog` e falha, com tabela e regra,
-  se faltar RLS, policy (de dono ou de leitura global) ou trigger, ou se `authenticated` tiver
-  TRUNCATE, REFERENCES, TRIGGER ou escrita em tabela global. Rode `pnpm test:e2e` depois de `pnpm db:migrate`; não afrouxe o teste para passar.
+  se faltar RLS, policy (de dono ou de leitura global) ou trigger, se `guara_api` tiver
+  TRUNCATE, REFERENCES, TRIGGER, MAINTAIN ou escrita em tabela global, se uma policy valer para
+  outro papel ou se `anon`, `authenticated` ou `service_role` tiver qualquer privilégio no
+  `public`. `test/data-api.e2e-spec.ts` confirma pelo HTTP que PostgREST e GraphQL não
+  alcançam nenhuma tabela. Rode `pnpm test:e2e` depois de `pnpm db:migrate`; não afrouxe o teste para passar.
 - Dinheiro: `bigint` + sufixo `_cents` no banco, inteiro na API, nunca float (`shared/money`).
   Quantidades e porcentagens: `numeric`.
 - Datas: `timestamptz`; mês/dia em America/Sao_Paulo via `shared/dates`.

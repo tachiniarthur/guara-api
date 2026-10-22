@@ -22,12 +22,12 @@ Fuso de referência: `America/Sao_Paulo`.
                                    Redis (BullMQ + cache)
 ```
 
-|             | HTTP (`main.ts`)                                         | Worker (`worker.ts`)                                     |
-| ----------- | -------------------------------------------------------- | -------------------------------------------------------- |
-| Módulo raiz | `AppModule`                                              | `WorkerModule`                                           |
-| Entrada     | requisições em `/v1`                                     | jobs das filas                                           |
-| Banco       | `Database.withUser()` (papel `authenticated`, RLS ativo) | `ServiceDatabase` (sem RLS, filtro manual por `user_id`) |
-| Filas       | só produz                                                | produz e consome (`*.processor.ts`)                      |
+|             | HTTP (`main.ts`)                                     | Worker (`worker.ts`)                                     |
+| ----------- | ---------------------------------------------------- | -------------------------------------------------------- |
+| Módulo raiz | `AppModule`                                          | `WorkerModule`                                           |
+| Entrada     | requisições em `/v1`                                 | jobs das filas                                           |
+| Banco       | `Database.withUser()` (papel `guara_api`, RLS ativo) | `ServiceDatabase` (sem RLS, filtro manual por `user_id`) |
+| Filas       | só produz                                            | produz e consome (`*.processor.ts`)                      |
 
 Os dois validam o `.env` com zod antes de subir e encerram com código 1 se faltar algo.
 
@@ -74,11 +74,22 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 
 ## Banco e RLS
 
+- **O banco só é acessado pela API, pelo papel dedicado `guara_api`.** A Data API do Supabase
+  (PostgREST e GraphQL) fica fechada em duas camadas: desligada/sem schemas expostos
+  (`supabase/config.toml` localmente; passos de produção em "Deploy" no README) e sem nenhum
+  privilégio para `anon`, `authenticated` e `service_role` em tabela, view, sequência ou função
+  do `public`. O Supabase Auth continua sendo o login (o front fala com ele direto); a API só
+  valida o token.
+- `guara_api` é NOLOGIN, criado na migração `0009_api_role` e concedido ao usuário da
+  `DATABASE_URL` com `SET` (pode virar `guara_api`) e sem `INHERIT` (não herda os privilégios
+  dele). Ele herda de `authenticated` (sem poder virar `authenticated`) só para ter o `USAGE` no
+  schema `auth` que o `auth.uid()` exige e que o `postgres` não consegue conceder; por isso
+  `authenticated` não pode ter nada no `public`, nem policy.
 - Toda tabela de usuário tem `user_id → auth.users (on delete cascade)`, `created_at` e
   `updated_at` em `timestamptz`, RLS ligado e quatro policies (`select/insert/update/delete`)
   com `user_id = (select auth.uid())`, geradas por `ownerPolicies()`.
-- `Database.withUser(userId, fn)` abre uma transação, faz `set local role authenticated` e grava
-  `request.jwt.claims`, então o RLS vale dentro da API. Os repositories também filtram por
+- `Database.withUser(userId, fn)` abre uma transação, faz `set local role guara_api` e grava
+  `request.jwt.claims` (`sub` = usuário), então o `auth.uid()` e o RLS valem dentro da API. Os repositories também filtram por
   `user_id` (defesa em profundidade).
 - `ServiceDatabase` é a conexão dos workers: ignora o RLS e exige filtro manual por `user_id`.
 - `updated_at` é mantido pelo trigger `public.set_updated_at()`.
@@ -88,16 +99,25 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
   nem mandar SQL sem parâmetros fora de transação: o pooler não suporta o pipelining que o
   postgres-js faz com elas. Por isso o `ping()` do health roda numa transação. O `withUser()`
   só usa `set local` e `set_config(..., true)`, que valem até o fim da transação.
-- O papel `authenticated` recebe só `SELECT, INSERT, UPDATE, DELETE` (sem `TRUNCATE`, que ignora
-  o RLS). O papel `anon` não tem acesso às tabelas.
+- Policies e grants do `public` são todos para `guara_api`, que recebe no máximo `SELECT, INSERT,
+UPDATE, DELETE` (sem `TRUNCATE`, que ignora o RLS). Funções novas só executam com `GRANT
+EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Supabase (tabelas,
+  sequências e funções do `public` para `anon`/`authenticated`/`service_role`, e `EXECUTE` de
+  `PUBLIC` em função nova).
 - Tabelas globais (sem `user_id`, como o catálogo de ativos) têm RLS e a policy de leitura
-  `globalReadPolicy()`; `authenticated` só tem SELECT nelas e quem escreve é o worker.
+  `globalReadPolicy()`; `guara_api` só tem SELECT nelas e quem escreve é o worker.
+- `claim_push_token()` é `security definer` (o RLS não deixa apagar o token de outra conta) e só
+  `guara_api` executa; o `auth.uid()` dela vem das claims gravadas pelo `withUser()`. O trigger
+  `price_alerts_guard` impede que `guara_api` grave status e disparo do alerta (só o worker).
 - Tabelas só de inserção (eventos, snapshots, entregas) têm só `created_at`, sem trigger, e
   ficam listadas, com justificativa, em `UPDATED_AT_EXEMPT` no teste de saúde do schema.
 - Trigger e grants são escritos à mão na migração. O e2e `test/schema-health.e2e-spec.ts` confere
   pelo `pg_catalog` que toda tabela do `public` tem RLS, as quatro policies de dono (se tiver
   `user_id`) ou a de leitura global (se não tiver), o trigger de `updated_at` (salvo as
-  exceções) e nenhum TRUNCATE/REFERENCES/TRIGGER para `authenticated`.
+  exceções), nenhum TRUNCATE/REFERENCES/TRIGGER/MAINTAIN para `guara_api`, toda policy só para
+  `guara_api` e nenhum privilégio para `anon`, `authenticated` e `service_role`. O e2e
+  `test/data-api.e2e-spec.ts` chama o PostgREST e o GraphQL locais com um token real de usuário
+  e confirma que nenhuma tabela responde, e que login, refresh e JWKS seguem funcionando.
 
 ## Filas
 

@@ -3,6 +3,8 @@ services:
   redis:
     image: redis:8-alpine
     container_name: guara-api-redis
+    # Volta sozinho depois de reiniciar a máquina (ou o Docker), a menos que tenha sido parado.
+    restart: unless-stopped
     command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
     ports:
       # 6380 no host para não colidir com outros Redis locais.

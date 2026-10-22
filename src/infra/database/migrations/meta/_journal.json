@@ -64,6 +64,13 @@
       "when": 1792662496154,
       "tag": "0008_price_alerts_guard",
       "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1792666251699,
+      "tag": "0009_api_role",
+      "breakpoints": true
     }
   ]
 }

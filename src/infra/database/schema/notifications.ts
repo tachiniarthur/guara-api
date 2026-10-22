@@ -78,7 +78,7 @@ export const notifications = pgTable(
 
 /**
  * Entrega de uma notificação por canal (uma linha por canal). Escrita só pelo worker;
- * `authenticated` só lê. `provider_ref` guarda os tickets do Expo (`[{ deviceId, ticketId }]`)
+ * a API só lê. `provider_ref` guarda os tickets do Expo (`[{ deviceId, ticketId }]`)
  * ou o id do e-mail no Resend.
  */
 export const notificationDeliveries = pgTable(
