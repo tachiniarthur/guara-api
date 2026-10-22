@@ -25,11 +25,17 @@ class UpdateSimulationDto extends createZodDto(updateSimulationRequestSchema) {}
 class SimulationListDto extends createZodDto(simulationListResponseSchema) {}
 class SimulationIdParamDto extends createZodDto(simulationIdParamSchema) {}
 // Uniões por `kind`: uma classe não pode estender um tipo união, então estes DTOs ficam como
-// valor. O body é validado pelo pipe do próprio parâmetro (o global não vê o tipo).
-const RunSimulationDto = createZodDto(runSimulationRequestSchema);
-const CreateSimulationDto = createZodDto(createSimulationRequestSchema);
-const SimulationRunDto = createZodDto(simulationRunSchema);
-const SavedSimulationDto = createZodDto(savedSimulationSchema);
+// valor, com o nome dado à mão (é o nome do schema no OpenAPI; sem ele, todos viram
+// `AugmentedZodDto`). O body é validado pelo pipe do próprio parâmetro (o global não vê o tipo).
+const named = <T extends object>(name: string, dto: T): T =>
+  Object.defineProperty(dto, "name", { value: name });
+const RunSimulationDto = named("RunSimulationDto", createZodDto(runSimulationRequestSchema));
+const CreateSimulationDto = named(
+  "CreateSimulationDto",
+  createZodDto(createSimulationRequestSchema),
+);
+const SimulationRunDto = named("SimulationRunDto", createZodDto(simulationRunSchema));
+const SavedSimulationDto = named("SavedSimulationDto", createZodDto(savedSimulationSchema));
 
 const ESTIMATE_NOTE =
   "Estimativa a partir das premissas (padrão: CDI anualizado e IPCA de 12 meses salvos do " +
@@ -54,7 +60,7 @@ export class SimulationsController {
   @HttpCode(200)
   @ApiOperation({ summary: "Calcula uma simulação sem salvar", description: ESTIMATE_NOTE })
   @ApiBody({ type: RunSimulationDto })
-  @ZodResponse({ type: SimulationRunDto })
+  @ZodResponse({ status: 200, type: SimulationRunDto })
   run(
     @CurrentUser() userId: string,
     @Body(new ZodValidationPipe(RunSimulationDto)) body: RunSimulationRequest,

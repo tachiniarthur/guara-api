@@ -6,15 +6,17 @@ import { percentSchema } from "./investor-profile.schema";
 
 export const simulationKindSchema = z.enum(["retirement", "goal", "spending_cut"]);
 
+const ANNUAL_PCT = /^-?\d{1,3}(\.\d{1,4})?$/;
+
 /** Taxa em % ao ano, texto decimal ("13.65", "-2"). */
 const annualPct = (min: number, max: number) =>
   z
     .string()
     .trim()
-    .regex(/^-?\d{1,3}(\.\d{1,4})?$/, {
-      message: 'use uma porcentagem ao ano em texto, com ponto (ex.: "13.65")',
-    })
-    .refine((value) => dec(value).gte(min) && dec(value).lte(max), {
+    .regex(ANNUAL_PCT, { message: 'use uma porcentagem ao ano em texto, com ponto (ex.: "13.65")' })
+    // O zod roda o refine mesmo com o regex falhando; texto fora do formato fica só com o erro
+    // do regex.
+    .refine((value) => !ANNUAL_PCT.test(value) || (dec(value).gte(min) && dec(value).lte(max)), {
       message: `use um valor entre ${min}% e ${max}% ao ano`,
     });
 
