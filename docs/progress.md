@@ -490,7 +490,12 @@ Branch `feat/api-price-alerts`, merge na `main`.
     confere uma notificação só;
   - se o `notify()` falhar, a transação desfaz o status e o alerta tenta de novo no próximo
     ciclo.
-- Testes: 284 unitários e 61 e2e passando no fim da fase.
+- **Guarda no banco** (migração `0008`, achado da revisão de segurança automática): pelo papel
+  `authenticated` (PostgREST), o alerta só nasce `active` e só muda direção e alvo. O trigger
+  `price_alerts_guard` recusa com `42501` gravar `status`, `triggered_*` ou trocar o ticker; o
+  worker (conexão de serviço) não é afetado. Grant por coluna não serviu, porque o drizzle lista
+  todas as colunas no INSERT. O e2e tem controle negativo.
+- Testes: 284 unitários e 62 e2e passando no fim da fase.
 
 ### Decisões tomadas sem perguntar
 
@@ -507,6 +512,16 @@ Branch `feat/api-price-alerts`, merge na `main`.
   cripto, a qualquer hora.
 - O aviso respeita as preferências da fase 3: a inbox sempre recebe; push e e-mail seguem
   `priceAlertsEnabled`.
+
+### Risco em aberto (decisão do dono)
+
+- O schema `public` fica exposto no PostgREST do Supabase, e `authenticated` tem escrita nas
+  tabelas de usuário. Quem chama o PostgREST direto com o próprio JWT pula as regras do service:
+  limite do plano, recusa da condição já satisfeita, validação de ticker no catálogo e o teto da
+  fase 4. O RLS segura o isolamento entre contas. O efeito fica na própria conta, mas o limite
+  do plano é burlável. Como a API é o único back-end, a correção de raiz é tirar o `public` de
+  `[api].schemas` no Supabase (ou revogar a escrita de `authenticated` e escrever pela conexão
+  de serviço). Essa decisão vale para todas as tabelas, então fica com o dono.
 
 ### Provisório para revisar
 
