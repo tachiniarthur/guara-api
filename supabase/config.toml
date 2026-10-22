@@ -5,12 +5,15 @@
 project_id = "guara-api"
 
 [api]
-enabled = true
+# Guará: Data API (PostgREST e GraphQL) desligada. O banco só é acessado pela API NestJS, pelo
+# papel guara_api; o Auth não depende dela. Produção: veja "Deploy" no README.
+enabled = false
 # Port to use for the API URL.
 port = 54321
 # Schemas to expose in your API. Tables, views and stored procedures in this schema will get API
 # endpoints. `public` and `graphql_public` schemas are included by default.
-schemas = ["public", "graphql_public"]
+# Guará: nenhum. Lista vazia sozinha não basta: o PostgREST volta para o padrão dele (public).
+schemas = []
 # Extra schemas to add to the search_path of every request.
 extra_search_path = ["public", "extensions"]
 # The maximum number of rows returns from a view, table, or stored procedure. Limits payload size
@@ -20,7 +23,8 @@ max_rows = 1000
 # `postgres` are reachable through the Data API roles (`anon`, `authenticated`, `service_role`)
 # without explicit GRANTs, matching the cloud default. Set to `false` to require explicit GRANTs
 # instead. Left unset, a fresh project falls back to `true`.
-# auto_expose_new_tables = true
+# Guará: false. A migração 0009_api_role já revoga esses default privileges.
+auto_expose_new_tables = false
 
 [api.tls]
 # Enable HTTPS endpoints locally using a self-signed certificate.
