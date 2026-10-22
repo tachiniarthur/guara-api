@@ -1,0 +1,2 @@
+CREATE POLICY "investment_movements_insert_parent_own" ON "investment_movements" AS RESTRICTIVE FOR INSERT TO "authenticated" WITH CHECK (exists (select 1 from public.investment_positions p where p.id = "investment_movements"."position_id" and p.user_id = (select auth.uid())));--> statement-breakpoint
+CREATE POLICY "investment_movements_update_parent_own" ON "investment_movements" AS RESTRICTIVE FOR UPDATE TO "authenticated" WITH CHECK (exists (select 1 from public.investment_positions p where p.id = "investment_movements"."position_id" and p.user_id = (select auth.uid())));

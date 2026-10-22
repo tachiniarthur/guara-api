@@ -28,7 +28,9 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   `db.transaction()`. `test/pooler.e2e-spec.ts` cobre o `withUser()` nesse modo.
 - Tabela de usuário nova: `userIdColumn()`, `...timestamps`, `ownerPolicies()` e `.enableRLS()`
   no schema; na migração gerada, acrescente trigger `set_updated_at` e `GRANT` para
-  `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`.
+  `authenticated` (sem TRUNCATE). Exporte no `schema/index.ts`. Se ela tem FK para outra
+  tabela de usuário e `authenticated` pode inserir, some `ownedParentPolicies()`: a checagem de
+  FK não passa pelo RLS e aceitaria apontar para o pai de outra conta.
 - Tabela global (sem `user_id`): `globalReadPolicy()` e `.enableRLS()`; na migração, só
   `GRANT SELECT` para `authenticated` (revogue o resto). Quem escreve é o worker.
 - Tabela só de inserção (eventos, snapshots, entregas): `createdAtOnly` no lugar de

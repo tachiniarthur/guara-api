@@ -64,3 +64,31 @@ export function globalReadPolicy(table: string) {
     using: sql`true`,
   });
 }
+
+/**
+ * Policy RESTRITIVA (soma-se às de dono com AND) para tabela filha: na inserção e na alteração,
+ * a linha só vale se o pai referenciado também for do usuário. Sem ela, a FK aceita apontar
+ * para o pai de outra conta (a checagem de FK não passa pelo RLS). Use em toda tabela de
+ * usuário com FK para outra tabela de usuário que `authenticated` possa inserir.
+ */
+export function ownedParentPolicies(
+  table: string,
+  parentId: AnyPgColumn,
+  parent: { table: string; id: string; userId: string },
+) {
+  const parentIsOwn: SQL = sql`exists (select 1 from ${sql.raw(`public.${parent.table}`)} p where p.${sql.raw(parent.id)} = ${parentId} and p.${sql.raw(parent.userId)} = ${authUid})`;
+  return [
+    pgPolicy(`${table}_insert_parent_own`, {
+      as: "restrictive",
+      for: "insert",
+      to: authenticatedRole,
+      withCheck: parentIsOwn,
+    }),
+    pgPolicy(`${table}_update_parent_own`, {
+      as: "restrictive",
+      for: "update",
+      to: authenticatedRole,
+      withCheck: parentIsOwn,
+    }),
+  ];
+}
