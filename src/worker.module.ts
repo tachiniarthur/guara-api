@@ -8,6 +8,7 @@ import { QueueModule, SystemProcessor } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
 import { InvestmentsWorkerModule } from "@/modules/investments/investments-worker.module";
 import { MarketWorkerModule } from "@/modules/market/market-worker.module";
+import { PriceAlertsWorkerModule } from "@/modules/price-alerts/price-alerts-worker.module";
 import { NotificationsWorkerModule } from "@/modules/notifications/notifications-worker.module";
 
 /**
@@ -26,6 +27,7 @@ import { NotificationsWorkerModule } from "@/modules/notifications/notifications
     MarketWorkerModule,
     NotificationsWorkerModule,
     InvestmentsWorkerModule,
+    PriceAlertsWorkerModule,
   ],
   providers: [SystemProcessor],
 })
