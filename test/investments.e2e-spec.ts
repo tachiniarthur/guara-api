@@ -569,4 +569,51 @@ describe("investimentos e bens (e2e)", () => {
     await api.delete(`/v1/belongings/${created.body.id}`).expect(204);
     await api.get(`/v1/belongings/${created.body.id}`).expect(404);
   });
+
+  it("segurança: movimento não aponta para posição de outra conta e o teto evita estouro", async () => {
+    const victimId = await users.create();
+    const attackerId = await users.create();
+    const victim = await as(victimId);
+    const { body: target } = await victim.post("/v1/investments/positions", cdb).expect(201);
+
+    // Direto no banco com o JWT do atacante (como pelo PostgREST): a FK não passa pelo RLS,
+    // então só a policy restritiva de pai impede o vínculo com a posição da vítima.
+    const asAttacker = (position: string) =>
+      users.sql
+        .begin(async (tx) => {
+          await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: attackerId, role: "authenticated" })}, true)`;
+          await tx`set local role authenticated`;
+          await tx`
+            insert into public.investment_movements (user_id, position_id, kind, amount_cents, occurred_on)
+            values (${attackerId}, ${position}, 'contribution', 1, '2026-10-20')
+          `;
+          return "inserted";
+        })
+        .catch((error: { code: string }) => error.code);
+    await expect(asAttacker(target.id as string)).resolves.toBe("42501");
+
+    const attacker = await as(attackerId);
+    const { body: own } = await attacker.post("/v1/investments/positions", cdb).expect(201);
+    await expect(asAttacker(own.id as string)).resolves.toBe("inserted");
+
+    const huge = await victim
+      .post("/v1/investments/positions", {
+        ...petr4,
+        quantity: "999999999999",
+        averagePriceCents: 10_000_000,
+      })
+      .expect(422);
+    expect(huge.body.error.message).toBe("O valor da posição passa do limite de R$ 100 bilhões.");
+    await victim
+      .post("/v1/investments/positions", { ...petr4, quantity: "1234567890123" })
+      .expect(422);
+    const overflow = await victim
+      .post(`/v1/investments/positions/${target.id}/movements`, {
+        kind: "contribution",
+        amountCents: 10_000_000_000_000,
+        occurredOn: "2026-10-20",
+      })
+      .expect(422);
+    expect(overflow.body.error.details.issues[0].path).toBe("amountCents");
+  });
 });
