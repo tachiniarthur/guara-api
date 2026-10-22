@@ -255,13 +255,13 @@ describe("alertas de preço (e2e)", () => {
     expect(Number(rows[0]!.count)).toBe(1);
   });
 
-  it("pelo papel authenticated (PostgREST), status e disparo não são graváveis", async () => {
+  it("pelo papel da API (guara_api), status e disparo não são graváveis", async () => {
     const userId = await users.create();
     const asUser = (statement: (tx: typeof users.sql) => Promise<unknown>) =>
       users.sql
         .begin(async (tx) => {
           await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true)`;
-          await tx`set local role authenticated`;
+          await tx`set local role guara_api`;
           await statement(tx as unknown as typeof users.sql);
           return "ok";
         })

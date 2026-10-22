@@ -520,11 +520,11 @@ describe("investimentos e bens (e2e)", () => {
 
     await expect(worker.get(QuotedSymbolsRegistry).collect()).resolves.toContain("PETR4");
 
-    // authenticated só lê a foto: não grava nem apaga.
+    // O papel da API só lê a foto: não grava nem apaga.
     const denied = await users.sql
       .begin(async (tx) => {
         await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true)`;
-        await tx`set local role authenticated`;
+        await tx`set local role guara_api`;
         await tx`delete from public.portfolio_snapshots where user_id = ${userId}`;
         return "deleted";
       })
@@ -576,13 +576,13 @@ describe("investimentos e bens (e2e)", () => {
     const victim = await as(victimId);
     const { body: target } = await victim.post("/v1/investments/positions", cdb).expect(201);
 
-    // Direto no banco com o JWT do atacante (como pelo PostgREST): a FK não passa pelo RLS,
+    // Direto no banco pelo papel da API com as claims do atacante: a FK não passa pelo RLS,
     // então só a policy restritiva de pai impede o vínculo com a posição da vítima.
     const asAttacker = (position: string) =>
       users.sql
         .begin(async (tx) => {
           await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: attackerId, role: "authenticated" })}, true)`;
-          await tx`set local role authenticated`;
+          await tx`set local role guara_api`;
           await tx`
             insert into public.investment_movements (user_id, position_id, kind, amount_cents, occurred_on)
             values (${attackerId}, ${position}, 'contribution', 1, '2026-10-20')

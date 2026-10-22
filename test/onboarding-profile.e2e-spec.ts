@@ -131,7 +131,7 @@ describe("onboarding e perfil de investidor (e2e)", () => {
     ]) {
       await expect(
         users.sql.begin(async (tx) => {
-          await tx`set local role authenticated`;
+          await tx`set local role guara_api`;
           await tx`select set_config('request.jwt.claims', ${claims}, true)`;
           await tx.unsafe(statement);
         }),

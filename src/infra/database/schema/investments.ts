@@ -117,7 +117,7 @@ export const investmentMovements = pgTable(
 ).enableRLS();
 
 /**
- * Foto diária do patrimônio, gravada pelo job `snapshot-portfolio` (só inserção; `authenticated`
+ * Foto diária do patrimônio, gravada pelo job `snapshot-portfolio` (só inserção; a API
  * só lê). Base da evolução em 6 meses, 12 meses e tudo.
  */
 export const portfolioSnapshots = pgTable(

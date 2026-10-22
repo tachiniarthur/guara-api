@@ -85,7 +85,7 @@ describe("withUser() no pooler em modo transação (e2e)", () => {
     results.forEach((result, i) => {
       expect(result).toMatchObject({
         uid: calls[i],
-        role: "authenticated",
+        role: "guara_api",
         visible: [calls[i]],
         own: [calls[i]],
       });
@@ -118,7 +118,7 @@ describe("withUser() no pooler em modo transação (e2e)", () => {
     });
 
     for (const { kind, result } of await Promise.all(tasks)) {
-      if (kind === "withUser") expect(result).toMatchObject({ uid: userId, role: "authenticated" });
+      if (kind === "withUser") expect(result).toMatchObject({ uid: userId, role: "guara_api" });
       if (kind === "outside") expect(result).toEqual({ role: "postgres", claims: null });
     }
   });
@@ -130,6 +130,6 @@ describe("withUser() no pooler em modo transação (e2e)", () => {
     await expect(
       database.withUser(alice, (tx) => tx.insert(profiles).values({ userId: bob })),
     ).rejects.toThrow();
-    await expect(whoAmI(alice)).resolves.toMatchObject({ uid: alice, role: "authenticated" });
+    await expect(whoAmI(alice)).resolves.toMatchObject({ uid: alice, role: "guara_api" });
   });
 });

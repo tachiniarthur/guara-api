@@ -47,16 +47,16 @@ export class Database implements OnApplicationShutdown {
   }
 
   /**
-   * Abre uma transação, troca o papel para `authenticated` e grava as claims do usuário em
-   * `request.jwt.claims`. Dentro de `fn`, `auth.uid()` devolve `userId` e as policies de RLS
-   * se aplicam. As duas configurações são locais à transação (somem no commit/rollback), então
+   * Abre uma transação, troca o papel para `guara_api` (o papel próprio da API, criado na
+   * migração `0009_api_role`) e grava as claims do usuário em `request.jwt.claims`. Dentro de
+   * `fn`, `auth.uid()` devolve `userId` e as policies de RLS se aplicam. As duas configurações são locais à transação (somem no commit/rollback), então
    * a conexão volta limpa para o pool. Por não depender de estado de sessão, funciona também
    * atrás do pooler em modo transação (`DATABASE_POOL_MODE=transaction`).
    */
   async withUser<T>(userId: string, fn: (tx: Tx) => Promise<T>): Promise<T> {
     const claims = JSON.stringify({ sub: userId, role: "authenticated" });
     return this.db.transaction(async (tx) => {
-      await tx.execute(sql`set local role authenticated`);
+      await tx.execute(sql`set local role guara_api`);
       await tx.execute(sql`select set_config('request.jwt.claims', ${claims}, true)`);
       return fn(tx);
     });
