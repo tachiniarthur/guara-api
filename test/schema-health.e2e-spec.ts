@@ -31,6 +31,10 @@ const UPDATED_AT_EXEMPT: Record<string, string> = {
     "evento de aporte/resgate: corrigir a posição é um PATCH nela, não no evento; guara_api só tem SELECT e INSERT",
   goal_positions:
     "vínculo entre meta e posição: muda apagando e inserindo de novo; guara_api só tem SELECT, INSERT e DELETE",
+  chat_messages:
+    "mensagem do chat gravada inteira no fim da resposta (ou interrompida); some com a conversa, em cascata; guara_api só tem SELECT e INSERT",
+  ai_usage:
+    "registro de uma chamada ao modelo (tokens e custo); o vínculo com a conversa vira null pela FK; guara_api só tem SELECT e INSERT",
   portfolio_snapshots:
     "foto diária do patrimônio gravada pelo worker uma vez por dia (on conflict do nothing); guara_api só tem SELECT",
 };
