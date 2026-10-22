@@ -15,10 +15,27 @@ describe("ToolRegistry", () => {
     registry.register(echoTool);
     expect(registry.list().map((tool) => tool.name)).toEqual(["echo_text"]);
     const [definition] = registry.definitions();
-    expect(definition).toMatchObject({
+    expect(definition).toEqual({
       name: "echo_text",
-      inputSchema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+      description: "Devolve o texto recebido",
+      input_schema: {
+        type: "object",
+        properties: { text: { type: "string", minLength: 1 } },
+        required: ["text"],
+      },
     });
+  });
+
+  it("definições por nome, sempre em ordem alfabética (prefixo estável para o cache)", () => {
+    const registry = new ToolRegistry();
+    registry.register({ ...echoTool, name: "zeta_tool" });
+    registry.register(echoTool);
+    registry.register({ ...echoTool, name: "alpha_tool" });
+    expect(registry.definitions(["zeta_tool", "echo_text"]).map((tool) => tool.name)).toEqual([
+      "echo_text",
+      "zeta_tool",
+    ]);
+    expect(() => registry.definitions(["nao_existe"])).toThrow(ToolRegistryError);
   });
 
   it("executa validando a entrada e usando o userId do contexto", async () => {

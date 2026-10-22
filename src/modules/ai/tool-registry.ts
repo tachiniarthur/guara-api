@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
-import type { LlmToolDefinition } from "@/integrations";
+import type { LlmTool } from "@/integrations";
 import type { AgentTool, AgentToolContext } from "./agent-tool";
 
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
@@ -12,7 +12,10 @@ export class ToolRegistryError extends Error {
   }
 }
 
-/** Registro simples das tools disponíveis para os assistentes. Ainda não chama o Claude. */
+/**
+ * Registro das tools dos assistentes. Cada módulo registra as suas (`<módulo>.ai-tools.ts`) na
+ * subida; o chat pede as definições de cada assistente e executa as chamadas do modelo.
+ */
 @Injectable()
 export class ToolRegistry {
   private readonly tools = new Map<string, AgentTool>();
@@ -35,13 +38,22 @@ export class ToolRegistry {
     return [...this.tools.values()];
   }
 
-  /** Definições no formato que o client de LLM recebe (JSON Schema gerado do zod). */
-  definitions(): LlmToolDefinition[] {
-    return this.list().map((tool) => ({
-      name: tool.name,
-      description: tool.description,
-      inputSchema: z.toJSONSchema(tool.inputSchema, { io: "input" }),
-    }));
+  /**
+   * Definições no formato da Messages API (JSON Schema gerado do zod), em ordem de nome: o
+   * prefixo do prompt fica igual entre chamadas e o cache funciona. Sem `names`, todas.
+   */
+  definitions(names?: string[]): LlmTool[] {
+    const tools = names ? names.map((name) => this.require(name)) : this.list();
+    return [...tools]
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .map((tool) => {
+        const { $schema: _ignored, ...schema } = z.toJSONSchema(tool.inputSchema, { io: "input" });
+        return {
+          name: tool.name,
+          description: tool.description,
+          input_schema: schema as LlmTool["input_schema"],
+        };
+      });
   }
 
   /**
@@ -49,9 +61,14 @@ export class ToolRegistry {
    * Entrada inválida lança ZodError (o loop do assistente devolve o erro ao modelo).
    */
   async execute(name: string, ctx: AgentToolContext, rawInput: unknown): Promise<unknown> {
-    const tool = this.tools.get(name);
-    if (!tool) throw new ToolRegistryError(`tool desconhecida: "${name}"`);
+    const tool = this.require(name);
     const input: unknown = tool.inputSchema.parse(rawInput);
     return tool.execute(ctx, input);
+  }
+
+  private require(name: string): AgentTool {
+    const tool = this.tools.get(name);
+    if (!tool) throw new ToolRegistryError(`tool desconhecida: "${name}"`);
+    return tool;
   }
 }
