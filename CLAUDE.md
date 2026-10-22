@@ -66,6 +66,10 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - Segredos só no `.env`. Integrações externas só pelos clients de `src/integrations`, com o
   `fetch` de `HTTP_FETCH` (em `NODE_ENV=test` ele recusa qualquer chamada). Testes usam fixtures
   de `test/fixtures` (e2e: `test/utils/fixture-fetch.ts` no lugar do `HTTP_FETCH`).
+- Assistentes: tools em `<módulo>.ai-tools.ts` (só campos necessários, valores formatados),
+  prompts em `modules/ai/prompts` (PROVISÓRIOS), catálogo em `modules/ai/assistants.ts`. Testes
+  só com o `FakeAnthropicClient`; chamada real à Anthropic (`pnpm test:ai-manual`) só com
+  autorização do dono do projeto, mostrando antes quantas chamadas e o custo estimado.
 - Falha de serviço externo chega como `UpstreamError`; o service decide entre `null`, cópia em
   cache (`MarketCache.remember`) ou `UPSTREAM_UNAVAILABLE`.
 - Não use `import type` para classes injetadas (o ESLint já está configurado para isso).
