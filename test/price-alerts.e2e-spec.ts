@@ -254,4 +254,52 @@ describe("alertas de preço (e2e)", () => {
     `;
     expect(Number(rows[0]!.count)).toBe(1);
   });
+
+  it("pelo papel authenticated (PostgREST), status e disparo não são graváveis", async () => {
+    const userId = await users.create();
+    const asUser = (statement: (tx: typeof users.sql) => Promise<unknown>) =>
+      users.sql
+        .begin(async (tx) => {
+          await tx`select set_config('request.jwt.claims', ${JSON.stringify({ sub: userId, role: "authenticated" })}, true)`;
+          await tx`set local role authenticated`;
+          await statement(tx as unknown as typeof users.sql);
+          return "ok";
+        })
+        .catch((error: { code: string }) => error.code);
+
+    await expect(
+      asUser(
+        (tx) => tx`
+          insert into public.price_alerts (user_id, symbol, direction, target_price_cents, status,
+            triggered_at, triggered_price_cents)
+          values (${userId}, 'PETR4', 'buy', 100, 'triggered', now(), 100)
+        `,
+      ),
+    ).resolves.toBe("42501");
+
+    const [own] = await users.sql<{ id: string }[]>`
+      insert into public.price_alerts (user_id, symbol, direction, target_price_cents)
+      values (${userId}, 'PETR4', 'buy', 100)
+      returning id
+    `;
+    await expect(
+      asUser(
+        (tx) =>
+          tx`update public.price_alerts set status = 'triggered', triggered_at = now(), triggered_price_cents = 1 where id = ${own!.id}`,
+      ),
+    ).resolves.toBe("42501");
+    await expect(
+      asUser((tx) => tx`update public.price_alerts set symbol = 'VALE3' where id = ${own!.id}`),
+    ).resolves.toBe("42501");
+    await expect(
+      asUser(
+        (tx) => tx`update public.price_alerts set target_price_cents = 200 where id = ${own!.id}`,
+      ),
+    ).resolves.toBe("ok");
+
+    // O worker (conexão de serviço) continua disparando.
+    await expect(worker.get(PriceAlertsChecker).trigger(userId, own!.id, 150, NOW)).resolves.toBe(
+      true,
+    );
+  });
 });
