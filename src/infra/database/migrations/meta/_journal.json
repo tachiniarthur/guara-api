@@ -43,6 +43,13 @@
       "when": 1792504947341,
       "tag": "0005_investments_and_belongings",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1792661807384,
+      "tag": "0006_movements_parent_owner_policy",
+      "breakpoints": true
     }
   ]
 }

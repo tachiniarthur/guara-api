@@ -11,7 +11,13 @@ import {
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import { createdAtOnly, ownerPolicies, timestamps, userIdColumn } from "./_shared";
+import {
+  createdAtOnly,
+  ownedParentPolicies,
+  ownerPolicies,
+  timestamps,
+  userIdColumn,
+} from "./_shared";
 
 const cents = (name: string) => bigint(name, { mode: "number" });
 const day = (name: string) => date(name, { mode: "string" });
@@ -102,6 +108,11 @@ export const investmentMovements = pgTable(
     check("investment_movements_amount_check", sql`${t.amountCents} > 0`),
     check("investment_movements_quantity_check", sql`${t.quantity} > 0`),
     ...ownerPolicies("investment_movements", t.userId),
+    ...ownedParentPolicies("investment_movements", t.positionId, {
+      table: "investment_positions",
+      id: "id",
+      userId: "user_id",
+    }),
   ],
 ).enableRLS();
 

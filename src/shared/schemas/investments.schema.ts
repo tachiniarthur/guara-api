@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { INSTRUMENT_TYPES, MOVEMENT_KINDS, RISK_LEVELS } from "../portfolio";
+import { INSTRUMENT_TYPES, MAX_AMOUNT_CENTS, MOVEMENT_KINDS, RISK_LEVELS } from "../portfolio";
 import {
   assetClassSchema,
   investorProfileKindSchema,
@@ -12,14 +12,16 @@ export const riskLevelSchema = z.enum(RISK_LEVELS);
 export const positionSourceSchema = z.enum(["manual", "malvo"]);
 export const movementKindSchema = z.enum(MOVEMENT_KINDS);
 
-/** Centavos inteiros, nunca negativos. */
-export const centsSchema = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
+/** Centavos inteiros, nunca negativos, até R$ 100 bilhões (`MAX_AMOUNT_CENTS`). */
+export const centsSchema = z.number().int().min(0).max(MAX_AMOUNT_CENTS);
 const positiveCents = centsSchema.min(1);
-/** Quantidade em decimal com até 8 casas ("10", "0.00012345"). */
+/** Quantidade em decimal com até 12 dígitos inteiros e 8 casas ("10", "0.00012345"). */
 export const quantitySchema = z
   .string()
   .trim()
-  .regex(/^\d{1,20}(\.\d{1,8})?$/, { message: "quantidade inválida (até 8 casas decimais)" });
+  .regex(/^\d{1,12}(\.\d{1,8})?$/, {
+    message: "quantidade inválida (até 12 dígitos inteiros e 8 casas decimais)",
+  });
 const day = z.iso.date();
 /** País ISO 3166-1 alfa-2 ("BR", "US"). */
 export const countrySchema = z
