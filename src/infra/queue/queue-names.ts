@@ -23,6 +23,8 @@ export const MarketJob = {
   REFRESH_QUOTES: "refresh-quotes",
   /** Sincroniza `asset_catalog` com a lista de tickers da Brapi. */
   SYNC_ASSET_CATALOG: "sync-asset-catalog",
+  /** Atualiza `reference_rates` (CDI, Selic, IPCA) pelo SGS do Banco Central. */
+  SYNC_REFERENCE_RATES: "sync-reference-rates",
 } as const;
 
 export const NotificationJob = {

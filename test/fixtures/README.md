@@ -9,6 +9,9 @@ Respostas dos serviços externos usadas pelos testes (nenhum teste chama serviç
   (`https://brapi.dev/swagger/latest.json`), porque sem token essas rotas não respondem ou não
   paginam.
 - `bcb/sgs-12-cdi.json`: formato da API do SGS do Banco Central (série 12, CDI diário).
+- `bcb/sgs-4389-cdi-annualized.json`, `sgs-432-selic-target.json`, `sgs-13522-ipca-12-months.json`:
+  respostas reais do SGS (públicas, sem chave) de 2026-10-22: CDI anualizado, meta da Selic e
+  IPCA de 12 meses.
 - `expo/*.json`: formatos de ticket, recibo e erro de requisição da documentação do Expo Push
   (`https://docs.expo.dev/push-notifications/sending-notifications/`).
 - `resend/*.json`: resposta de envio e erro de limite da documentação do Resend

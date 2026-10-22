@@ -25,6 +25,7 @@ import {
   type Quote,
   type QuotesResponse,
 } from "@/shared/schemas";
+import type { ReferenceRate, ReferenceRateSeries } from "@/shared/simulations";
 import { MarketDataService } from "./market-data.service";
 import { type AssetRow, MarketRepository } from "./market.repository";
 import { type QuoteSnapshot, QuotesService } from "./quotes.service";
@@ -118,6 +119,19 @@ export class MarketService {
       marketOpen: isB3SessionOpen(now),
       data: symbols.map((symbol) => toQuote(symbol, snapshots.get(symbol))),
     };
+  }
+
+  /**
+   * Último valor salvo de cada taxa de referência do Banco Central (o worker sincroniza todo
+   * dia). Taxa que nunca foi sincronizada não aparece no mapa. Exportado para o simulador.
+   */
+  async referenceRates(
+    userId: string,
+  ): Promise<Partial<Record<ReferenceRateSeries, ReferenceRate>>> {
+    const rows = await this.database.withUser(userId, (tx) =>
+      this.repository.listReferenceRates(tx),
+    );
+    return Object.fromEntries(rows.map((row) => [row.series, row]));
   }
 
   /** CDI diário (% ao dia) desde `from`, para comparar a carteira. Fonte fora do ar: `null`. */

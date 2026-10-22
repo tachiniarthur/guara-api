@@ -3,8 +3,9 @@ import { and, asc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 import type { BrapiCatalogEntry } from "@/integrations";
 import type { AssetType } from "@/shared/schemas";
+import type { ReferenceRate, ReferenceRateSeries } from "@/shared/simulations";
 
-const { assetCatalog } = schema;
+const { assetCatalog, referenceRates } = schema;
 
 export type AssetRow = typeof assetCatalog.$inferSelect;
 
@@ -15,7 +16,7 @@ const escapeLike = (value: string) => value.replace(/[\\%_]/g, (char) => `\\${ch
 
 /**
  * SQL do catálogo de ativos (tabela global). Leitura pelo `withUser()` (policy de leitura para
- * `authenticated`); escrita só pelo worker, com a conexão de serviço.
+ * `guara_api`); escrita só pelo worker, com a conexão de serviço.
  */
 @Injectable()
 export class MarketRepository {
@@ -96,5 +97,30 @@ export class MarketRepository {
       .where(and(eq(assetCatalog.isActive, true), lt(assetCatalog.lastSyncedAt, syncedAt)))
       .returning({ symbol: assetCatalog.symbol });
     return rows.length;
+  }
+
+  /** Taxas de referência do Banco Central (CDI, Selic, IPCA), o último valor salvo de cada. */
+  async listReferenceRates(db: DbExecutor): Promise<ReferenceRate[]> {
+    const rows = await db.select().from(referenceRates);
+    return rows.map((row) => ({
+      series: row.series as ReferenceRateSeries,
+      valuePct: row.valuePct,
+      referenceDate: row.referenceDate,
+      syncedAt: row.syncedAt,
+    }));
+  }
+
+  async upsertReferenceRate(db: DbExecutor, rate: ReferenceRate): Promise<void> {
+    await db
+      .insert(referenceRates)
+      .values(rate)
+      .onConflictDoUpdate({
+        target: referenceRates.series,
+        set: {
+          valuePct: rate.valuePct,
+          referenceDate: rate.referenceDate,
+          syncedAt: rate.syncedAt,
+        },
+      });
   }
 }
