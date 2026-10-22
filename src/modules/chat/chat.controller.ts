@@ -171,28 +171,29 @@ export class ChatController {
     @Body() body: SendChatMessageDto,
     @Res() res: Response,
   ): Promise<void> {
-    // Erros daqui (conversa, teto diário) saem em JSON pelo filtro global, antes do streaming.
+    // Erros daqui (conversa, lock, teto diário) saem em JSON pelo filtro global, antes do
+    // streaming.
     const prepared = await this.chat.prepareMessage(userId, params.id, body);
-
-    res.status(200);
-    res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-    res.setHeader("Cache-Control", "no-cache, no-transform");
-    res.setHeader("Connection", "keep-alive");
-    res.setHeader("X-Accel-Buffering", "no");
-    res.flushHeaders();
 
     // Cliente que fecha a conexão cancela a chamada ao modelo (não paga resposta sem leitor).
     const controller = new AbortController();
-    res.on("close", () => {
-      if (!res.writableEnded) controller.abort();
-    });
     const sink: ChatSink = {
       send: (event: ChatEvent, data: unknown) => {
         if (res.writableEnded || res.destroyed) return;
         res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
       },
     };
+    // Tudo depois do `prepareMessage` fica no try: o lock da mensagem sai no finally.
     try {
+      res.status(200);
+      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
+      res.setHeader("Cache-Control", "no-cache, no-transform");
+      res.setHeader("Connection", "keep-alive");
+      res.setHeader("X-Accel-Buffering", "no");
+      res.flushHeaders();
+      res.on("close", () => {
+        if (!res.writableEnded) controller.abort();
+      });
       await this.chat.respond(prepared, sink, controller.signal);
     } catch (error) {
       this.logger.error({ err: error, conversationId: params.id }, "falha no chat");
@@ -201,6 +202,11 @@ export class ChatController {
         message: DEFAULT_MESSAGES[ErrorCode.INTERNAL_ERROR],
       });
     } finally {
+      await this.chat
+        .release(prepared)
+        .catch((error: unknown) =>
+          this.logger.error({ err: error }, "falha ao soltar o lock do chat"),
+        );
       if (!res.writableEnded) res.end();
     }
   }

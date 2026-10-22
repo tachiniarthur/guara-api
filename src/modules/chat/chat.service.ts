@@ -40,6 +40,8 @@ const messageCursor = z.object({ createdAt: z.coerce.date(), id: z.uuid() });
 export interface PreparedMessage {
   userMessage: ChatMessage;
   run: RunInput;
+  /** Token do lock de mensagem em andamento; solte com `release` num `finally`. */
+  lockToken: string;
 }
 
 const runLockKey = (userId: string) => `chat:run:${userId}`;
@@ -164,7 +166,8 @@ export class ChatService {
   /**
    * Antes do streaming: confere a conversa, pega o lock de mensagem em andamento (409 se já há
    * outra), confere o teto diário (estourado: 429 em pt-BR, sem chamar o modelo), grava a
-   * mensagem do usuário e monta a janela do histórico. O lock só sai no fim do `respond`.
+   * mensagem do usuário e monta a janela do histórico. Quem chama solta o lock com `release`
+   * num `finally` (o TTL cobre um processo que caia no meio).
    */
   async prepareMessage(
     userId: string,
@@ -175,28 +178,39 @@ export class ChatService {
     const conversation = await this.findConversation(userId, conversationId);
     // Uma mensagem por vez por usuário: mensagens simultâneas passariam juntas pela checagem
     // do teto diário.
-    const ttl = Math.ceil(this.config.get("AI_TIMEOUT_MS") / 1000) + RUN_LOCK_SLACK_SECONDS;
-    if (!(await this.cache.setIfAbsent(runLockKey(userId), true, ttl))) {
-      throw AppException.conflict(BUSY_MESSAGE);
-    }
+    const lockToken = await this.cache.acquireLock(runLockKey(userId), this.runLockTtlSeconds());
+    if (!lockToken) throw AppException.conflict(BUSY_MESSAGE);
     try {
-      return await this.startMessage(userId, conversationId, conversation.title, body, now);
+      const started = await this.startMessage(
+        userId,
+        conversationId,
+        conversation.title,
+        body,
+        now,
+      );
+      return { ...started, lockToken };
     } catch (error) {
-      await this.cache.delete(runLockKey(userId));
+      await this.cache.releaseLock(runLockKey(userId), lockToken);
       throw error;
     }
   }
 
-  /** O streaming da resposta (depois de `prepareMessage`). Solta o lock no fim. */
+  /** O streaming da resposta (depois de `prepareMessage`). */
   async respond(prepared: PreparedMessage, sink: ChatSink, signal: AbortSignal): Promise<void> {
-    try {
-      sink.send("message", { message: prepared.userMessage });
-      await this.runner.run(prepared.run, sink, signal);
-      const { usedTokens, limitTokens } = await this.usage(prepared.run.userId, prepared.run.now);
-      sink.send("done", { usage: { usedTokens, limitTokens } });
-    } finally {
-      await this.cache.delete(runLockKey(prepared.run.userId));
-    }
+    sink.send("message", { message: prepared.userMessage });
+    await this.runner.run(prepared.run, sink, signal);
+    const { usedTokens, limitTokens } = await this.usage(prepared.run.userId, prepared.run.now);
+    sink.send("done", { usage: { usedTokens, limitTokens } });
+  }
+
+  /** Solta o lock de mensagem em andamento (só se ainda for desta mensagem). */
+  release(prepared: PreparedMessage): Promise<void> {
+    return this.cache.releaseLock(runLockKey(prepared.run.userId), prepared.lockToken);
+  }
+
+  /** Maior que o prazo total de uma mensagem, com folga para tools e gravação. */
+  runLockTtlSeconds(): number {
+    return Math.ceil(this.config.get("AI_TIMEOUT_MS") / 1000) + RUN_LOCK_SLACK_SECONDS;
   }
 
   private async startMessage(
@@ -205,7 +219,7 @@ export class ChatService {
     conversationTitle: string,
     body: SendChatMessageRequest,
     now: Date,
-  ): Promise<PreparedMessage> {
+  ): Promise<Omit<PreparedMessage, "lockToken">> {
     const used = await this.usedTokens(userId, dayKeyInSaoPaulo(now));
     if (used >= this.config.get("AI_DAILY_TOKEN_LIMIT")) {
       throw new AppException(ErrorCode.AI_USAGE_LIMIT_REACHED);

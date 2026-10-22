@@ -792,7 +792,11 @@ Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
   `interrupted` e o uso, estimado.
 - **Uma mensagem por vez por usuário** (lock no Redis, com TTL de `AI_TIMEOUT_MS` + 60 s):
   outra mensagem enquanto uma responde recebe 409 `CONFLICT` ("Espere a resposta anterior
-  terminar antes de mandar outra mensagem.") e não é gravada.
+  terminar antes de mandar outra mensagem.") e não é gravada. O lock tem dono (um token,
+  `CacheService.acquireLock`/`releaseLock`, solto por compare-and-delete): sai num `finally` do
+  controller que cobre tudo depois do `prepareMessage`, e uma mensagem atrasada nunca apaga o
+  lock da seguinte. Processo que cai no meio: o usuário espera no máximo o TTL (2 min com o
+  padrão).
 - **Uso** (`ai_usage`, só inserção): uma linha por chamada ao modelo, com modelo, assistente,
   tokens de entrada, saída, escrita e leitura de cache, `estimated` e `cost_usd` pela tabela de
   preços de `src/config/ai-pricing.ts` (com faixa por tamanho do prompt; modelo sem preço
@@ -815,7 +819,7 @@ Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
   -termo), com trecho marcado por « e » e respeitando o RLS.
 - **Teste manual** (`pnpm test:ai-manual`): roda só com `AI_MANUAL_TEST=1` e a chave no `.env`;
   limita a 5 chamadas e imprime mensagens, `ai_usage` e o custo total.
-- Testes: 351 unitários e 96 e2e passando (17 do chat, todos com o client falso).
+- Testes: 351 unitários e 99 e2e passando (20 do chat, todos com o client falso).
 
 ### Histórico enviado ao modelo (estratégia)
 

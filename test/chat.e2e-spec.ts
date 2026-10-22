@@ -1,11 +1,13 @@
 import type { INestApplication } from "@nestjs/common";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import Redis from "ioredis";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { AnthropicClient, type LlmMessage, type LlmRequest, type LlmTool } from "@/integrations";
 import { FakeAnthropicClient, type FakeTurn, fakeApiError } from "@/integrations/anthropic/testing";
-import { CHAT_NOTICES } from "@/modules/chat/assistant-runner";
+import { AssistantRunner, CHAT_NOTICES } from "@/modules/chat/assistant-runner";
+import { ChatService } from "@/modules/chat/chat.service";
 import type { ChatMessage } from "@/shared/schemas";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
@@ -69,6 +71,7 @@ describe("chat e assistentes (e2e)", () => {
   const users = createUserFactory();
   const anthropic = new FakeAnthropicClient();
   const original = { ...process.env };
+  const redis = new Redis(process.env.REDIS_URL!);
   let app: INestApplication<App>;
   let auth: TestAuth;
 
@@ -80,6 +83,7 @@ describe("chat e assistentes (e2e)", () => {
   afterAll(async () => {
     await app?.close();
     await users.cleanup();
+    await redis.quit();
     process.env = original;
   });
 
@@ -611,6 +615,70 @@ describe("chat e assistentes (e2e)", () => {
     await api.delete(`/v1/chat/conversations/${conversationId}`).expect(204);
     expect((await usageRows(userId))[0]).toMatchObject({ conversation_id: null, message_id: null });
     expect((await api.get("/v1/chat/usage").expect(200)).body.remainingTokens).toBe(0);
+  });
+
+  describe("lock de mensagem em andamento", () => {
+    const lockKey = (userId: string) => `guara:chat:run:${userId}`;
+    const waitFirstCall = async () => {
+      for (let attempt = 0; attempt < 100 && anthropic.calls.length === 0; attempt += 1) {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+      }
+      expect(anthropic.calls).toHaveLength(1);
+    };
+
+    it("TTL maior que o prazo total da mensagem e solto no fim", async () => {
+      const userId = await users.create();
+      const api = await as(userId);
+      const conversationId = await api.conversation();
+      anthropic.reply({ ...text("Resposta demorada"), delayMs: 50 });
+
+      const sent = api.send(conversationId, { content: "oi" });
+      await waitFirstCall();
+      const ttl = await redis.ttl(lockKey(userId));
+      const timeoutSeconds = Number(ENV.AI_TIMEOUT_MS) / 1000;
+      expect(ttl).toBeGreaterThan(timeoutSeconds + 30);
+      expect(ttl).toBeLessThanOrEqual(app.get(ChatService).runLockTtlSeconds());
+      await sent;
+      expect(await redis.exists(lockKey(userId))).toBe(0);
+    });
+
+    it("falha inesperada no meio: o lock sai e a próxima mensagem passa", async () => {
+      const userId = await users.create();
+      const api = await as(userId);
+      const conversationId = await api.conversation();
+      jest
+        .spyOn(app.get(AssistantRunner), "run")
+        .mockRejectedValueOnce(new Error("falha inesperada"));
+
+      const failed = await api.send(conversationId, { content: "primeira" });
+      expect(failed.events.at(-1)).toEqual({
+        event: "error",
+        data: {
+          code: "INTERNAL_ERROR",
+          message: "Algo deu errado do nosso lado. Tente de novo em instantes.",
+        },
+      });
+      expect(await redis.exists(lockKey(userId))).toBe(0);
+
+      anthropic.reply(text("Agora foi"));
+      const { events } = await api.send(conversationId, { content: "segunda" });
+      expect(replies(events)[0]).toMatchObject({ status: "complete", text: "Agora foi" });
+    });
+
+    it("lock expirado e pego por outra mensagem: a antiga não apaga o lock da nova", async () => {
+      const userId = await users.create();
+      const api = await as(userId);
+      const conversationId = await api.conversation();
+      anthropic.reply({ ...text("Resposta demorada"), delayMs: 50 });
+
+      const sent = api.send(conversationId, { content: "oi" });
+      await waitFirstCall();
+      // Simula o TTL vencido e outra mensagem com o lock.
+      await redis.set(lockKey(userId), "outra-mensagem", "EX", 60);
+      await sent;
+      expect(await redis.get(lockKey(userId))).toBe("outra-mensagem");
+      await redis.del(lockKey(userId));
+    });
   });
 
   it("teto diário: o especialista chamado pela Capivara também confere antes de chamar", async () => {
