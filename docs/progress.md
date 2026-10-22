@@ -643,7 +643,7 @@ Branch `feat/api-simulations`, merge na `main`.
     informado, se chega e em quantos meses;
   - cortar um gasto: quanto o valor viraria investido × parado. O valor é informado; a resposta
     traz `sourceNote` dizendo que virá dos gastos quando a conexão com os bancos existir.
-  - cada modo devolve `goalSuggestion` (alvo nominal e prazo) para virar meta.
+  - cada modo devolve `goalSuggestion` (alvo em reais de hoje, nominal e prazo) para virar meta.
 - **Textos** (`texts.ts`): resumo pt-BR de cada modo e das premissas, sempre como estimativa, e
   `disclaimer` fixo em toda resposta ("Estimativa a partir das premissas informadas, não
   promessa de retorno ... não considera imposto de renda nem taxas e não é recomendação de
@@ -676,7 +676,8 @@ Branch `feat/api-simulations`, merge na `main`.
 ### Decisões tomadas sem perguntar
 
 - **Rentabilidade padrão = CDI anualizado** (SGS 4389), não a Selic meta: é o que um
-  investimento conservador rende de fato. A Selic meta aparece no `defaults` para referência.
+  investimento conservador rende de fato (depois do ajuste, só até o limite de prazo; veja
+  "Ajustes na fase 6"). A Selic meta aparece no `defaults` para referência.
   **Inflação padrão = IPCA acumulado em 12 meses.**
 - **Fonte fora do ar**: vale o último valor salvo, com `referenceDate` e `stale: true`. Sem
   valor salvo e sem premissa do usuário, `VALIDATION_ERROR` com `assumptions.<campo>` e mensagem
@@ -708,11 +709,55 @@ Branch `feat/api-simulations`, merge na `main`.
 - `stale` com 48 h e nova tentativa na subida com 24 h.
 - Imposto de renda e taxas fora da conta (dito no `disclaimer`).
 - Textos dos resumos, do `disclaimer` e da nota do corte de gasto (`shared/simulations/texts.ts`).
+- Rentabilidade padrão por prazo (ajuste depois da fase): limite de 5 anos e taxa real de longo
+  prazo de 4% ao ano, em `src/config/simulations.config.ts`.
 
 ### Depende da Malvo (fora desta fase)
 
 - O valor do gasto no modo "cortar um gasto" virá das transações (Open Finance). Nada bloqueia
   agora: o valor é informado.
+
+## Ajustes na fase 6 (`fix/simulations-assumptions`, concluídos)
+
+Pedidos pelo dono do projeto antes da fase 7.
+
+### Decisão 1: rentabilidade padrão por prazo
+
+- Até `shortHorizonMaxMonths` meses (inclusive), o padrão é o **CDI atual**. Acima disso, uma
+  **taxa real de longo prazo** composta com a inflação em uso: `(1 + real) × (1 + inflação) −
+1`, com 4 casas (4% e IPCA de 4,58% dão 8,7632%). A inflação é a do usuário, se ele informou,
+  ou o IPCA de 12 meses. O CDI de hoje não deve durar décadas; usá-lo em 30 anos infla o
+  resultado.
+- Valores em `src/config/simulations.config.ts` (`RETURN_BY_HORIZON`), marcados PROVISÓRIO:
+  limite de **60 meses (5 anos)** e taxa real de **4% ao ano**.
+- Prazo usado para escolher: aposentadoria = da idade atual até `incomeUntilAge` (acumulação e
+  renda, porque o patrimônio segue aplicado enquanto paga a renda); objetivo e corte de gasto =
+  `months`. Metas: os meses até a data, meta a meta.
+- A resposta diz qual premissa foi usada e por quê: `annualReturnSource` (`user`, `cdi` ou
+  `long_term_real`), `annualReturnReason` e `annualInflationReason` (texto pt-BR),
+  `horizonMonths`, `shortHorizonMaxMonths` e `longTermRealReturnPct`. O `GET defaults` traz
+  `returnByHorizon` com o limite, a taxa real e ela somada ao IPCA. Nas metas, `assumptions`
+  traz `annualReturnSource` e `annualReturnReason`.
+- O usuário continua sobrescrevendo rentabilidade e inflação em qualquer prazo.
+- Sem taxa: no prazo curto falta o CDI; no longo, só a inflação (a rentabilidade sai dela).
+- A simulação salva guarda o limite e a taxa real da época. As salvas antes do ajuste valem
+  com os valores atuais da config.
+
+### Decisão 2: simulação vira meta com conversão explícita
+
+- O alvo da simulação é em reais de hoje; a meta guarda o valor nominal na data. Na criação a
+  partir de `simulationId` sem `targetCents`, o alvo de hoje é corrigido pela **inflação das
+  premissas salvas na simulação**, capitalizada ao mês, pelos meses inteiros de hoje até a data
+  da meta (`goalTargetFromSimulation`, em `shared/simulations/goal-progress.ts`).
+- `goalSuggestion` passa a ter `targetTodayCents`, `targetNominalCents` e `months` (antes só o
+  nominal, em `targetCents`).
+- A meta guarda a conversão (coluna `goals.target_conversion`, migração `0012`) e responde
+  `fromSimulation` com `targetTodayCents`, `annualInflationPct`, `months` e
+  `targetNominalCents`, ao lado do `targetCents`. Com `targetCents` no body não há conversão
+  (`null`); mudar o valor ou a data apaga a conversão, que deixaria de descrever o alvo.
+- Testes que provam a conta: unitário (R$ 100 mil, 4% ao ano, 60 meses = 100.000 × 1,04^5 =
+  R$ 121.665,29) e e2e (simulação salva → meta com `targetCents` 12.166.529 e os dois valores
+  na resposta; outra data, 39 meses, dá 11.359.477).
 
 ## Fase 7: chat e assistentes (próxima)
 
