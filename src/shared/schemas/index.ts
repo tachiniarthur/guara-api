@@ -1,4 +1,5 @@
 export * from "./belongings.schema";
+export * from "./categories.schema";
 export * from "./chat.schema";
 export * from "./goals.schema";
 export * from "./health.schema";

@@ -165,7 +165,8 @@ push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
 evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
-`price-alerts` (com `PriceAlertsWorkerModule` no worker), `simulations` (simulador e
+`price-alerts` (com `PriceAlertsWorkerModule` no worker), `categories` (lista global e o
+`categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `simulations` (simulador e
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
 prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
 abaixo). O andamento fase a fase está em
