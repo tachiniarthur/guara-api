@@ -169,7 +169,7 @@ evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), 
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
 prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
 abaixo). O andamento fase a fase está em
-[`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
+[`progress/`](progress/README.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |
 | ------------------ | --------------------------------------------------------- |

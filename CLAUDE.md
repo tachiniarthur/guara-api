@@ -10,6 +10,10 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - Verificação de cada mudança: `pnpm lint && pnpm typecheck && pnpm test && pnpm build`.
   `pnpm test:e2e` precisa de `pnpm supabase start` e `docker compose up -d` (Redis na 6380).
 - Commits em Conventional Commits com escopo: `feat(api): ...`, `chore(api): ...`.
+- Trabalho em dupla, uma etapa por branch e por PR: leia `docs/guia-socio.md` e o arquivo da
+  etapa em `docs/progress/etapas/` (só o responsável edita; o índice é
+  `docs/progress/README.md`). Nunca crie tabela direto no Supabase: todo schema sai das
+  migrações do drizzle-kit.
 
 ## Regras
 
