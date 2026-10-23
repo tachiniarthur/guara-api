@@ -27,6 +27,8 @@ describe("IntegrationsModule", () => {
       SUPABASE_SERVICE_ROLE_KEY: "service-key",
       REDIS_URL: "redis://127.0.0.1:6380",
       ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
+      // Vazia de propósito: o `.env` de quem roda os testes não sobrescreve o que já existe.
+      ANTHROPIC_API_KEY: "",
     });
   });
   afterAll(() => {
