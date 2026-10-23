@@ -1,0 +1,12 @@
+{
+  "vehicleType": 1,
+  "price": "R$ 92.345,00",
+  "brand": "VW - VolksWagen",
+  "model": "AMAROK High.CD 2.0 16V TDI 4x4 Dies. Aut",
+  "modelYear": 2014,
+  "fuel": "Diesel",
+  "codeFipe": "005340-6",
+  "referenceMonth": "outubro de 2026",
+  "fuelAcronym": "D",
+  "priceHistory": []
+}

@@ -7,6 +7,7 @@ export const QueueName = {
   MARKET: "market",
   NOTIFICATIONS: "notifications",
   PORTFOLIO: "portfolio",
+  BELONGINGS: "belongings",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -45,4 +46,9 @@ export interface CheckPushReceiptsJobData {
 export const PortfolioJob = {
   /** Grava a foto diária do patrimônio de cada usuário com posição (base da evolução). */
   SNAPSHOT: "snapshot-portfolio",
+} as const;
+
+export const BelongingsJob = {
+  /** Atualiza o valor dos veículos da FIPE com a tabela do mês. */
+  REFRESH_FIPE_VALUES: "refresh-fipe-values",
 } as const;

@@ -1,4 +1,5 @@
 export {
+  BelongingsJob,
   type CheckPushReceiptsJobData,
   MarketJob,
   NotificationJob,

@@ -20,3 +20,6 @@ Respostas dos serviços externos usadas pelos testes (nenhum teste chama serviç
   no formato da documentação (`https://platform.claude.com/docs/en/build-with-claude/streaming`).
   O client falso (`src/integrations/anthropic/testing.ts`) gera eventos nesse formato e o teste
   dele confere; o mesmo arquivo alimenta o SDK real por um `fetch` falso.
+- `fipe/*.json`: montadas a partir do OpenAPI da Parallelum v2
+  (`https://deividfortuna.github.io/fipe/v2/`): marcas, modelos e anos (`{ code, name }`) e o
+  detalhe do veículo (`price` em texto "R$ 92.345,00", `referenceMonth` como "outubro de 2026").

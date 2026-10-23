@@ -6,6 +6,7 @@ import { ServiceDatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule, SystemProcessor } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
+import { BelongingsWorkerModule } from "@/modules/belongings/belongings-worker.module";
 import { InvestmentsWorkerModule } from "@/modules/investments/investments-worker.module";
 import { MarketWorkerModule } from "@/modules/market/market-worker.module";
 import { PriceAlertsWorkerModule } from "@/modules/price-alerts/price-alerts-worker.module";
@@ -28,6 +29,7 @@ import { NotificationsWorkerModule } from "@/modules/notifications/notifications
     NotificationsWorkerModule,
     InvestmentsWorkerModule,
     PriceAlertsWorkerModule,
+    BelongingsWorkerModule,
   ],
   providers: [SystemProcessor],
 })

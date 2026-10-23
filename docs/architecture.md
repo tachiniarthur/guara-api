@@ -138,6 +138,8 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
   `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
 - Fila `portfolio`: `snapshot-portfolio` (todo dia às 21h de SP; foto diária do patrimônio).
+- Fila `belongings`: `refresh-fipe-values` (dia 3 de cada mês, às 6h de SP; valor dos veículos
+  pela tabela FIPE do mês).
 - Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
   `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma

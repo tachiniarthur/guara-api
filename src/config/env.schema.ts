@@ -69,6 +69,9 @@ export const envSchema = z
     BRAPI_PLAN: z.enum(["free", "startup", "pro"]).default("free"),
     // Séries temporais do Banco Central (CDI). Pública, sem chave.
     BCB_SGS_BASE_URL: z.url().default("https://api.bcb.gov.br/dados/serie"),
+    // Tabela FIPE (Parallelum v2). Sem token: 500 requisições por dia; com o token gratuito: 1.000.
+    FIPE_TOKEN: optionalString,
+    FIPE_BASE_URL: z.url().default("https://fipe.parallelum.com.br/api/v2"),
     // Agenda dos jobs recorrentes no worker. Desligada nos testes.
     SCHEDULER_ENABLED: booleanFlag.default(true),
     ANTHROPIC_API_KEY: optionalString,
