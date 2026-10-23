@@ -1,4 +1,5 @@
-import type { CategoryRow } from "./categories.repository";
+import type { CategoriesRepository, CategoryRow } from "./categories.repository";
+import type { CategoryRuleRow, CategoryRulesRepository } from "./category-rules.repository";
 import { toCategoryTree } from "./categories.service";
 import { CategorizationService } from "./categorization.service";
 
@@ -35,25 +36,63 @@ describe("toCategoryTree", () => {
   });
 });
 
-describe("CategorizationService (stub do contrato C2)", () => {
-  it("devolve null para cada item, na mesma ordem e com a mesma chave", async () => {
-    const service = new CategorizationService();
-    const item = {
-      description: "UBER *TRIP",
-      merchantKey: "uber",
-      providerCategory: "Transporte",
-      accountId: null,
-      amountCents: 2_350,
-      direction: "debit" as const,
-    };
+describe("CategorizationService.categorize", () => {
+  const rules = (rows: Array<Partial<CategoryRuleRow>>) =>
+    ({
+      list: () =>
+        Promise.resolve(
+          rows.map((row, index) => ({
+            id: `r${index}`,
+            userId: "user",
+            categoryId: "food",
+            matchType: "description",
+            pattern: "x",
+            accountId: null,
+            minAmountCents: null,
+            maxAmountCents: null,
+            createdAt: new Date(0),
+            updatedAt: new Date(0),
+            ...row,
+          })),
+        ),
+    }) as unknown as CategoryRulesRepository;
+  const categories = {
+    ids: () => Promise.resolve(new Set(["food", "transport", "restaurants", "salary"])),
+  } as unknown as CategoriesRepository;
+  const item = {
+    description: "UBER *TRIP",
+    merchantKey: null,
+    providerCategory: null,
+    accountId: null,
+    amountCents: 2_350,
+    direction: "debit" as const,
+  };
+
+  it("devolve a categoria e a origem de cada item, na mesma ordem e com a mesma chave", async () => {
+    const service = new CategorizationService(
+      rules([{ categoryId: "food", pattern: "padaria do ze", matchType: "merchant" }]),
+      categories,
+    );
     await expect(
       service.categorize({} as never, "user", [
         { ...item, key: "a" },
-        { ...item, key: "b" },
+        { ...item, key: "b", merchantKey: "Padaria do Zé", description: "PAG*PADARIA" },
+        { ...item, key: "c", description: "XPTO" },
       ]),
     ).resolves.toEqual([
-      { key: "a", categoryId: null, source: null },
-      { key: "b", categoryId: null, source: null },
+      { key: "a", categoryId: "transport", source: "keyword" },
+      { key: "b", categoryId: "food", source: "rule" },
+      { key: "c", categoryId: null, source: null },
     ]);
+  });
+
+  it("lista vazia não consulta o banco", async () => {
+    const service = new CategorizationService(
+      {
+        list: () => Promise.reject(new Error("não devia ler")),
+      } as unknown as CategoryRulesRepository,
+      categories,
+    );
+    await expect(service.categorize({} as never, "user", [])).resolves.toEqual([]);
   });
 });

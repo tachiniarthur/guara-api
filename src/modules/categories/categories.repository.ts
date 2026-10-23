@@ -12,4 +12,10 @@ export class CategoriesRepository {
   list(db: DbExecutor): Promise<CategoryRow[]> {
     return db.select().from(categories).orderBy(asc(categories.sortOrder), asc(categories.id));
   }
+
+  /** Ids de todas as categorias e subcategorias. */
+  async ids(db: DbExecutor): Promise<Set<string>> {
+    const rows = await db.select({ id: categories.id }).from(categories);
+    return new Set(rows.map((row) => row.id));
+  }
 }

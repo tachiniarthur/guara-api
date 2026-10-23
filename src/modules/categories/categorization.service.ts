@@ -1,5 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import type { DbExecutor } from "@/infra/database";
+import { type CategoryRuleForMatch, decideCategory, sortRules } from "@/shared/categories";
+import { CategoriesRepository } from "./categories.repository";
+import { CategoryRulesRepository } from "./category-rules.repository";
 
 /**
  * De onde veio a categoria que o `categorize` escolheu. `manual` (escolha do usuário num
@@ -31,22 +34,44 @@ export interface CategorizeResult {
 
 /**
  * Contrato C2: categoriza lançamentos. Ordem de decisão (primeira que acertar vence): regra do
- * usuário > categoria do provedor > palavra-chave > `null`.
+ * usuário > categoria do provedor > palavra-chave > `null` (`shared/categories`).
  *
  * Recebe o executor de quem chama (`withUser()` no HTTP, `ServiceDatabase` no worker do sync),
- * como `BelongingsTotals.of`, para rodar dentro da transação do sync.
- *
- * STUB do contrato: devolve `null` para todos. As regras entram no segundo PR da E05.
+ * como `BelongingsTotals.of`, para rodar dentro da transação do sync. Lê as regras e a lista de
+ * categorias uma vez por chamada: mande os lançamentos em lote.
  */
 @Injectable()
 export class CategorizationService {
-  categorize(
-    _db: DbExecutor,
-    _userId: string,
+  constructor(
+    private readonly rules: CategoryRulesRepository,
+    private readonly categories: CategoriesRepository,
+  ) {}
+
+  async categorize(
+    db: DbExecutor,
+    userId: string,
     items: CategorizeItem[],
   ): Promise<CategorizeResult[]> {
-    return Promise.resolve(
-      items.map((item) => ({ key: item.key, categoryId: null, source: null })),
+    if (items.length === 0) return [];
+    const [rows, known] = [await this.rules.list(db, userId), await this.categories.ids(db)];
+    const rules = sortRules(
+      rows.map((row): CategoryRuleForMatch => ({
+        id: row.id,
+        categoryId: row.categoryId,
+        matchType: row.matchType as CategoryRuleForMatch["matchType"],
+        pattern: row.pattern,
+        accountId: row.accountId,
+        minAmountCents: row.minAmountCents,
+        maxAmountCents: row.maxAmountCents,
+      })),
     );
+    return items.map((item) => {
+      const decision = decideCategory(item, rules, known);
+      return {
+        key: item.key,
+        categoryId: decision?.categoryId ?? null,
+        source: decision?.source ?? null,
+      };
+    });
   }
 }
