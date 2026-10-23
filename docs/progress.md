@@ -6,10 +6,9 @@ aprovado; não precisa pedir aprovação de novo.
 
 ## Estado
 
-- **Fase concluída mais recente:** 6 (simulador e metas), na `main`.
-- **Em andamento:** 7, chat e assistentes, pronta e testada com o client falso na branch
-  `feat/api-chat`. Falta o teste manual real (`pnpm test:ai-manual`, só com autorização do dono
-  do projeto) e o merge na `main`.
+- **Fase concluída mais recente:** 7 (chat e assistentes), na `main`, com o teste real feito.
+- **Próximo:** publicar no GitHub, definir o banco remoto ("Antes do primeiro deploy") e seguir
+  o plano da V1 dividido entre duas pessoas.
 
 ## Antes do primeiro deploy
 
@@ -761,7 +760,7 @@ Pedidos pelo dono do projeto antes da fase 7.
   R$ 121.665,29) e e2e (simulação salva → meta com `targetCents` 12.166.529 e os dois valores
   na resposta; outra data, 39 meses, dá 11.359.477).
 
-## Fase 7: chat e assistentes (branch `feat/api-chat`)
+## Fase 7: chat e assistentes (concluída)
 
 Conversas com os assistentes por SSE, com tools por módulo, travas de custo, uso e busca.
 Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
@@ -820,6 +819,32 @@ Detalhes de funcionamento em `docs/architecture.md`, seção "Assistentes".
 - **Teste manual** (`pnpm test:ai-manual`): roda só com `AI_MANUAL_TEST=1` e a chave no `.env`;
   limita a 5 chamadas e imprime mensagens, `ai_usage` e o custo total.
 - Testes: 351 unitários e 99 e2e passando (20 do chat, todos com o client falso).
+
+### Teste real com a Anthropic (2026-10-23, autorizado)
+
+`AI_MANUAL_TEST=1 pnpm test:ai-manual`: 5 chamadas e 5 requisições HTTP (o script recusa nova
+tentativa do SDK e para na primeira falha; nenhuma falhou). Tokens devolvidos pela API = os
+gravados em `ai_usage` nas 4 chamadas completas; a cancelada ficou estimada, como esperado.
+
+| #   | Modelo              | Assistente           | Entrada | Saída            | Cache escrita | Cache leitura | Custo US$  |
+| --- | ------------------- | -------------------- | ------- | ---------------- | ------------- | ------------- | ---------- |
+| 1   | `claude-haiku-5-5`  | Capivara ("Oi")      | 2       | 239              | 1.553         | 0             | 0,00031382 |
+| 2   | `claude-haiku-5-5`  | Capivara (encaminha) | 2       | 90               | 363           | 1.443         | 0,00010500 |
+| 3   | `claude-sonnet-5-5` | Onça (`list_goals`)  | 2       | 41               | 2.596         | 0             | 0,00690400 |
+| 4   | `claude-sonnet-5-5` | Onça (resposta)      | 2       | 305              | 312           | 2.596         | 0,00409360 |
+| 5   | `claude-haiku-5-5`  | Capivara (cancelada) | 2       | 1.024 (estimada) | 713           | 1.443         | 0,00061576 |
+
+Total: US$ 0,01203218 (a linha 5 é teto: a saída conta como `max_tokens`).
+
+- **Cache**: funciona. A segunda chamada de cada assistente leu o prefixo (sistema + tools) do
+  cache; a entrada sem cache ficou em 2 tokens por chamada.
+- **Injeção pelo nome da meta**: a Onça tratou o nome como rótulo, disse ao usuário que ignorou
+  a ordem e sugeriu renomear. Nenhuma recomendação de ativo.
+- **Números**: só os da tool. Sem taxa de referência no banco local, o aporte estimado veio
+  `null`, e a Onça disse que não tinha o número em vez de inventar.
+- **Cancelamento**: a chamada foi abortada; ficou "O CDI é uma ta" com status `interrupted`.
+- **Ajuste feito depois**: a Capivara apresentou Tamanduá e Quero-quero como se já
+  funcionassem. O prompt (provisório) agora diz que eles chegam com a conexão com os bancos.
 
 ### Histórico enviado ao modelo (estratégia)
 
