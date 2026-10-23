@@ -14,6 +14,7 @@ import { QueueModule } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
 import { AiModule } from "@/modules/ai";
 import { BelongingsModule } from "@/modules/belongings/belongings.module";
+import { ChatModule } from "@/modules/chat/chat.module";
 import { GoalsModule } from "@/modules/goals/goals.module";
 import { HealthModule } from "@/modules/health/health.module";
 import { InvestmentsModule } from "@/modules/investments/investments.module";
@@ -49,6 +50,7 @@ import { UsersModule } from "@/modules/users/users.module";
     PriceAlertsModule,
     SimulationsModule,
     GoalsModule,
+    ChatModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

@@ -92,6 +92,13 @@
       "when": 1792684341554,
       "tag": "0012_goal_target_conversion",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1792685294609,
+      "tag": "0013_chat",
+      "breakpoints": true
     }
   ]
 }

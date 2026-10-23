@@ -13,6 +13,8 @@ export enum ErrorCode {
   INTERNAL_ERROR = "INTERNAL_ERROR",
   /** Um serviço externo (ex.: cotações) falhou e não havia cópia em cache para servir. */
   UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE",
+  /** O teto diário de uso dos assistentes (tokens) acabou; volta no dia seguinte. */
+  AI_USAGE_LIMIT_REACHED = "AI_USAGE_LIMIT_REACHED",
 }
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -25,6 +27,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   [ErrorCode.CONFLICT]: 409,
   [ErrorCode.INTERNAL_ERROR]: 500,
   [ErrorCode.UPSTREAM_UNAVAILABLE]: 503,
+  [ErrorCode.AI_USAGE_LIMIT_REACHED]: 429,
 };
 
 /** Mensagens padrão em pt-BR, mostradas ao usuário quando a exceção não traz uma própria. */
@@ -39,4 +42,6 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.INTERNAL_ERROR]: "Algo deu errado do nosso lado. Tente de novo em instantes.",
   [ErrorCode.UPSTREAM_UNAVAILABLE]:
     "Não conseguimos buscar esses dados agora. Tente de novo em alguns minutos.",
+  [ErrorCode.AI_USAGE_LIMIT_REACHED]:
+    "Você chegou ao limite de uso dos assistentes por hoje. Ele volta amanhã.",
 };

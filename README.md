@@ -105,6 +105,7 @@ O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
 | `lint` / `typecheck`                       | ESLint / `tsc --noEmit`                                          |
 | `test`                                     | testes unitários (sem dependências externas)                     |
 | `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé) |
+| `test:ai-manual`                           | teste com a Anthropic de verdade (custa; só com autorização)     |
 | `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                      |
 | `format` / `format:check`                  | Prettier                                                         |
 

@@ -20,3 +20,10 @@ export interface AgentTool<TInput extends z.ZodType = z.ZodType, TOutput = unkno
   readonly inputSchema: TInput;
   execute(ctx: AgentToolContext, input: z.output<TInput>): Promise<TOutput>;
 }
+
+/** Tipa a tool pelo schema e a devolve no formato do registro. */
+export function defineTool<TInput extends z.ZodType, TOutput>(
+  tool: AgentTool<TInput, TOutput>,
+): AgentTool {
+  return tool;
+}

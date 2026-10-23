@@ -166,7 +166,9 @@ push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
 evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
 `price-alerts` (com `PriceAlertsWorkerModule` no worker), `simulations` (simulador e
-simulações salvas; contas em `shared/simulations`), `goals` e as interfaces de `ai`. O andamento fase a fase está em
+simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
+prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
+abaixo). O andamento fase a fase está em
 [`progress.md`](progress.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
 | Módulo             | Responsabilidade (resumo)                                 |
@@ -191,9 +193,50 @@ simulações salvas; contas em `shared/simulations`), `goals` e as interfaces de
 | `simulations`      | simulador                                                 |
 | `goals`            | metas                                                     |
 | `notifications`    | push (Expo), e-mail (Resend), dispositivos e preferências |
-| `chat`             | conversas com os assistentes                              |
-| `ai`               | `AgentTool`, `ToolRegistry` e o loop dos assistentes      |
+| `chat`             | conversas, streaming e o loop dos assistentes             |
+| `ai`               | catálogo dos assistentes, prompts e `ToolRegistry`        |
 | `billing`          | planos e cobrança                                         |
+
+## Assistentes (chat)
+
+- **Client**: `integrations/anthropic` usa o SDK oficial (`@anthropic-ai/sdk`) com o `fetch` de
+  `HTTP_FETCH`; os módulos só veem os tipos `Llm*` e o `AnthropicClient` abstrato. Nos testes, o
+  `FakeAnthropicClient` (`integrations/anthropic/testing.ts`, fora do build) responde com turnos
+  roteirizados no formato de streaming da documentação, inclusive tool use, cancelamento e
+  erros. Chamada real só pelo `pnpm test:ai-manual`, com autorização.
+- **Quem responde**: o campo `assistant` do body, a primeira `@menção` do texto ou a Capivara.
+  A Capivara (`AI_ROUTER_MODEL`, sem pensamento, esforço baixo) responde o que não precisa de
+  dados ou chama `call_assistant`; o especialista (`AI_ASSISTANT_MODEL`, pensamento entre
+  tools, esforço médio) roda o loop de tools. Tamanduá e Quero-quero respondem um texto fixo de
+  indisponível, sem chamar o modelo.
+- **Tools**: cada módulo registra as suas em `<módulo>.ai-tools.ts` (`defineTool` +
+  `ToolRegistry.register` no `onModuleInit`), chamando o próprio service com o `userId` da
+  sessão. Devolvem só os campos que respondem a pergunta, com dinheiro e porcentagem já
+  formatados (`shared/ai/format.ts`). O catálogo (`modules/ai/assistants.ts`) diz quais tools
+  cada assistente usa.
+- **Prompts**: `modules/ai/prompts/` (PROVISÓRIOS). As regras comuns dizem que texto digitado
+  pelo usuário dentro dos resultados de tool é dado, nunca instrução; que nenhum assistente
+  recomenda comprar ou vender um ativo específico; e que nenhum número é inventado.
+- **Cache**: tools em ordem de nome, ponto de cache no prompt de sistema (que não tem data nem
+  id) e cache automático no fim da conversa. A data de hoje vai numa mensagem `system` depois
+  da última mensagem do usuário.
+- **Histórico**: `shared/ai/history.ts`. Só o texto das últimas mensagens, até
+  `AI_HISTORY_MAX_TOKENS` estimados (3 caracteres por token), cortando turnos inteiros dos mais
+  antigos e começando sempre numa mensagem do usuário.
+- **Travas de custo**: `max_tokens` por resposta (`AI_ROUTER_MAX_TOKENS`,
+  `AI_ASSISTANT_MAX_TOKENS`), `AI_MAX_TOOL_ROUNDS` por mensagem, `AI_TIMEOUT_MS` no total e
+  `AI_DAILY_TOKEN_LIMIT` por usuário e dia de São Paulo (checado antes de começar, 429
+  `AI_USAGE_LIMIT_REACHED`, e antes de cada chamada seguinte). Estourar qualquer uma termina
+  numa mensagem gravada com aviso em pt-BR; nunca um 500. Uma mensagem por vez por usuário
+  (lock no Redis; a simultânea recebe 409), para o teto não ser checado por várias ao mesmo
+  tempo.
+- **Cancelamento**: o fechamento da conexão SSE (`res.on("close")`) aborta a chamada; o texto
+  parcial fica gravado como `interrupted`. O uso de uma chamada cortada conta a saída como o
+  `max_tokens` do pedido (teto conservador, marcado `estimated`).
+- **Uso e custo**: `ai_usage` (só inserção), uma linha por chamada, com tokens de entrada,
+  saída, escrita e leitura de cache e `cost_usd` pela tabela de `config/ai-pricing.ts`.
+- **Busca**: `chat_messages.search` é uma coluna gerada `to_tsvector('portuguese', ...)` com
+  índice GIN; a rota usa `websearch_to_tsquery` e `ts_headline`.
 
 ## Padrão de módulo de domínio
 

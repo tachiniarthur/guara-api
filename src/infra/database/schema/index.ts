@@ -1,4 +1,5 @@
 /** Schema do banco, um arquivo por domínio. Toda tabela nova precisa ser exportada aqui. */
+export * from "./chat";
 export * from "./investments";
 export * from "./investor-profile";
 export * from "./market";
