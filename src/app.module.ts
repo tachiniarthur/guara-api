@@ -15,6 +15,7 @@ import { IntegrationsModule } from "@/integrations";
 import { AiModule } from "@/modules/ai";
 import { BelongingsModule } from "@/modules/belongings/belongings.module";
 import { ChatModule } from "@/modules/chat/chat.module";
+import { DashboardModule } from "@/modules/dashboard/dashboard.module";
 import { GoalsModule } from "@/modules/goals/goals.module";
 import { HealthModule } from "@/modules/health/health.module";
 import { InvestmentsModule } from "@/modules/investments/investments.module";
@@ -51,6 +52,7 @@ import { UsersModule } from "@/modules/users/users.module";
     SimulationsModule,
     GoalsModule,
     ChatModule,
+    DashboardModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
