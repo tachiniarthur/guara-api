@@ -5,6 +5,8 @@
 - **Tamanho:** G
 - **Branch:** `feat/api-connections`
 - **Depende de:** Documentação e sandbox da Malvo; contrato C2 só na E02
+- **Primeiro PR:** o contrato C1 com o seed de desenvolvimento (`docs/guia-socio.md`, seção 8),
+  antes do client da Malvo; ele destrava a metade do sócio
 - **Especificação:** a escrever pelo responsável no começo da etapa (o plano resumido está em `docs/guia-socio.md`, seção 7)
 
 <!-- Status: não iniciada | em andamento | em revisão (PR aberto) | concluída. Só o responsável

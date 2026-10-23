@@ -53,8 +53,17 @@ O registro completo de cada fase (o que foi entregue, decisões e provisórios) 
 
 ## 3. Acessos e setup
 
-1. **GitHub**: o Tachini te adiciona como colaborador em `tachiniarthur/guara-api`. A `main` é
-   protegida: só entra por PR com CI verde e uma aprovação.
+1. **GitHub** (repositório privado `tachiniarthur/guara-api`). O Tachini configura nesta
+   ordem:
+   1. te adiciona como colaborador;
+   2. faz o merge deste guia (branch `docs/guia-socio`) na `main`, ainda sem proteção;
+   3. liga a proteção da `main`: PR obrigatório, uma aprovação, CI verde (o check do job
+      `lint, typecheck, test, build`), valendo também para administradores, sem force push e
+      sem apagar a branch.
+
+   A partir da proteção, **todo PR, dos dois, precisa da aprovação do outro**, e ninguém dá
+   push direto na `main`.
+
 2. **Supabase**: o Tachini te convida para a organização. Até o banco remoto ser definido, o
    acesso é só para consulta; o desenvolvimento é todo no Supabase local.
 3. **Chaves próprias de desenvolvimento** (cada um tem as suas; nunca compartilhe a sua):
@@ -65,7 +74,8 @@ O registro completo de cada fase (o que foi entregue, decisões e provisórios) 
    - **FIPE (Parallelum)**: token gratuito, só quando chegar na E15.
 4. **Segredos nunca vão para o git** (nem em PR, issue, log ou print). Os que são do projeto
    (chaves de produção, senha do banco, service role) ficam no gerenciador de senhas
-   compartilhado, num cofre do Guará. Peça acesso ao Tachini. O repositório é público.
+   compartilhado, num cofre do Guará. Peça acesso ao Tachini. O repositório é privado, mas
+   nenhum segredo entra nele mesmo assim.
 5. **Setup local**: siga o [`README.md`](../README.md) da raiz, "Subindo tudo localmente"
    (Node 24 com `nvm use`, pnpm, Docker, `pnpm supabase start`, `docker compose up -d` para o
    Redis na 6380, `.env` a partir do `.env.example`, `pnpm db:migrate`). Confirme com
@@ -167,27 +177,27 @@ Vamos fazer a etapa EXX (<nome>), conforme a especificação da seção 8 do gui
 
 Pesos para equilibrar: P = 1, M = 2, G = 3. Cada metade soma 20.
 
-| Etapa | Assunto                                                                                                                                          | Tam. | Responsável | Depende de                                        |
-| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------ | ---- | ----------- | ------------------------------------------------- |
-| E01   | Conexões de Open Finance (Malvo): client real, sessão de conexão, webhook, consentimento, tokens cifrados, passo "conectar bancos" do onboarding | G    | Tachini     | documentação e sandbox da Malvo                   |
-| E02   | Sincronização de contas e lançamentos: jobs de sync inicial e incremental, idempotente, categorização no sync                                    | G    | Tachini     | E01; C2                                           |
-| E03   | Contas e cartões: rotas, saldos, faturas                                                                                                         | P    | Tachini     | E02                                               |
-| E04   | Lançamentos: listar, filtrar, buscar, editar categoria e nota; tool `search_transactions`                                                        | M    | Tachini     | E02; C2                                           |
-| E05   | Categorias e regras de categorização                                                                                                             | M    | Sócio       | nada para começar; C1 para aplicar em lançamentos |
-| E06   | Gráficos e análises de gastos                                                                                                                    | M    | Sócio       | C1; E05                                           |
-| E07   | Assinaturas recorrentes                                                                                                                          | M    | Sócio       | C1; E05                                           |
-| E08   | Tetos de gasto (orçamentos) e avisos                                                                                                             | M    | Sócio       | C1; E05                                           |
-| E09   | Compras fora do padrão e avisos                                                                                                                  | M    | Sócio       | C1; E05                                           |
-| E10   | Investimentos do Open Finance e duplicidade com as posições manuais                                                                              | M    | Tachini     | E01; E02                                          |
-| E11   | Aviso de consentimento vencendo                                                                                                                  | P    | Tachini     | E01                                               |
-| E12   | Tools do Tamanduá e do Quero-quero                                                                                                               | M    | Sócio       | E06; E08; E09; tool da E04                        |
-| E13   | Painel (tela inicial)                                                                                                                            | M    | Sócio       | C1 para os cards de contas; o resto já existe     |
-| E14   | Relatórios e exportação                                                                                                                          | G    | Sócio       | C1; E05                                           |
-| E15   | Integração FIPE                                                                                                                                  | M    | Sócio       | nada                                              |
-| E16   | Simulador "cortar um gasto" com gastos reais                                                                                                     | P    | Sócio       | E06                                               |
-| E17   | Exclusão de conta (LGPD)                                                                                                                         | M    | Tachini     | E01; C3                                           |
-| E18   | Planos e limites (billing)                                                                                                                       | G    | Tachini     | decisão de produto                                |
-| E19   | Preparação do deploy: banco remoto, CI com e2e, imagem, variáveis, observabilidade                                                               | G    | Tachini     | decisão do banco remoto                           |
+| Etapa | Assunto                                                                                                                                                                                                       | Tam. | Responsável | Depende de                                        |
+| ----- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---- | ----------- | ------------------------------------------------- |
+| E01   | Conexões de Open Finance (Malvo): primeiro o contrato C1 com o seed de desenvolvimento; depois client real, sessão de conexão, webhook, consentimento, tokens cifrados, passo "conectar bancos" do onboarding | G    | Tachini     | documentação e sandbox da Malvo                   |
+| E02   | Sincronização de contas e lançamentos: jobs de sync inicial e incremental, idempotente, categorização no sync                                                                                                 | G    | Tachini     | E01; C2                                           |
+| E03   | Contas e cartões: rotas, saldos, faturas                                                                                                                                                                      | P    | Tachini     | E02                                               |
+| E04   | Lançamentos: listar, filtrar, buscar, editar categoria e nota; tool `search_transactions`                                                                                                                     | M    | Tachini     | E02; C2                                           |
+| E05   | Categorias e regras de categorização                                                                                                                                                                          | M    | Sócio       | nada para começar; C1 para aplicar em lançamentos |
+| E06   | Gráficos e análises de gastos                                                                                                                                                                                 | M    | Sócio       | C1; E05                                           |
+| E07   | Assinaturas recorrentes                                                                                                                                                                                       | M    | Sócio       | C1; E05                                           |
+| E08   | Tetos de gasto (orçamentos) e avisos                                                                                                                                                                          | M    | Sócio       | C1; E05                                           |
+| E09   | Compras fora do padrão e avisos                                                                                                                                                                               | M    | Sócio       | C1; E05                                           |
+| E10   | Investimentos do Open Finance e duplicidade com as posições manuais                                                                                                                                           | M    | Tachini     | E01; E02                                          |
+| E11   | Aviso de consentimento vencendo                                                                                                                                                                               | P    | Tachini     | E01                                               |
+| E12   | Tools do Tamanduá e do Quero-quero                                                                                                                                                                            | M    | Sócio       | E06; E08; E09; tool da E04                        |
+| E13   | Painel (tela inicial)                                                                                                                                                                                         | M    | Sócio       | C1 para os cards de contas; o resto já existe     |
+| E14   | Relatórios e exportação                                                                                                                                                                                       | G    | Sócio       | C1; E05                                           |
+| E15   | Integração FIPE                                                                                                                                                                                               | M    | Sócio       | nada                                              |
+| E16   | Simulador "cortar um gasto" com gastos reais                                                                                                                                                                  | P    | Sócio       | E06                                               |
+| E17   | Exclusão de conta (LGPD)                                                                                                                                                                                      | M    | Tachini     | E01; C3                                           |
+| E18   | Planos e limites (billing)                                                                                                                                                                                    | G    | Tachini     | decisão de produto                                |
+| E19   | Preparação do deploy: banco remoto, CI com e2e, imagem, variáveis, observabilidade                                                                                                                            | G    | Tachini     | decisão do banco remoto                           |
 
 Por que essa divisão:
 
@@ -197,10 +207,15 @@ Por que essa divisão:
 - **O sócio fica com a análise dos gastos inteira** (categorias, gráficos, assinaturas, tetos,
   fora do padrão e as tools dos dois assistentes desses dados), mais painel, relatórios, FIPE e
   o simulador com gastos. São domínios inteiros: tabela, service, rotas, jobs e tools.
-- **Os dois começam já**: o Tachini pela E01 (com um fake da Malvo montado a partir da
-  documentação) e pelo contrato C1; o sócio pela E15 (FIPE, sem dependência), pela E05
+- **Os dois começam já**: a primeira entrega do Tachini é o contrato C1 (tabelas, services e o
+  seed de desenvolvimento), antes do resto da E01; depois ele segue na E01 com um fake da Malvo
+  montado a partir da documentação. O sócio começa pela E15 (FIPE, sem dependência), pela E05
   (categorias e regras são funções puras e uma tabela global) e pela parte da E13 que usa
   módulos prontos.
+- **Sem esperar a Malvo**: com o C1 na `main`, o sócio desenvolve e testa a E06, E07, E08, E09,
+  E12, E14 e E16 em cima do seed (um usuário com contas e 6 meses de lançamentos). Quando o sync
+  real chegar (E02), os mesmos services e o mesmo job passam a receber dados da Malvo, sem mudar
+  nada do lado do sócio.
 - **Pouca coisa compartilhada**: o sócio lê lançamentos só pelo `TransactionsService` (C1) e
   reage ao sync pelo job `transactions-synced`; o Tachini só chama o `CategorizationService`
   (C2) dentro do sync.
@@ -210,12 +225,20 @@ Por que essa divisão:
 As especificações abaixo são o ponto de partida. Regras de negócio marcadas como provisórias
 podem ser decididas por você; anote no arquivo da etapa.
 
+A E06, E07, E08, E09, E12, E14 e E16 são desenvolvidas e testadas em cima do seed do C1, sem a
+Malvo: no dia a dia, com o usuário do seed no ambiente local; nos testes, com o helper que grava
+o mesmo conjunto para um usuário do e2e.
+
 ### Contratos que você usa (fornecidos pelo Tachini)
 
-**C1, transações e contas.** Primeiro PR da E02 do Tachini. Até lá, desenvolva contra um fake.
+**C1, transações, contas e seed de desenvolvimento.** A primeira entrega do Tachini, antes do
+resto da E01 (o seed conta no tamanho da E02). Até ele estar na `main`, só a E05, a E13 (parte
+pronta) e a E15 andam.
 
-- Tabelas `bank_accounts` e `transactions` (do Tachini; você só lê pelo service). Campos que
-  importam para você: `transactions.id`, `account_id`, `occurred_on` (data em São Paulo),
+- Tabelas `bank_connections` (mínima; a E01 completa), `bank_accounts` e `transactions` (do
+  Tachini; você só lê pelo service). Campos que importam para você: `transactions.id`,
+  `account_id`, `occurred_on` (data em São Paulo), `occurred_at` (data e hora; `null` quando o
+  banco só informa a data),
   `amount_cents` (sempre positivo), `direction` (`debit` | `credit`), `kind` (`purchase`,
   `transfer_own`, `card_bill_payment`, `refund`, `fee`, `income`, `other`), `description`,
   `merchant_name`, `merchant_key` (nome normalizado), `category_id` (FK para a sua
@@ -230,6 +253,35 @@ podem ser decididas por você; anote no arquivo da etapa.
 - Job `transactions-synced` na fila `spending` (nome em `queue-names.ts`), com
   `{ userId, transactionIds, firstSync }`, enfileirado pelo sync depois de gravar. Os seus
   detectores (E07, E08, E09) são processors dessa fila, no seu `SpendingWorkerModule`.
+- **Seed de desenvolvimento** (comando como `pnpm db:seed:dev`, documentado no `README.md` no
+  mesmo PR):
+  - **Só no ambiente local, nunca em produção**: o comando se recusa a rodar com
+    `NODE_ENV=production` ou com `DATABASE_URL` ou `SUPABASE_URL` fora de `127.0.0.1` ou
+    `localhost`. Não roda na CI nem no deploy.
+  - Cria no Supabase local um usuário de teste com e-mail e senha fixos de desenvolvimento
+    (no README), para entrar pelo Auth local e chamar a API com um token de verdade. Rodar de
+    novo apaga e recria só os dados desse usuário.
+  - Uma conexão com `provider = 'dev_seed'` e **2 contas**: uma corrente e um cartão de
+    crédito.
+  - **Uns 6 meses de lançamentos** até a data em que roda, em várias categorias, sempre iguais
+    para a mesma data (gerador com semente fixa):
+    - **salário** mensal na conta corrente;
+    - gastos fixos (aluguel, luz, internet) e o **pagamento da fatura** do cartão pela conta;
+    - **assinaturas recorrentes** no cartão (streaming, música, academia e uma anual),
+      **algumas com aumento de preço** no meio do período;
+    - **gastos variáveis**: mercado, restaurante, delivery, transporte por app, farmácia,
+      combustível, e um estorno;
+    - nas últimas 2 semanas, **compras fora do padrão**: uma de **valor** muito acima do
+      normal da categoria, uma de **madrugada** e uma numa **categoria nova**, nunca usada.
+  - Descrições, estabelecimentos e `provider_category` realistas; a categoria sai do
+    `CategorizationService` (C2), como no sync. Com o C2 ainda stub, fica `null`; com as
+    regras da E05, rodar o seed de novo categoriza.
+  - Simula o sync: o histórico entra com `transactions-synced` e `firstSync: true`, e as
+    últimas 2 semanas (com as compras fora do padrão) num segundo job com `firstSync: false`,
+    para os detectores rodarem como em produção.
+  - O gerador é uma função pura reaproveitada por um helper de teste em `test/utils`, que grava
+    o mesmo conjunto para um usuário do e2e. Os seus e2e usam esse helper; nada depende do
+    banco de desenvolvimento.
 
 **Você fornece:**
 
@@ -307,7 +359,7 @@ job. Siga o fluxo da seção 5 e o modelo de trabalho da seção 6. Abra os PRs,
 - **Contratos**: usa o C1; exporta o `InsightsService` (o Painel, a E12 e a E16 usam).
 - **Testes e critério de pronto**:
   - unitários das contas com lançamentos de todos os `kind`, incluindo estorno e fatura;
-  - e2e com o fake do C1;
+  - e2e com o helper do seed do C1 (gasto por categoria e série de 6 meses conferidos à mão);
   - mês sem dado devolve `null` nos campos certos;
   - OpenAPI documentado.
 - **Pode decidir como provisório**: a data da compra no cartão, a janela de comparação, quantos
@@ -318,8 +370,8 @@ job. Siga o fluxo da seção 5 e o modelo de trabalho da seção 6. Abra os PRs,
 Responda sempre em português. Leia o CLAUDE.md, o docs/guia-socio.md, o
 docs/progress/README.md e o docs/progress/etapas/E06-graficos-de-gastos.md.
 Faça a etapa E06 conforme a seção 8 do guia, na branch feat/api-insights, usando o
-TransactionsService do contrato C1 (se ele ainda não estiver na main, desenvolva contra um
-fake com a mesma interface). Siga as seções 5 e 6. Abra o PR, sem merge.
+TransactionsService do contrato C1. Desenvolva com o usuário do seed (pnpm db:seed:dev) e teste
+com o helper do seed no e2e; nada depende da Malvo. Siga as seções 5 e 6. Abra o PR, sem merge.
 ```
 
 ### E07
@@ -346,7 +398,8 @@ fake com a mesma interface). Siga as seções 5 e 6. Abra o PR, sem merge.
 - **Testes e critério de pronto**:
   - unitários da detecção (mensal, anual, valores variando, falsos positivos como mercado
     semanal);
-  - e2e das rotas e do job com o fake do C1;
+  - e2e das rotas e do job com o helper do seed do C1: as assinaturas do seed detectadas, os
+    aumentos de preço marcados e o mercado semanal fora da lista;
   - `ignored` não volta.
 - **Pode decidir como provisório**: as tolerâncias, as janelas e se avisa assinatura nova ou
   aumento de preço (se avisar, tipo novo em `templates.ts`).
@@ -356,7 +409,8 @@ fake com a mesma interface). Siga as seções 5 e 6. Abra o PR, sem merge.
 Responda sempre em português. Leia o CLAUDE.md, o docs/guia-socio.md, o
 docs/progress/README.md e o docs/progress/etapas/E07-assinaturas.md.
 Faça a etapa E07 conforme a seção 8 do guia, na branch feat/api-subscriptions, com o job no
-SpendingWorkerModule consumindo transactions-synced (contrato C1; fake se ainda não existir).
+SpendingWorkerModule consumindo transactions-synced (contrato C1). Desenvolva e teste em cima do
+seed do C1, sem a Malvo.
 Siga as seções 5 e 6. Abra o PR, sem merge.
 ```
 
@@ -382,8 +436,8 @@ Siga as seções 5 e 6. Abra o PR, sem merge.
   só em `shared`).
 - **Testes e critério de pronto**:
   - unitários da projeção e dos status;
-  - e2e: aviso único por faixa (rodar o job duas vezes não duplica), aviso desligado nas
-    preferências não sai, RLS;
+  - e2e com o helper do seed do C1: aviso único por faixa (rodar o job duas vezes não
+    duplica), aviso desligado nas preferências não sai, RLS;
   - `schema-health` com a entrada de `budget_notices` em `UPDATED_AT_EXEMPT`.
 - **Pode decidir como provisório**: as faixas, os textos dos avisos, o máximo de tetos.
 - **Prompt**:
@@ -391,8 +445,8 @@ Siga as seções 5 e 6. Abra o PR, sem merge.
 ```text
 Responda sempre em português. Leia o CLAUDE.md, o docs/guia-socio.md, o
 docs/progress/README.md e o docs/progress/etapas/E08-tetos-de-gasto.md.
-Faça a etapa E08 conforme a seção 8 do guia, na branch feat/api-budgets. Os avisos usam o
-notify() existente e respeitam budget_alerts_enabled. Siga as seções 5 e 6. Abra o PR, sem
+Faça a etapa E08 conforme a seção 8 do guia, na branch feat/api-budgets, em cima do seed do C1
+(sem a Malvo). Os avisos usam o notify() existente e respeitam budget_alerts_enabled. Siga as seções 5 e 6. Abra o PR, sem
 merge.
 ```
 
@@ -400,13 +454,15 @@ merge.
 
 **Compras fora do padrão e avisos** (M, `feat/api-anomalies`)
 
-- **Objetivo**: avisar o que parece estranho: gasto muito acima do normal, cobrança duplicada,
-  estabelecimento novo com valor alto.
+- **Objetivo**: avisar o que parece estranho: valor muito acima do normal, horário incomum,
+  compra numa categoria nova e cobrança duplicada.
 - **Escopo e regras** (provisórias):
-  - Acima do padrão: valor maior que 3× a mediana da categoria nos últimos 90 dias e acima de
-    R$ 100.
+  - Valor: maior que 3× a mediana da categoria nos últimos 90 dias e acima de R$ 100.
+  - Horário: compra entre 0h e 5h (São Paulo) acima de R$ 50, sem nenhuma compra nesse horário
+    nos últimos 90 dias. Lançamento sem hora (`occurred_at` nulo) fica fora desta regra.
+  - Categoria nova: primeira compra numa categoria sem nenhuma compra nos últimos 180 dias,
+    acima de R$ 300.
   - Possível duplicidade: mesmo estabelecimento e mesmo valor em até 24 h.
-  - Estabelecimento novo: primeira compra acima de R$ 500.
   - Precisa de pelo menos 30 dias de histórico antes de avisar (evita alarme no primeiro sync).
   - O usuário marca cada uma como "reconheço" ou "não reconheço"; "não reconheço" mostra a
     orientação de falar com o banco (o app não contesta nada).
@@ -420,15 +476,17 @@ merge.
 - **Contratos**: usa o C1.
 - **Testes e critério de pronto**:
   - unitários de cada regra, com os limites;
-  - e2e: sem aviso no primeiro sync, sem aviso repetido, preferência respeitada, RLS.
+  - e2e com o helper do seed do C1: as três compras fora do padrão do seed avisadas (valor,
+    horário e categoria nova), nenhuma do histórico (`firstSync`), sem aviso repetido,
+    preferência respeitada, RLS.
 - **Pode decidir como provisório**: os limites, a janela e os textos.
 - **Prompt**:
 
 ```text
 Responda sempre em português. Leia o CLAUDE.md, o docs/guia-socio.md, o
 docs/progress/README.md e o docs/progress/etapas/E09-compras-fora-do-padrao.md.
-Faça a etapa E09 conforme a seção 8 do guia, na branch feat/api-anomalies. Siga as seções 5 e
-6. Abra o PR, sem merge.
+Faça a etapa E09 conforme a seção 8 do guia, na branch feat/api-anomalies, em cima do seed do C1
+(sem a Malvo). Siga as seções 5 e 6. Abra o PR, sem merge.
 ```
 
 ### E12
@@ -452,7 +510,8 @@ Faça a etapa E09 conforme a seção 8 do guia, na branch feat/api-anomalies. Si
 - **Tabelas, rotas e jobs**: nenhum.
 - **Contratos**: usa a tool `search_transactions` do C1/E04.
 - **Testes e critério de pronto**:
-  - e2e no `test/chat.e2e-spec.ts` com o `FakeAnthropicClient`: encaminhamento da Capivara,
+  - e2e no `test/chat.e2e-spec.ts` com o `FakeAnthropicClient` e os dados do helper do seed do
+    C1: encaminhamento da Capivara,
     cada tool, entrada inválida virando `is_error`, e um lançamento com descrição que tenta dar
     ordens chegando só no `tool_result`;
   - **nenhuma chamada real à Anthropic**: o teste manual só com autorização do Tachini.
@@ -463,8 +522,8 @@ Faça a etapa E09 conforme a seção 8 do guia, na branch feat/api-anomalies. Si
 Responda sempre em português. Leia o CLAUDE.md, o docs/guia-socio.md, o
 docs/progress/README.md, o docs/progress/etapas/E12-tools-tamandua-quero-quero.md e a seção
 "Assistentes" do docs/architecture.md.
-Faça a etapa E12 conforme a seção 8 do guia, na branch feat/api-ai-spending. Testes só com o
-FakeAnthropicClient; nenhuma chamada real à Anthropic. Siga as seções 5 e 6. Abra o PR, sem
+Faça a etapa E12 conforme a seção 8 do guia, na branch feat/api-ai-spending, em cima do seed do
+C1. Testes só com o FakeAnthropicClient; nenhuma chamada real à Anthropic. Siga as seções 5 e 6. Abra o PR, sem
 merge.
 ```
 
@@ -537,7 +596,8 @@ as seções 5 e 6. Abra o PR, sem merge.
   `InvestmentsService`.
 - **Testes e critério de pronto**:
   - unitários dos geradores (CSV com acento, centavos, separador);
-  - e2e do fluxo completo com um fake do Storage (nunca o real nos testes);
+  - e2e do fluxo completo com o helper do seed do C1 e um fake do Storage (nunca o real nos
+    testes);
   - download de outro usuário recusado;
   - expiração;
   - limite de pedidos.
@@ -549,8 +609,8 @@ as seções 5 e 6. Abra o PR, sem merge.
 Responda sempre em português. Leia o CLAUDE.md, o docs/guia-socio.md, o
 docs/progress/README.md e o docs/progress/etapas/E14-relatorios-exportacao.md.
 Faça a etapa E14 conforme a seção 8 do guia, na branch feat/api-reports. Primeiro um PR só com
-o contrato C3 (ReportsService.purgeUser como stub). O Storage entra por um client em
-src/integrations com fake nos testes. Siga as seções 5 e 6. Abra os PRs, sem merge.
+o contrato C3 (ReportsService.purgeUser como stub). Desenvolva em cima do seed do C1, sem a
+Malvo. O Storage entra por um client em src/integrations com fake nos testes. Siga as seções 5 e 6. Abra os PRs, sem merge.
 ```
 
 ### E15
@@ -612,7 +672,8 @@ partir da documentação; nenhuma chamada real. Siga as seções 5 e 6. Abra o P
 - **Contratos**: usa o `InsightsService` (E06) e o `SubscriptionsService` (E07). Mexe no módulo
   `simulations` (pronto, sem dono ativo): avise o Tachini no PR.
 - **Testes e critério de pronto**:
-  - e2e com e sem conta conectada;
+  - e2e com o helper do seed do C1 (as sugestões batem com as médias do seed) e com um usuário
+    sem conta;
   - o resultado igual ao do valor informado quando o valor é o mesmo.
 - **Pode decidir como provisório**: a janela de 3 meses e quantas sugestões.
 - **Prompt**:
@@ -621,8 +682,8 @@ partir da documentação; nenhuma chamada real. Siga as seções 5 e 6. Abra o P
 Responda sempre em português. Leia o CLAUDE.md, o docs/guia-socio.md, o
 docs/progress/README.md, o docs/progress/etapas/E16-simulador-com-gastos.md e a
 docs/progress/fases/6-simulador-e-metas.md.
-Faça a etapa E16 conforme a seção 8 do guia, na branch feat/api-simulations-spending. Siga as
-seções 5 e 6. Abra o PR, sem merge.
+Faça a etapa E16 conforme a seção 8 do guia, na branch feat/api-simulations-spending, em cima do
+seed do C1. Siga as seções 5 e 6. Abra o PR, sem merge.
 ```
 
 ## 9. Pendências e itens provisórios que ainda dependem de decisão

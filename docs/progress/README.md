@@ -76,17 +76,26 @@ exportado, os tipos, a migração das tabelas (quando houver) e um stub que devo
 `null`. Quem consome desenvolve contra o stub e testa com um fake. Detalhes em
 `docs/guia-socio.md`, seção 8.
 
-| Contrato | Fornece | Consome | O quê                                                                                                                                                   |
-| -------- | ------- | ------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C1       | Tachini | Sócio   | `TransactionsService` e `AccountsService` (leitura), tabelas `bank_accounts` e `transactions`, job `transactions-synced` e `ConnectionsService.summary` |
-| C2       | Sócio   | Tachini | tabela `categories` e `CategorizationService.categorize` (usado no sync)                                                                                |
-| C3       | Sócio   | Tachini | `ReportsService.purgeUser` (apagar arquivos de exportação na exclusão de conta)                                                                         |
+O C1 vem com um **seed de desenvolvimento** (só local, nunca em produção, documentado no
+`README.md`): um usuário de teste com conta corrente e cartão de crédito e uns 6 meses de
+lançamentos (salário, contas fixas, assinaturas com aumento de preço, gastos variáveis e
+compras fora do padrão). É a primeira entrega do Tachini, antes do resto da E01. Com ele na
+`main`, o sócio desenvolve e testa a E06, E07, E08, E09, E12, E14 e E16 em cima do seed, sem
+esperar a Malvo; os e2e usam o helper de `test/utils` que grava o mesmo conjunto.
+
+| Contrato | Fornece | Consome | O quê                                                                                                                                                                              |
+| -------- | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| C1       | Tachini | Sócio   | `TransactionsService` e `AccountsService` (leitura), tabelas `bank_accounts` e `transactions`, job `transactions-synced`, `ConnectionsService.summary` e o seed de desenvolvimento |
+| C2       | Sócio   | Tachini | tabela `categories` e `CategorizationService.categorize` (usado no sync)                                                                                                           |
+| C3       | Sócio   | Tachini | `ReportsService.purgeUser` (apagar arquivos de exportação na exclusão de conta)                                                                                                    |
 
 ## Regras do trabalho
 
 - **Uma branch por etapa** (a do arquivo da etapa), saindo da `main` atualizada. Commits
   pequenos em Conventional Commits com escopo (`feat(api): ...`), em inglês.
 - **PR para a `main`** com o CI verde e a aprovação do outro. Ninguém dá push direto na `main`.
+  A proteção da `main` é ligada logo depois do merge do guia; a ordem está no
+  `docs/guia-socio.md`, seção 3.
   Antes de abrir o PR: `pnpm lint && pnpm typecheck && pnpm test && pnpm build` e
   `pnpm test:e2e` (o CI ainda não roda o e2e; entra na E19).
 - **Uma migração por PR.** Se os dois criaram migração ao mesmo tempo, quem fizer o merge
