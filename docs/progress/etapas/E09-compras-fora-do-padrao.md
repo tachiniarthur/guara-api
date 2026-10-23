@@ -1,6 +1,6 @@
 # E09: Compras fora do padrão e avisos
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-anomalies`

@@ -1,6 +1,6 @@
 # E05: Categorias e regras de categorização
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-categories`

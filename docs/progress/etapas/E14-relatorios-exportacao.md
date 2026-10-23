@@ -1,6 +1,6 @@
 # E14: Relatórios e exportação
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** G
 - **Branch:** `feat/api-reports`

@@ -1,6 +1,6 @@
 # E16: Simulador "cortar um gasto" com gastos reais
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** P
 - **Branch:** `feat/api-simulations-spending`
