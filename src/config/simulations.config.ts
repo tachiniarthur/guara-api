@@ -2,7 +2,7 @@ import type { ReturnByHorizonConfig } from "@/shared/simulations";
 
 /**
  * Rentabilidade padrão do simulador e das metas, por prazo. PROVISÓRIO: valores para o dono do
- * produto decidir (veja "Provisório" no `docs/progress.md`).
+ * produto decidir (veja "Provisório" em `docs/progress/fases/6-simulador-e-metas.md`).
  *
  * - Até `shortHorizonMaxMonths` (inclusive), o padrão é o CDI atual.
  * - Acima disso, `longTermRealReturnPct` (% ao ano acima da inflação) composta com a inflação
