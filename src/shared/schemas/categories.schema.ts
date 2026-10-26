@@ -81,3 +81,6 @@ export type CategoryRule = z.output<typeof categoryRuleSchema>;
 
 export const categoryRuleListResponseSchema = z.object({ data: z.array(categoryRuleSchema) });
 export type CategoryRuleListResponse = z.output<typeof categoryRuleListResponseSchema>;
+
+/** Resposta de `POST /v1/category-rules/:id/apply` (202): o job foi enfileirado. */
+export const applyCategoryRuleResponseSchema = z.object({ queued: z.literal(true) });

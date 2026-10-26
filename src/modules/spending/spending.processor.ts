@@ -2,8 +2,14 @@ import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { Logger } from "@nestjs/common";
 import type { Job } from "bullmq";
 import { ServiceDatabase } from "@/infra/database";
-import { QueueName, SpendingJob, type TransactionsSyncedJobData } from "@/infra/queue";
+import {
+  type ApplyCategoryRuleJobData,
+  QueueName,
+  SpendingJob,
+  type TransactionsSyncedJobData,
+} from "@/infra/queue";
 import { AnomaliesDetector } from "@/modules/anomalies/anomalies-detector";
+import { CategoryRuleApplier } from "@/modules/categories/category-rule-applier";
 import { BudgetsDetector } from "@/modules/budgets/budgets-detector";
 import { SubscriptionsDetector } from "@/modules/subscriptions/subscriptions-detector";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
@@ -24,6 +30,7 @@ export class SpendingProcessor extends WorkerHost {
     private readonly subscriptions: SubscriptionsDetector,
     private readonly budgets: BudgetsDetector,
     private readonly anomalies: AnomaliesDetector,
+    private readonly ruleApplier: CategoryRuleApplier,
   ) {
     super();
   }
@@ -32,6 +39,8 @@ export class SpendingProcessor extends WorkerHost {
     switch (job.name) {
       case SpendingJob.TRANSACTIONS_SYNCED:
         return this.transactionsSynced(job.data as TransactionsSyncedJobData);
+      case SpendingJob.APPLY_CATEGORY_RULE:
+        return this.applyCategoryRule(job.data as ApplyCategoryRuleJobData);
       default:
         throw new Error(`job desconhecido na fila ${QueueName.SPENDING}: ${job.name}`);
     }
@@ -55,5 +64,14 @@ export class SpendingProcessor extends WorkerHost {
       "lançamentos sincronizados processados",
     );
     return { subscriptions, budgets, anomalies };
+  }
+
+  /** Reaplica uma regra de categorização nos últimos 90 dias (E05). */
+  async applyCategoryRule(data: ApplyCategoryRuleJobData) {
+    const result = await this.serviceDb.db.transaction((tx) =>
+      this.ruleApplier.apply(tx, data.userId, data.ruleId),
+    );
+    this.logger.log({ userId: data.userId, ruleId: data.ruleId, ...result }, "regra reaplicada");
+    return result;
   }
 }

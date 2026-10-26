@@ -45,7 +45,7 @@ function fitsDirection(categoryId: string, direction: "debit" | "credit"): boole
   return INCOME_CATEGORIES.has(categoryId) ? direction === "credit" : direction === "debit";
 }
 
-function ruleMatches(rule: CategoryRuleForMatch, item: TransactionForCategory): boolean {
+export function ruleMatches(rule: CategoryRuleForMatch, item: TransactionForCategory): boolean {
   if (rule.accountId !== null && rule.accountId !== item.accountId) return false;
   if (rule.minAmountCents !== null && item.amountCents < rule.minAmountCents) return false;
   if (rule.maxAmountCents !== null && item.amountCents > rule.maxAmountCents) return false;

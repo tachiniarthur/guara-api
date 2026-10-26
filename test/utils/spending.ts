@@ -7,6 +7,8 @@ import { BudgetSpending } from "@/modules/budgets/budget-spending";
 import { BudgetsDetector } from "@/modules/budgets/budgets-detector";
 import { BudgetsRepository } from "@/modules/budgets/budgets.repository";
 import { CategoriesRepository } from "@/modules/categories/categories.repository";
+import { CategoryRuleApplier } from "@/modules/categories/category-rule-applier";
+import { CategoryRulesRepository } from "@/modules/categories/category-rules.repository";
 import { CategoryTreeService } from "@/modules/categories/category-tree.service";
 import { DeliveryService } from "@/modules/notifications/delivery.service";
 import { NotificationsWorkerModule } from "@/modules/notifications/notifications-worker.module";
@@ -46,6 +48,7 @@ export async function createSpendingRig() {
       app.get(Notifier),
     ),
     new AnomaliesDetector(transactions, new AnomaliesRepository(), tree, app.get(Notifier)),
+    new CategoryRuleApplier(new CategoryRulesRepository(), transactions),
   );
   const seeder = app.get(DevSeedService);
   return {

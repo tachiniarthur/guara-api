@@ -55,7 +55,14 @@ export const SpendingJob = {
    * processors desta fila.
    */
   TRANSACTIONS_SYNCED: "transactions-synced",
+  /** Reaplica uma regra de categorização nos lançamentos dos últimos 90 dias (E05). */
+  APPLY_CATEGORY_RULE: "apply-category-rule",
 } as const;
+
+export interface ApplyCategoryRuleJobData {
+  userId: string;
+  ruleId: string;
+}
 
 export interface TransactionsSyncedJobData {
   userId: string;
