@@ -6,7 +6,9 @@ export {
   PortfolioJob,
   QueueName,
   type SendNotificationJobData,
+  SpendingJob,
   SystemJob,
+  type TransactionsSyncedJobData,
 } from "./queue-names";
 export { QueueModule } from "./queue.module";
 export { DEFAULT_JOB_OPTIONS } from "./queue.options";

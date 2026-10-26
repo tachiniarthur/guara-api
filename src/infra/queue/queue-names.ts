@@ -7,6 +7,7 @@ export const QueueName = {
   MARKET: "market",
   NOTIFICATIONS: "notifications",
   PORTFOLIO: "portfolio",
+  SPENDING: "spending",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -46,3 +47,19 @@ export const PortfolioJob = {
   /** Grava a foto diária do patrimônio de cada usuário com posição (base da evolução). */
   SNAPSHOT: "snapshot-portfolio",
 } as const;
+
+export const SpendingJob = {
+  /**
+   * Lançamentos novos ou alterados de um usuário, enfileirado pelo sync depois de gravar (e pelo
+   * seed de desenvolvimento). Os detectores de gastos (assinaturas, tetos, fora do padrão) são
+   * processors desta fila.
+   */
+  TRANSACTIONS_SYNCED: "transactions-synced",
+} as const;
+
+export interface TransactionsSyncedJobData {
+  userId: string;
+  transactionIds: string[];
+  /** Primeira sincronização da conexão (histórico): detectores de aviso ignoram. */
+  firstSync: boolean;
+}
