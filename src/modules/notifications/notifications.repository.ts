@@ -11,6 +11,7 @@ export interface NotificationSettingsPatch {
   emailEnabled?: boolean;
   budgetAlertsEnabled?: boolean;
   priceAlertsEnabled?: boolean;
+  unusualSpendingAlertsEnabled?: boolean;
 }
 
 /**

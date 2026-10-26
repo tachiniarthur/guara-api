@@ -1,6 +1,8 @@
 import { Test } from "@nestjs/testing";
 import { ServiceDatabase } from "@/infra/database";
 import { HTTP_FETCH, IntegrationsModule } from "@/integrations";
+import { AnomaliesDetector } from "@/modules/anomalies/anomalies-detector";
+import { AnomaliesRepository } from "@/modules/anomalies/anomalies.repository";
 import { BudgetSpending } from "@/modules/budgets/budget-spending";
 import { BudgetsDetector } from "@/modules/budgets/budgets-detector";
 import { BudgetsRepository } from "@/modules/budgets/budgets.repository";
@@ -43,6 +45,7 @@ export async function createSpendingRig() {
       new BudgetSpending(transactions, tree),
       app.get(Notifier),
     ),
+    new AnomaliesDetector(transactions, new AnomaliesRepository(), tree, app.get(Notifier)),
   );
   const seeder = app.get(DevSeedService);
   return {

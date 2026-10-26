@@ -61,6 +61,7 @@ function setup(options: {
               emailEnabled: true,
               budgetAlertsEnabled: true,
               priceAlertsEnabled: true,
+              unusualSpendingAlertsEnabled: true,
               createdAt: NOW,
               updatedAt: NOW,
               ...options.settings,

@@ -263,4 +263,24 @@ export class TransactionsService {
       .where(and(eq(transactions.userId, userId), inArray(transactions.id, transactionIds)));
     return rows.flatMap((row) => (row.merchantKey ? [row.merchantKey] : []));
   }
+
+  /** Lançamentos pelos ids (só os do usuário), na ordem de data. */
+  async byIds(db: DbExecutor, userId: string, ids: string[]): Promise<TransactionItem[]> {
+    if (ids.length === 0) return [];
+    const rows = await db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), inArray(transactions.id, ids)))
+      .orderBy(desc(transactions.occurredOn), desc(transactions.id));
+    return rows.map(toItem);
+  }
+
+  /** Dia do lançamento mais antigo do usuário; `null` sem nenhum. */
+  async firstTransactionOn(db: DbExecutor, userId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ first: sql<string | null>`min(${transactions.occurredOn})::text` })
+      .from(transactions)
+      .where(eq(transactions.userId, userId));
+    return row?.first ?? null;
+  }
 }

@@ -40,6 +40,9 @@ export const notificationSettings = pgTable(
     emailEnabled: boolean("email_enabled").notNull().default(true),
     budgetAlertsEnabled: boolean("budget_alerts_enabled").notNull().default(true),
     priceAlertsEnabled: boolean("price_alerts_enabled").notNull().default(true),
+    unusualSpendingAlertsEnabled: boolean("unusual_spending_alerts_enabled")
+      .notNull()
+      .default(true),
     ...timestamps,
   },
   (t) => ownerPolicies("notification_settings", t.userId),
@@ -73,7 +76,7 @@ export const notifications = pgTable(
       .where(sql`${t.readAt} is null`),
     check(
       "notifications_type_check",
-      sql`${t.type} in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded')`,
+      sql`${t.type} in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded', 'unusual_transaction')`,
     ),
     ...ownerPolicies("notifications", t.userId),
   ],

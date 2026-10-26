@@ -49,7 +49,11 @@ export class NotificationNotVisibleError extends Error {
 
 type Preferences = Pick<
   SettingsRow,
-  "pushEnabled" | "emailEnabled" | "budgetAlertsEnabled" | "priceAlertsEnabled"
+  | "pushEnabled"
+  | "emailEnabled"
+  | "budgetAlertsEnabled"
+  | "priceAlertsEnabled"
+  | "unusualSpendingAlertsEnabled"
 >;
 /** Sem linha de preferências, vale o padrão: tudo ligado. */
 const DEFAULT_PREFERENCES: Preferences = {
@@ -57,11 +61,13 @@ const DEFAULT_PREFERENCES: Preferences = {
   emailEnabled: true,
   budgetAlertsEnabled: true,
   priceAlertsEnabled: true,
+  unusualSpendingAlertsEnabled: true,
 };
 
 function categoryEnabled(category: NotificationCategory, preferences: Preferences): boolean {
   if (category === "price_alerts") return preferences.priceAlertsEnabled;
   if (category === "budget_alerts") return preferences.budgetAlertsEnabled;
+  if (category === "unusual_alerts") return preferences.unusualSpendingAlertsEnabled;
   return true;
 }
 

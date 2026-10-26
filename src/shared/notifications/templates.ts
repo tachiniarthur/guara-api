@@ -14,6 +14,7 @@ export const NOTIFICATION_TYPES = [
   "test",
   "budget_threshold_reached",
   "budget_exceeded",
+  "unusual_transaction",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -21,7 +22,7 @@ export const NOTIFICATION_CHANNELS = ["push", "email"] as const;
 export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
 
 /** Qual preferência do usuário liga ou desliga o tipo. `general` não tem chave própria. */
-export type NotificationCategory = "price_alerts" | "budget_alerts" | "general";
+export type NotificationCategory = "price_alerts" | "budget_alerts" | "unusual_alerts" | "general";
 
 export interface NotificationData {
   price_alert_triggered: {
@@ -37,7 +38,34 @@ export interface NotificationData {
   budget_threshold_reached: BudgetNoticeData;
   /** Gasto do mês passou do teto (100%). */
   budget_exceeded: BudgetNoticeData;
+  /** Compra fora do padrão do usuário (E09). */
+  unusual_transaction: UnusualTransactionData;
 }
+
+export const UNUSUAL_REASONS = ["amount", "night", "new_category", "duplicate"] as const;
+export type UnusualReason = (typeof UNUSUAL_REASONS)[number];
+
+export type UnusualTransactionData = {
+  transactionId: string;
+  /** Do mais forte para o mais fraco; o primeiro vai no texto. */
+  reasons: UnusualReason[];
+  amountCents: number;
+  /** Nome do estabelecimento, quando reconhecido (nunca a descrição crua do extrato). */
+  merchantName: string | null;
+  /** Nome pt-BR da categoria, para "categoria nova". */
+  categoryName: string | null;
+  occurredOn: string;
+};
+
+const UNUSUAL_REASON_TEXT: Record<UnusualReason, (data: UnusualTransactionData) => string> = {
+  amount: () => "O valor está bem acima do que você costuma gastar ali.",
+  night: () => "Foi de madrugada, horário em que você não costuma comprar.",
+  new_category: (data) =>
+    data.categoryName
+      ? `É a primeira compra em ${data.categoryName} em 6 meses.`
+      : "É a primeira compra nessa categoria em 6 meses.",
+  duplicate: () => "Tem o mesmo valor e o mesmo lugar de outra compra nas últimas 24 horas.",
+};
 
 export type BudgetNoticeData = {
   budgetId: string;
@@ -144,6 +172,29 @@ export const NOTIFICATION_TEMPLATES: { [T in NotificationType]: NotificationTemp
           title,
           [body, "Abra o Guará para ver onde foi o dinheiro."],
           BUDGET_EMAIL_FOOTER,
+        ),
+      };
+    },
+  },
+  unusual_transaction: {
+    category: "unusual_alerts",
+    channels: ["push", "email"],
+    render(data) {
+      const where = data.merchantName ? ` em ${data.merchantName}` : "";
+      const title = `Compra fora do padrão: ${formatBRL(data.amountCents)}${where}`;
+      const reason = UNUSUAL_REASON_TEXT[data.reasons[0] ?? "amount"](data);
+      const body = `${reason} Foi você? Responda no app.`;
+      return {
+        title,
+        body,
+        email: email(
+          title,
+          [
+            reason,
+            "Abra o Guará e marque se reconhece a compra. Se não reconhecer, fale com o seu banco.",
+          ],
+          "Você recebeu este e-mail porque os avisos de compras fora do padrão estão ligados no " +
+            "Guará. Para parar, desligue esses avisos nas configurações do app.",
         ),
       };
     },

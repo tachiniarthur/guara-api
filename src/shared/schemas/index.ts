@@ -1,3 +1,4 @@
+export * from "./anomalies.schema";
 export * from "./belongings.schema";
 export * from "./budgets.schema";
 export * from "./categories.schema";

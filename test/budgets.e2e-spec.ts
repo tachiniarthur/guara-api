@@ -126,7 +126,8 @@ describe("tetos de gasto (e2e)", () => {
     expect(notices.every((notice) => notice.notification_id !== null)).toBe(true);
 
     const notifications = await users.sql<{ type: string; title: string }[]>`
-      select type, title from public.notifications where user_id = ${userId} order by type
+      select type, title from public.notifications
+      where user_id = ${userId} and type like 'budget_%' order by type
     `;
     expect(notifications).toEqual([
       { type: "budget_exceeded", title: "Você passou do teto do mês" },
