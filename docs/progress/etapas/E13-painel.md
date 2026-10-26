@@ -46,5 +46,4 @@ edita este arquivo. Ao concluir, preencha as seções abaixo e o PR da etapa lev
 - Contas e card "conecte seus bancos": `AccountsService.balances` e `ConnectionsService.summary`
   (C1).
 - Gasto do mês contra o teto total: E06 e E08. Próximas assinaturas: E07.
-- **O e2e não rodou na máquina do Gabriel** (sem Docker no WSL): precisa de `pnpm test:e2e`
-  antes do merge.
+- e2e verde no Supabase local (`pnpm test:e2e`: 15 suítes, 103 testes).
