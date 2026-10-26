@@ -10,6 +10,7 @@ import { InvestmentsWorkerModule } from "@/modules/investments/investments-worke
 import { MarketWorkerModule } from "@/modules/market/market-worker.module";
 import { SpendingWorkerModule } from "@/modules/spending/spending-worker.module";
 import { PriceAlertsWorkerModule } from "@/modules/price-alerts/price-alerts-worker.module";
+import { ReportsWorkerModule } from "@/modules/reports/reports-worker.module";
 import { NotificationsWorkerModule } from "@/modules/notifications/notifications-worker.module";
 
 /**
@@ -30,6 +31,7 @@ import { NotificationsWorkerModule } from "@/modules/notifications/notifications
     InvestmentsWorkerModule,
     PriceAlertsWorkerModule,
     SpendingWorkerModule,
+    ReportsWorkerModule,
   ],
   providers: [SystemProcessor],
 })

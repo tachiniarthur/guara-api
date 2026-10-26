@@ -8,6 +8,7 @@ export const QueueName = {
   NOTIFICATIONS: "notifications",
   PORTFOLIO: "portfolio",
   SPENDING: "spending",
+  REPORTS: "reports",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -69,4 +70,16 @@ export interface TransactionsSyncedJobData {
   transactionIds: string[];
   /** Primeira sincronização da conexão (histórico): detectores de aviso ignoram. */
   firstSync: boolean;
+}
+
+export const ReportsJob = {
+  /** Gera o arquivo de um pedido de relatório e grava no Storage. jobId = id do pedido. */
+  GENERATE: "generate-report",
+  /** Apaga do Storage os arquivos vencidos (7 dias) e marca os pedidos como `expired`. */
+  PURGE_EXPIRED: "purge-expired-reports",
+} as const;
+
+export interface GenerateReportJobData {
+  userId: string;
+  exportId: string;
 }

@@ -51,7 +51,8 @@ src/
 │   ├── crypto/                 AES-256-GCM para tokens do Open Finance
 │   └── logger/                 pino com redação
 ├── integrations/               clients externos (interface + implementação); `http.ts` com o
-│                               fetch injetável (recusa tudo em teste) e `UpstreamError`
+│                               fetch injetável (recusa tudo em teste) e `UpstreamError`;
+│                               `storage/` fala com o Supabase Storage (falso em memória nos testes)
 ├── shared/                     TS puro, sem Nest: money, dates, schemas zod
 └── modules/                    módulos de domínio
 ```
@@ -173,7 +174,9 @@ evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), 
 processor único da fila `spending`, que chama os detectores de cada etapa), `connections`, `accounts` e `transactions` (contrato C1: tabelas, leitura,
 `setCategory`, o job `transactions-synced` e o seed de desenvolvimento), `categories` (lista global, regras do usuário e
 o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `dashboard` (painel: blocos independentes dos outros
-módulos, com cache de 60 s), `simulations` (simulador e
+módulos, com cache de 60 s), `reports` (relatórios e exportação: pedido na API, arquivo gerado
+pelo `ReportsWorkerModule` no bucket privado `report-exports` do Storage, download pela API e o
+contrato C3 `purgeUser`), `simulations` (simulador e
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
 prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
 abaixo). O andamento fase a fase está em

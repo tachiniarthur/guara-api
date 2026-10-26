@@ -8,6 +8,12 @@
  * TS puro, sem Nest.
  */
 import { formatBRL } from "../money/money";
+import {
+  REPORT_TTL_DAYS,
+  REPORT_TYPE_LABELS,
+  type ReportFormat,
+  type ReportType,
+} from "../reports/labels";
 
 export const NOTIFICATION_TYPES = [
   "price_alert_triggered",
@@ -15,6 +21,7 @@ export const NOTIFICATION_TYPES = [
   "budget_threshold_reached",
   "budget_exceeded",
   "unusual_transaction",
+  "report_ready",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -40,6 +47,8 @@ export interface NotificationData {
   budget_exceeded: BudgetNoticeData;
   /** Compra fora do padrão do usuário (E09). */
   unusual_transaction: UnusualTransactionData;
+  /** Relatório ou exportação pedido pelo usuário ficou pronto para baixar (E14). */
+  report_ready: { exportId: string; type: ReportType; format: ReportFormat };
 }
 
 export const UNUSUAL_REASONS = ["amount", "night", "new_category", "duplicate"] as const;
@@ -196,6 +205,18 @@ export const NOTIFICATION_TEMPLATES: { [T in NotificationType]: NotificationTemp
           "Você recebeu este e-mail porque os avisos de compras fora do padrão estão ligados no " +
             "Guará. Para parar, desligue esses avisos nas configurações do app.",
         ),
+      };
+    },
+  },
+  report_ready: {
+    category: "general",
+    channels: ["push"],
+    render({ type, format }) {
+      return {
+        title: "Seu relatório está pronto",
+        body:
+          `${REPORT_TYPE_LABELS[type]} (${format.toUpperCase()}) já pode ser baixado no app. ` +
+          `O arquivo fica disponível por ${REPORT_TTL_DAYS} dias.`,
       };
     },
   },

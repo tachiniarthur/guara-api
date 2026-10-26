@@ -1,11 +1,13 @@
 export {
   type ApplyCategoryRuleJobData,
   type CheckPushReceiptsJobData,
+  type GenerateReportJobData,
   MarketJob,
   NotificationJob,
   type PingJobData,
   PortfolioJob,
   QueueName,
+  ReportsJob,
   type SendNotificationJobData,
   SpendingJob,
   SystemJob,

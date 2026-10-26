@@ -8,3 +8,4 @@ export { IntegrationsModule } from "./integrations.module";
 export * from "./malvo/malvo.client";
 export { NotImplementedError } from "./not-implemented.error";
 export * from "./push/push.client";
+export * from "./storage/storage.client";

@@ -1,19 +1,183 @@
-import { Injectable } from "@nestjs/common";
+import { InjectQueue } from "@nestjs/bullmq";
+import { Injectable, Logger } from "@nestjs/common";
+import type { Queue } from "bullmq";
+import { AppException } from "@/common/errors";
+import { Database } from "@/infra/database";
+import { type GenerateReportJobData, QueueName, ReportsJob } from "@/infra/queue";
+import { StorageClient } from "@/integrations";
+import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { REPORT_CONTENT_TYPES, type ReportFormat, type ReportType } from "@/shared/reports";
+import type {
+  CreateReportExportRequest,
+  ReportExport,
+  ReportExportListResponse,
+} from "@/shared/schemas";
+import { REPORTS_BUCKET, reportPath } from "./report-files";
+import { type ReportExportRow, ReportsRepository } from "./reports.repository";
+
+/** Pedidos na fila ou gerando ao mesmo tempo, por usuário. PROVISÓRIO. */
+export const MAX_REPORTS_IN_PROGRESS = 2;
+/** Pedido em andamento há mais que isto não trava o limite (worker caiu no meio). */
+const STUCK_AFTER_MS = 60 * 60 * 1000;
+/** Período máximo do extrato. PROVISÓRIO. */
+export const MAX_STATEMENT_DAYS = 366;
+const LIST_LIMIT = 50;
+
+const invalid = (path: string, message: string) =>
+  AppException.validation(message, [{ path, code: "custom", message }]);
+
+const iso = (date: Date | null) => date?.toISOString() ?? null;
+
+function toExport(row: ReportExportRow, now: Date): ReportExport {
+  // Vencido mas ainda não limpo pelo job: já aparece como `expired`.
+  const expired = row.status === "ready" && row.expiresAt !== null && row.expiresAt <= now;
+  return {
+    id: row.id,
+    type: row.type as ReportType,
+    format: row.format as ReportFormat,
+    params: row.params,
+    status: expired ? "expired" : (row.status as ReportExport["status"]),
+    fileName: row.fileName,
+    sizeBytes: row.sizeBytes,
+    error: row.error,
+    createdAt: row.createdAt.toISOString(),
+    readyAt: iso(row.readyAt),
+    expiresAt: iso(row.expiresAt),
+  };
+}
+
+export interface ReportDownload {
+  body: Buffer;
+  contentType: string;
+  fileName: string;
+}
 
 /**
- * Relatórios e exportação (E14). Por enquanto só o contrato C3, que a exclusão de conta (E17)
- * chama para apagar os arquivos de exportação do usuário no Storage.
+ * Relatórios e exportação (E14). A API registra o pedido e enfileira `generate-report`; o worker
+ * gera o arquivo no bucket privado e avisa pelo `notify()`. O download passa por aqui, checando
+ * o dono. Exporta o contrato C3 (`purgeUser`) para a exclusão de conta.
  */
 @Injectable()
 export class ReportsService {
+  private readonly logger = new Logger(ReportsService.name);
+
+  constructor(
+    private readonly database: Database,
+    private readonly repository: ReportsRepository,
+    private readonly storage: StorageClient,
+    @InjectQueue(QueueName.REPORTS) private readonly queue: Queue<GenerateReportJobData>,
+  ) {}
+
+  async create(
+    userId: string,
+    body: CreateReportExportRequest,
+    now = new Date(),
+  ): Promise<ReportExport> {
+    const params = this.paramsOf(body, dayKeyInSaoPaulo(now));
+    const row = await this.database.withUser(userId, async (tx) => {
+      await this.repository.lockUser(tx, userId);
+      const since = new Date(now.getTime() - STUCK_AFTER_MS);
+      if ((await this.repository.countInProgress(tx, userId, since)) >= MAX_REPORTS_IN_PROGRESS) {
+        throw AppException.conflict(
+          `Você já tem ${MAX_REPORTS_IN_PROGRESS} relatórios sendo gerados. Espere um ficar ` +
+            "pronto para pedir outro.",
+        );
+      }
+      return this.repository.insert(tx, userId, { type: body.type, format: body.format, params });
+    });
+    try {
+      await this.queue.add(
+        ReportsJob.GENERATE,
+        { userId, exportId: row.id },
+        { jobId: `report-${row.id}`, attempts: 3 },
+      );
+    } catch (error) {
+      // Sem o job o pedido ficaria na fila para sempre: desfaz e devolve o erro.
+      await this.database.withUser(userId, (tx) => this.repository.remove(tx, userId, row.id));
+      throw error;
+    }
+    return toExport(row, now);
+  }
+
+  async list(userId: string, now = new Date()): Promise<ReportExportListResponse> {
+    const rows = await this.database.withUser(userId, (tx) =>
+      this.repository.list(tx, userId, LIST_LIMIT),
+    );
+    return { data: rows.map((row) => toExport(row, now)) };
+  }
+
+  async get(userId: string, id: string, now = new Date()): Promise<ReportExport> {
+    return toExport(await this.require(userId, id), now);
+  }
+
+  async download(userId: string, id: string, now = new Date()): Promise<ReportDownload> {
+    const row = await this.require(userId, id);
+    const view = toExport(row, now);
+    if (view.status === "expired") {
+      throw AppException.conflict("Esse arquivo venceu e foi apagado. Peça o relatório de novo.");
+    }
+    if (view.status !== "ready" || !row.storagePath) {
+      throw AppException.conflict("O relatório ainda não está pronto.");
+    }
+    const body = await this.storage.download(REPORTS_BUCKET, row.storagePath);
+    if (!body) {
+      throw AppException.conflict("Esse arquivo venceu e foi apagado. Peça o relatório de novo.");
+    }
+    return {
+      body,
+      contentType: REPORT_CONTENT_TYPES[row.format as ReportFormat],
+      fileName: row.fileName ?? `guara-relatorio.${row.format}`,
+    };
+  }
+
+  /** Apaga o pedido e o arquivo (o arquivo primeiro: se o Storage falhar, nada some). */
+  async remove(userId: string, id: string): Promise<void> {
+    const row = await this.require(userId, id);
+    await this.storage.remove(REPORTS_BUCKET, [
+      row.storagePath ?? reportPath(userId, row.id, row.format as ReportFormat),
+    ]);
+    await this.database.withUser(userId, (tx) => this.repository.remove(tx, userId, id));
+  }
+
   /**
    * Contrato C3: apaga todos os arquivos de exportação do usuário (no bucket privado de
    * relatórios). Idempotente: chamar de novo, ou para quem nunca exportou, não falha. As linhas
    * de `report_exports` somem em cascata com o usuário; os arquivos, não, por isso esta chamada.
-   *
-   * STUB do contrato: não faz nada. A implementação entra com a E14.
    */
-  purgeUser(_userId: string): Promise<void> {
-    return Promise.resolve();
+  async purgeUser(userId: string): Promise<void> {
+    const paths = await this.storage.list(REPORTS_BUCKET, userId);
+    if (paths.length > 0) await this.storage.remove(REPORTS_BUCKET, paths);
+    this.logger.log({ userId, files: paths.length }, "arquivos de relatório do usuário apagados");
+  }
+
+  /** Valida o período ou o mês e devolve o que fica gravado em `params`. */
+  private paramsOf(body: CreateReportExportRequest, today: string): Record<string, unknown> {
+    switch (body.type) {
+      case "transactions": {
+        // O schema garante `from` e `to` neste tipo.
+        const from = body.from!;
+        const to = body.to!;
+        if (from > to) throw invalid("from", "O início vem depois do fim do período.");
+        if (to > today) throw invalid("to", "O período não pode passar de hoje.");
+        if (addDaysToDayKey(from, MAX_STATEMENT_DAYS - 1) < to) {
+          throw invalid("to", `O extrato vai até ${MAX_STATEMENT_DAYS} dias de período.`);
+        }
+        return { from, to };
+      }
+      case "monthly_spending": {
+        const month = body.month!;
+        if (month > today.slice(0, 7)) throw invalid("month", "Esse mês ainda não começou.");
+        return { month };
+      }
+      case "portfolio":
+      case "full_export":
+        return {};
+    }
+  }
+
+  private async require(userId: string, id: string): Promise<ReportExportRow> {
+    const row = await this.database.withUser(userId, (tx) => this.repository.find(tx, userId, id));
+    if (!row) throw AppException.notFound("Não encontramos esse relatório.");
+    return row;
   }
 }
