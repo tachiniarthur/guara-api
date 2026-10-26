@@ -9,6 +9,7 @@ export const QueueName = {
   PORTFOLIO: "portfolio",
   SPENDING: "spending",
   REPORTS: "reports",
+  CONNECTIONS: "connections",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -83,3 +84,8 @@ export interface GenerateReportJobData {
   userId: string;
   exportId: string;
 }
+
+export const ConnectionsJob = {
+  /** Marca as conexões com consentimento vencendo ou vencido e avisa o usuário (E11). */
+  CHECK_CONSENTS: "check-consent-expiry",
+} as const;

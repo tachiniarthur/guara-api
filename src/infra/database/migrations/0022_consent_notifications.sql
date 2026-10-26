@@ -1,0 +1,2 @@
+ALTER TABLE "notifications" DROP CONSTRAINT "notifications_type_check";--> statement-breakpoint
+ALTER TABLE "notifications" ADD CONSTRAINT "notifications_type_check" CHECK ("notifications"."type" in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded', 'unusual_transaction', 'report_ready', 'consent_expiring', 'consent_expired'));

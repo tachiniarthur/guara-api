@@ -8,6 +8,7 @@
  * TS puro, sem Nest.
  */
 import { formatBRL } from "../money/money";
+import { brDate } from "../reports/csv";
 import {
   REPORT_TTL_DAYS,
   REPORT_TYPE_LABELS,
@@ -22,6 +23,8 @@ export const NOTIFICATION_TYPES = [
   "budget_exceeded",
   "unusual_transaction",
   "report_ready",
+  "consent_expiring",
+  "consent_expired",
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
@@ -49,7 +52,24 @@ export interface NotificationData {
   unusual_transaction: UnusualTransactionData;
   /** Relatório ou exportação pedido pelo usuário ficou pronto para baixar (E14). */
   report_ready: { exportId: string; type: ReportType; format: ReportFormat };
+  /** O consentimento de Open Finance de uma conexão vence nos próximos dias (E11). */
+  consent_expiring: ConsentNoticeData;
+  /** O consentimento venceu: os dados daquele banco param de atualizar (E11). */
+  consent_expired: ConsentNoticeData;
 }
+
+export type ConsentNoticeData = {
+  connectionId: string;
+  institutionName: string;
+  /** Dia do vencimento em São Paulo, YYYY-MM-DD. */
+  expiresOn: string;
+  /** Dias até o vencimento (0 = hoje). */
+  daysLeft: number;
+};
+
+const CONSENT_EMAIL_FOOTER =
+  "Você recebeu este e-mail porque conectou um banco ao Guará pelo Open Finance. O " +
+  "consentimento tem prazo definido pelo Banco Central e precisa ser renovado de tempos em tempos.";
 
 export const UNUSUAL_REASONS = ["amount", "night", "new_category", "duplicate"] as const;
 export type UnusualReason = (typeof UNUSUAL_REASONS)[number];
@@ -218,6 +238,38 @@ export const NOTIFICATION_TEMPLATES: { [T in NotificationType]: NotificationTemp
           `${REPORT_TYPE_LABELS[type]} (${format.toUpperCase()}) já pode ser baixado no app. ` +
           `O arquivo fica disponível por ${REPORT_TTL_DAYS} dias.`,
       };
+    },
+  },
+  consent_expiring: {
+    category: "general",
+    channels: ["push", "email"],
+    render(data) {
+      const when =
+        data.daysLeft <= 0 ? "hoje" : data.daysLeft === 1 ? "amanhã" : `em ${data.daysLeft} dias`;
+      const title = `Sua conexão com ${data.institutionName} vence ${when}`;
+      const body =
+        `Renove o consentimento no app até ${brDate(data.expiresOn)} para continuar vendo as ` +
+        "contas e os gastos desse banco.";
+      return {
+        title,
+        body,
+        email: email(
+          title,
+          [body, "Leva menos de um minuto e é feito no app do seu banco."],
+          CONSENT_EMAIL_FOOTER,
+        ),
+      };
+    },
+  },
+  consent_expired: {
+    category: "general",
+    channels: ["push", "email"],
+    render(data) {
+      const title = `Sua conexão com ${data.institutionName} venceu`;
+      const body =
+        "Os dados desse banco pararam de atualizar. Renove o consentimento no app para voltar a " +
+        "ver contas e gastos; o histórico continua no Guará.";
+      return { title, body, email: email(title, [body], CONSENT_EMAIL_FOOTER) };
     },
   },
   test: {

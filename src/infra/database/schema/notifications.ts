@@ -76,7 +76,7 @@ export const notifications = pgTable(
       .where(sql`${t.readAt} is null`),
     check(
       "notifications_type_check",
-      sql`${t.type} in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded', 'unusual_transaction', 'report_ready')`,
+      sql`${t.type} in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded', 'unusual_transaction', 'report_ready', 'consent_expiring', 'consent_expired')`,
     ),
     ...ownerPolicies("notifications", t.userId),
   ],
