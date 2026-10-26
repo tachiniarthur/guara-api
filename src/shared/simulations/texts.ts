@@ -13,8 +13,18 @@ export const SIMULATION_DISCLAIMER =
   "imposto de renda nem taxas e não é recomendação de nenhum investimento.";
 
 export const SPENDING_CUT_SOURCE_NOTE =
-  "Por enquanto, informe o valor do gasto. Quando a conexão com os bancos estiver disponível, " +
-  "ele poderá vir dos seus próprios gastos.";
+  "Valor informado por você. Ele também pode vir dos seus gastos: a média de uma categoria ou " +
+  "o valor de uma assinatura.";
+
+/** De onde veio o valor do corte, quando ele veio dos gastos do usuário. */
+export function spendingCutSourceNote(source: {
+  type: "category" | "subscription";
+  label: string;
+}): string {
+  return source.type === "category"
+    ? `Valor da média dos últimos 3 meses de ${source.label}, pelos seus lançamentos.`
+    : `Valor por mês da assinatura ${source.label}, pelos seus lançamentos.`;
+}
 
 const pct = (value: string) => `${value.replace(".", ",")}%`;
 

@@ -386,10 +386,11 @@ describe("simulador e metas (e2e)", () => {
         monthlyAmountCents: 30_000,
         months: 120,
         description: "delivery",
+        source: null,
       });
       const cutResult = (cut.body as Run<"spending_cut">).result;
       expect(cutResult.invested.finalTodayCents).toBeGreaterThan(cutResult.notInvested.todayCents);
-      expect(cut.body.sourceNote).toContain("conexão com os bancos");
+      expect(cut.body.sourceNote).toContain("Valor informado por você");
     });
 
     it("valida a entrada e o limite do resultado", async () => {

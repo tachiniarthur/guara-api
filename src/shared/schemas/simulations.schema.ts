@@ -68,8 +68,23 @@ export const goalInputSchema = z.strictObject({
     .describe("Aporte que pretende fazer, em reais de hoje. Sem ele, só o aporte necessário"),
 });
 
+/** De onde vem o valor do corte: a média de uma categoria ou o valor de uma assinatura. */
+export const spendingCutSourceSchema = z.discriminatedUnion("type", [
+  z.strictObject({
+    type: z.literal("category"),
+    categoryId: z.string().regex(/^[a-z][a-z_]*$/),
+  }),
+  z.strictObject({ type: z.literal("subscription"), subscriptionId: z.uuid() }),
+]);
+export type SpendingCutSource = z.output<typeof spendingCutSourceSchema>;
+
 export const spendingCutInputSchema = z.strictObject({
-  monthlyAmountCents: positiveCents.describe("Quanto deixa de gastar por mês, em reais de hoje"),
+  monthlyAmountCents: positiveCents
+    .optional()
+    .describe("Quanto deixa de gastar por mês, em reais de hoje. Sem ele, envie `source`"),
+  source: spendingCutSourceSchema
+    .optional()
+    .describe("O valor vem dos seus gastos: média dos 3 meses da categoria ou a assinatura"),
   months: months.describe("Por quanto tempo"),
   description: z.string().trim().min(1).max(80).optional().describe('Ex.: "delivery"'),
 });
@@ -267,6 +282,14 @@ const resolvedSpendingCutInputSchema = z.object({
   monthlyAmountCents: cents,
   months: z.number().int(),
   description: z.string().nullable(),
+  source: z
+    .object({
+      type: z.enum(["category", "subscription"]),
+      id: z.string(),
+      label: z.string(),
+    })
+    .nullable()
+    .describe("De onde veio o valor; null = informado à mão"),
 });
 
 const runResultVariants = <T extends z.ZodRawShape>(extra: T) =>
@@ -347,3 +370,15 @@ export const simulationDefaultsResponseSchema = z.object({
   disclaimer: z.string(),
 });
 export type SimulationDefaultsResponse = z.output<typeof simulationDefaultsResponseSchema>;
+
+/** `GET /v1/simulations/spending-suggestions`: gastos do usuário para o modo de corte. */
+export const spendingSuggestionsResponseSchema = z.object({
+  hasAccounts: z.boolean(),
+  categories: z
+    .array(z.object({ categoryId: z.string(), name: z.string(), monthlyAverageCents: cents }))
+    .describe("Maiores categorias pela média dos 3 meses anteriores"),
+  subscriptions: z
+    .array(z.object({ subscriptionId: z.uuid(), name: z.string(), monthlyAmountCents: cents }))
+    .describe("Assinaturas ativas, da mais cara à mais barata (por mês)"),
+});
+export type SpendingSuggestionsResponse = z.output<typeof spendingSuggestionsResponseSchema>;
