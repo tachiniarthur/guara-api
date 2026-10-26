@@ -215,8 +215,9 @@ abaixo). O andamento fase a fase está em
 - **Quem responde**: o campo `assistant` do body, a primeira `@menção` do texto ou a Capivara.
   A Capivara (`AI_ROUTER_MODEL`, sem pensamento, esforço baixo) responde o que não precisa de
   dados ou chama `call_assistant`; o especialista (`AI_ASSISTANT_MODEL`, pensamento entre
-  tools, esforço médio) roda o loop de tools. Tamanduá e Quero-quero respondem um texto fixo de
-  indisponível, sem chamar o modelo.
+  tools, esforço médio) roda o loop de tools. Um assistente com `unavailable` no catálogo
+  responde esse texto fixo sem chamar o modelo (hoje nenhum: Tamanduá e Quero-quero entraram na
+  E12).
 - **Tools**: cada módulo registra as suas em `<módulo>.ai-tools.ts` (`defineTool` +
   `ToolRegistry.register` no `onModuleInit`), chamando o próprio service com o `userId` da
   sessão. Devolvem só os campos que respondem a pergunta, com dinheiro e porcentagem já

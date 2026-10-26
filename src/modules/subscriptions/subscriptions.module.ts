@@ -3,12 +3,13 @@ import { CategoriesModule } from "@/modules/categories/categories.module";
 import { SubscriptionsController } from "./subscriptions.controller";
 import { SubscriptionsRepository } from "./subscriptions.repository";
 import { SubscriptionsService } from "./subscriptions.service";
+import { SubscriptionsAiTools } from "./subscriptions.ai-tools";
 
 /** Assinaturas recorrentes (E07) pela API. Exporta o `SubscriptionsService`. */
 @Module({
   imports: [CategoriesModule],
   controllers: [SubscriptionsController],
-  providers: [SubscriptionsService, SubscriptionsRepository],
+  providers: [SubscriptionsAiTools, SubscriptionsService, SubscriptionsRepository],
   exports: [SubscriptionsService],
 })
 export class SubscriptionsModule {}

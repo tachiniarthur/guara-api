@@ -18,6 +18,7 @@ import type {
   SpendingTransaction,
 } from "@/shared/schemas";
 import {
+  type TransactionDirection,
   changeVsAverage,
   incomeEffect,
   shareOf,
@@ -30,6 +31,8 @@ import {
 export const TOP_MERCHANTS = 5;
 /** Meses anteriores na média de comparação. PROVISÓRIO. */
 export const AVERAGE_MONTHS = 3;
+/** Janela padrão da busca de lançamentos (sem `from`). PROVISÓRIO. */
+export const SEARCH_DEFAULT_DAYS = 90;
 const UNCATEGORIZED = "uncategorized";
 const UNCATEGORIZED_NAME = "Sem categoria";
 
@@ -79,6 +82,27 @@ function toSpendingTransaction(item: TransactionItem): SpendingTransaction {
     categoryId: item.categoryId,
     categorySource: item.categorySource,
   };
+}
+
+export interface TransactionSearch {
+  /** Dias de São Paulo, inclusive. Padrão: os últimos 90 dias até hoje. */
+  from?: string;
+  to?: string;
+  /** Categoria (com as subcategorias, se for de cima) ou `uncategorized`. */
+  categoryId?: string;
+  /** Trecho da descrição ou do nome do estabelecimento. */
+  text?: string;
+  direction?: TransactionDirection;
+  limit: number;
+}
+
+export interface TransactionSearchResult {
+  hasAccounts: boolean;
+  from: string;
+  to: string;
+  transactions: Array<SpendingTransaction & { categoryName: string | null }>;
+  /** Há mais lançamentos além do limite. */
+  hasMore: boolean;
 }
 
 /**
@@ -240,6 +264,56 @@ export class InsightsService {
         month: target,
         spentCents: all.reduce((total, item) => total + spendingEffect(item), 0),
         transactions: { data: page.data.map(toSpendingTransaction), nextCursor: page.nextCursor },
+      };
+    });
+  }
+
+  /**
+   * Busca de lançamentos para as tools dos assistentes (E12): período, categoria (com as
+   * subcategorias), texto e sentido, do mais recente ao mais antigo.
+   */
+  async search(
+    userId: string,
+    filter: TransactionSearch,
+    now = new Date(),
+  ): Promise<TransactionSearchResult> {
+    const today = dayKeyInSaoPaulo(now);
+    const to = filter.to && filter.to < today ? filter.to : today;
+    const from = filter.from ?? addDaysToDayKey(to, -SEARCH_DEFAULT_DAYS);
+    if (from > to) {
+      const message = "O início do período vem depois do fim.";
+      throw AppException.validation(message, [{ path: "from", code: "custom", message }]);
+    }
+    const names = categoryNames((await this.categories.list(userId)).data);
+    let categoryIds: Array<string | null> | undefined;
+    if (filter.categoryId === UNCATEGORIZED) categoryIds = [null];
+    else if (filter.categoryId !== undefined) {
+      if (!names.nameOf.has(filter.categoryId)) {
+        throw AppException.notFound("Não encontramos essa categoria.");
+      }
+      categoryIds = [filter.categoryId, ...(names.childrenOf.get(filter.categoryId) ?? [])];
+    }
+    return this.database.withUser(userId, async (tx) => {
+      if (!(await this.accounts.balances(tx, userId))) {
+        return { hasAccounts: false, from, to, transactions: [], hasMore: false };
+      }
+      const page = await this.transactions.list(tx, userId, {
+        from,
+        to,
+        categoryIds,
+        search: filter.text,
+        directions: filter.direction ? [filter.direction] : undefined,
+        limit: filter.limit,
+      });
+      return {
+        hasAccounts: true,
+        from,
+        to,
+        transactions: page.data.map((item) => ({
+          ...toSpendingTransaction(item),
+          categoryName: item.categoryId ? (names.nameOf.get(item.categoryId) ?? null) : null,
+        })),
+        hasMore: page.nextCursor !== null,
       };
     });
   }

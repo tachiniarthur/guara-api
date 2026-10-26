@@ -1,5 +1,18 @@
 import { Injectable } from "@nestjs/common";
-import { type SQL, and, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import {
+  type SQL,
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { decodeCursor, toCursorPage } from "@/common/http";
 import { type DbExecutor, schema } from "@/infra/database";
@@ -49,6 +62,8 @@ export interface TransactionListFilter {
   directions?: TransactionDirection[];
   /** Estabelecimentos normalizados (`merchant_key`). */
   merchantKeys?: string[];
+  /** Trecho da descrição ou do nome do estabelecimento (sem diferenciar caixa). */
+  search?: string;
   cursor?: string;
   /** 1 a 500. */
   limit: number;
@@ -70,6 +85,9 @@ export interface MonthlyTotals {
 }
 
 const cursorSchema = z.object({ occurredOn: z.iso.date(), id: z.uuid() });
+
+/** `%` e `_` do texto do usuário são literais no `ilike`. */
+const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
 const list = (values: readonly string[]) =>
   sql.join(
@@ -127,6 +145,12 @@ export class TransactionsService {
     if (filter.directions) conditions.push(inArray(transactions.direction, filter.directions));
     if (filter.merchantKeys)
       conditions.push(inArray(transactions.merchantKey, filter.merchantKeys));
+    if (filter.search) {
+      const pattern = likePattern(filter.search);
+      conditions.push(
+        or(ilike(transactions.description, pattern), ilike(transactions.merchantName, pattern)),
+      );
+    }
     if (filter.categoryIds) {
       const ids = filter.categoryIds.filter((id): id is string => id !== null);
       conditions.push(

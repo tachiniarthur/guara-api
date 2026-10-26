@@ -5,10 +5,8 @@ import {
   ONCA_PROMPT,
   PACU_PROMPT,
   QUERO_QUERO_PROMPT,
-  QUERO_QUERO_UNAVAILABLE,
   SHARED_RULES,
   TAMANDUA_PROMPT,
-  TAMANDUA_UNAVAILABLE,
 } from "./prompts";
 
 export interface AssistantDefinition {
@@ -77,17 +75,17 @@ export const ASSISTANTS: Record<AssistantId, AssistantDefinition> = {
     name: "Tamanduá",
     role: "Gastos e orçamento",
     tier: "assistant",
-    tools: [],
+    tools: ["get_spending_summary", "list_budgets", "list_subscriptions", "search_transactions"],
     system: system(TAMANDUA_PROMPT),
-    unavailable: TAMANDUA_UNAVAILABLE,
+    unavailable: null,
   },
   "quero-quero": {
     id: "quero-quero",
     name: "Quero-quero",
     role: "Gastos fora do padrão",
     tier: "assistant",
-    tools: [],
+    tools: ["list_unusual_transactions", "search_transactions"],
     system: system(QUERO_QUERO_PROMPT),
-    unavailable: QUERO_QUERO_UNAVAILABLE,
+    unavailable: null,
   },
 };
