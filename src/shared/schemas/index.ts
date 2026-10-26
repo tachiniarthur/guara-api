@@ -3,6 +3,7 @@ export * from "./categories.schema";
 export * from "./chat.schema";
 export * from "./goals.schema";
 export * from "./health.schema";
+export * from "./insights.schema";
 export * from "./investments.schema";
 export * from "./investor-profile.schema";
 export * from "./market.schema";

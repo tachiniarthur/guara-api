@@ -18,6 +18,7 @@ import { CategoriesModule } from "@/modules/categories/categories.module";
 import { ChatModule } from "@/modules/chat/chat.module";
 import { GoalsModule } from "@/modules/goals/goals.module";
 import { HealthModule } from "@/modules/health/health.module";
+import { InsightsModule } from "@/modules/insights/insights.module";
 import { InvestmentsModule } from "@/modules/investments/investments.module";
 import { InvestorProfileModule } from "@/modules/investor-profile/investor-profile.module";
 import { MarketModule } from "@/modules/market/market.module";
@@ -53,6 +54,7 @@ import { UsersModule } from "@/modules/users/users.module";
     GoalsModule,
     ChatModule,
     CategoriesModule,
+    InsightsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
