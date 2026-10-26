@@ -64,5 +64,5 @@ edita este arquivo. Ao concluir, preencha as seções abaixo e o PR da etapa lev
 - `POST /v1/category-rules/:id/apply` (reaplicar nos últimos 90 dias, num job) **não entrou**:
   usa o `setCategory` e os lançamentos do C1 (Tachini). Entra quando o C1 estiver na `main`.
 - Mapa do provedor: catálogo de categorias da Malvo.
-- **O e2e e as migrações não rodaram na máquina do Gabriel** (sem Docker no WSL): precisa de
-  `pnpm db:migrate` e `pnpm test:e2e` antes do merge.
+- Migrações `0014` e `0015` aplicadas no Supabase local e e2e verde (`pnpm test:e2e`: 15
+  suítes, 105 testes, com o `schema-health`).
