@@ -18,6 +18,7 @@ import { AnomaliesModule } from "@/modules/anomalies/anomalies.module";
 import { BudgetsModule } from "@/modules/budgets/budgets.module";
 import { CategoriesModule } from "@/modules/categories/categories.module";
 import { ChatModule } from "@/modules/chat/chat.module";
+import { DashboardModule } from "@/modules/dashboard/dashboard.module";
 import { GoalsModule } from "@/modules/goals/goals.module";
 import { HealthModule } from "@/modules/health/health.module";
 import { InsightsModule } from "@/modules/insights/insights.module";
@@ -61,6 +62,7 @@ import { UsersModule } from "@/modules/users/users.module";
     SubscriptionsModule,
     BudgetsModule,
     AnomaliesModule,
+    DashboardModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

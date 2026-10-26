@@ -172,7 +172,8 @@ evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), 
 `price-alerts` (com `PriceAlertsWorkerModule` no worker), `insights` (gráficos e análises de gastos, E06), `subscriptions` (assinaturas, E07), `budgets` (tetos de gasto e avisos, E08), `anomalies` (compras fora do padrão, E09), `spending` (o
 processor único da fila `spending`, que chama os detectores de cada etapa), `connections`, `accounts` e `transactions` (contrato C1: tabelas, leitura,
 `setCategory`, o job `transactions-synced` e o seed de desenvolvimento), `categories` (lista global, regras do usuário e
-o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `simulations` (simulador e
+o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `dashboard` (painel: blocos independentes dos outros
+módulos, com cache de 60 s), `simulations` (simulador e
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
 prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
 abaixo). O andamento fase a fase está em
