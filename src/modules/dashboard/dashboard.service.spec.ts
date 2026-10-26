@@ -109,6 +109,9 @@ const account = (
   balanceCents: number | null,
 ): AccountBalances["accounts"][number] => ({
   id: `${type}-${balanceCents}`,
+  connectionId: "c1",
+  connectionStatus: "active",
+  lastSyncedAt: null,
   type,
   name: type,
   institutionName: "Banco",

@@ -12,6 +12,7 @@ import { DatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
+import { AccountsHttpModule } from "@/modules/accounts/accounts-http.module";
 import { AiModule } from "@/modules/ai";
 import { BelongingsModule } from "@/modules/belongings/belongings.module";
 import { AnomaliesModule } from "@/modules/anomalies/anomalies.module";
@@ -65,6 +66,7 @@ import { UsersModule } from "@/modules/users/users.module";
     AnomaliesModule,
     DashboardModule,
     ReportsModule,
+    AccountsHttpModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
