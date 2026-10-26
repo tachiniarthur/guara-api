@@ -16,7 +16,7 @@ export class DashboardController {
   @ApiOperation({
     summary: "Tela inicial numa chamada",
     description:
-      "Blocos independentes: cada um traz `data` ou `data: null` com o `reason` (`coming_soon`: depende do Open Finance; `unavailable`: a fonte falhou agora). Cache de 60 s por usuário.",
+      "Blocos independentes: cada um traz `data` ou `data: null` com o `reason` (`not_connected`: depende de conta do Open Finance e o usuário não tem nenhuma; `unavailable`: a fonte falhou agora). Cache de 60 s por usuário.",
   })
   @ZodResponse({ type: DashboardDto })
   get(@CurrentUser() userId: string): Promise<DashboardResponse> {

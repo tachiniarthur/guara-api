@@ -1,11 +1,29 @@
 import type { CacheService } from "@/infra/cache";
+import type { Database } from "@/infra/database";
+import type { AccountBalances, AccountsService } from "@/modules/accounts/accounts.service";
+import type { BudgetsService } from "@/modules/budgets/budgets.service";
+import type { ConnectionsService } from "@/modules/connections/connections.service";
 import type { GoalsService } from "@/modules/goals/goals.service";
+import type { InsightsService } from "@/modules/insights/insights.service";
 import type { InvestmentsService } from "@/modules/investments/investments.service";
 import type { InboxService } from "@/modules/notifications/inbox.service";
 import type { PriceAlertsService } from "@/modules/price-alerts/price-alerts.service";
+import type { SubscriptionsService } from "@/modules/subscriptions/subscriptions.service";
 import { AppException } from "@/common/errors";
-import type { Goal, PriceAlert } from "@/shared/schemas";
-import { goalsBlock, investmentsMonthChange, priceAlertsBlock } from "./dashboard-blocks";
+import type {
+  BudgetSummaryResponse,
+  Goal,
+  PriceAlert,
+  SubscriptionListResponse,
+} from "@/shared/schemas";
+import {
+  goalsBlock,
+  investmentsMonthChange,
+  monthSpendingBlock,
+  netWorthTotal,
+  priceAlertsBlock,
+  upcomingSubscriptionsBlock,
+} from "./dashboard-blocks";
 import { DASHBOARD_TTL_SECONDS, DashboardService } from "./dashboard.service";
 
 const NOW = new Date("2026-10-23T15:00:00Z");
@@ -86,8 +104,122 @@ describe("priceAlertsBlock", () => {
   });
 });
 
+const account = (
+  type: "checking" | "savings" | "credit_card",
+  balanceCents: number | null,
+): AccountBalances["accounts"][number] => ({
+  id: `${type}-${balanceCents}`,
+  type,
+  name: type,
+  institutionName: "Banco",
+  maskedNumber: null,
+  balanceCents,
+  creditLimitCents: null,
+  balanceUpdatedAt: null,
+});
+
+describe("netWorthTotal", () => {
+  it("soma as contas; sem conta (ou só cartão) fica investimentos + bens", () => {
+    const balances = {
+      accounts: [account("checking", 1_000), account("credit_card", 500)],
+      totalCents: 1_000,
+      cardBillsCents: 500,
+    };
+    expect(netWorthTotal(70_000, balances)).toEqual({ accountsCents: 1_000, totalCents: 71_000 });
+    expect(netWorthTotal(70_000, null)).toEqual({ accountsCents: null, totalCents: 70_000 });
+    expect(
+      netWorthTotal(70_000, {
+        accounts: [account("credit_card", 500)],
+        totalCents: null,
+        cardBillsCents: 500,
+      }),
+    ).toEqual({ accountsCents: null, totalCents: 70_000 });
+  });
+
+  it("conta sem saldo informado: total null, não uma soma pela metade", () => {
+    expect(
+      netWorthTotal(70_000, {
+        accounts: [account("checking", null)],
+        totalCents: null,
+        cardBillsCents: null,
+      }),
+    ).toEqual({ accountsCents: null, totalCents: null });
+  });
+});
+
+const budgetItem = (categoryId: string | null) =>
+  ({
+    budget: { id: `b-${categoryId}`, categoryId, limitCents: 100_000 },
+    categoryName: null,
+    spentCents: 85_000,
+    remainingCents: 15_000,
+    usedPct: "85.00",
+    projectedCents: 110_000,
+    status: "attention",
+    noticesSent: [80],
+  }) as BudgetSummaryResponse["items"][number];
+
+describe("monthSpendingBlock", () => {
+  it("usa o teto total (sem categoria) e ignora os de categoria", () => {
+    const summary = { month: "2026-10", hasAccounts: true, items: [budgetItem("food")] };
+    expect(monthSpendingBlock("2026-10", 85_000, summary).budget).toBeNull();
+    summary.items.push(budgetItem(null));
+    expect(monthSpendingBlock("2026-10", 85_000, summary)).toEqual({
+      month: "2026-10",
+      spentCents: 85_000,
+      budget: {
+        id: "b-null",
+        limitCents: 100_000,
+        remainingCents: 15_000,
+        usedPct: "85.00",
+        projectedCents: 110_000,
+        status: "attention",
+      },
+    });
+  });
+});
+
+const subscription = (id: string, nextChargeOn: string | null, status = "active") =>
+  ({
+    id,
+    name: id,
+    amountCents: 4_490,
+    period: "monthly",
+    nextChargeOn,
+    status,
+  }) as SubscriptionListResponse["data"][number];
+
+describe("upcomingSubscriptionsBlock", () => {
+  it("as ativas com cobrança de hoje em diante, da mais próxima, até 3", () => {
+    const block = upcomingSubscriptionsBlock(
+      {
+        data: [
+          subscription("a", "2026-11-20"),
+          subscription("b", "2026-10-23"),
+          subscription("past", "2026-10-22"),
+          subscription("c", "2026-11-01"),
+          subscription("d", "2026-12-01"),
+          subscription("none", null),
+          subscription("stopped", "2026-10-25", "stopped"),
+        ],
+        monthlyTotalCents: 26_940,
+      },
+      "2026-10-23",
+    );
+    expect(block.activeCount).toBe(6);
+    expect(block.monthlyTotalCents).toBe(26_940);
+    expect(block.items.map((item) => item.id)).toEqual(["b", "c", "a"]);
+  });
+});
+
 describe("DashboardService", () => {
-  function setup(overrides: { investments?: Partial<InvestmentsService> } = {}) {
+  function setup(
+    overrides: {
+      investments?: Partial<InvestmentsService>;
+      balances?: AccountBalances | null;
+      spentCents?: number | null;
+    } = {},
+  ) {
     const store = new Map<string, { value: unknown; ttl: number }>();
     const cache = {
       get: (key: string) => Promise.resolve(store.get(key)?.value ?? null),
@@ -111,11 +243,48 @@ describe("DashboardService", () => {
       list: () => Promise.resolve({ data: [], activeCount: 0, limit: null }),
     } as unknown as PriceAlertsService;
     const inbox = { unreadCount: () => Promise.resolve({ count: 2 }) } as unknown as InboxService;
-    const service = new DashboardService(cache, investments, goals, priceAlerts, inbox);
+    const database = {
+      withUser: (_userId: string, fn: (tx: unknown) => Promise<unknown>) => fn({}),
+    } as unknown as Database;
+    const accounts = {
+      balances: () => Promise.resolve(overrides.balances ?? null),
+    } as unknown as AccountsService;
+    const connections = {
+      summary: () =>
+        Promise.resolve({
+          connected: overrides.balances ? 1 : 0,
+          needsAttention: 0,
+          nextConsentExpiresAt: null,
+          lastSyncedAt: null,
+        }),
+    } as unknown as ConnectionsService;
+    const insights = {
+      spending: () =>
+        Promise.resolve({ month: "2026-10", spentCents: overrides.spentCents ?? null }),
+    } as unknown as InsightsService;
+    const budgets = {
+      summary: () => Promise.resolve({ month: "2026-10", hasAccounts: true, items: [] }),
+    } as unknown as BudgetsService;
+    const subscriptions = {
+      list: () => Promise.resolve({ data: [], monthlyTotalCents: 0 }),
+    } as unknown as SubscriptionsService;
+    const service = new DashboardService(
+      cache,
+      investments,
+      goals,
+      priceAlerts,
+      inbox,
+      database,
+      accounts,
+      connections,
+      insights,
+      budgets,
+      subscriptions,
+    );
     return { service, store };
   }
 
-  it("monta os blocos, deixa os do Open Finance como coming_soon e guarda 60 s", async () => {
+  it("monta os blocos, sem conta deixa contas e gasto como not_connected e guarda 60 s", async () => {
     const { service, store } = setup();
     const response = await service.get("user", NOW);
     expect(response.netWorth).toEqual({
@@ -128,8 +297,14 @@ describe("DashboardService", () => {
       },
       reason: null,
     });
-    expect(response.accounts).toEqual({ data: null, reason: "coming_soon" });
-    expect(response.monthSpending.reason).toBe("coming_soon");
+    expect(response.accounts).toEqual({ data: null, reason: "not_connected" });
+    expect(response.monthSpending).toEqual({ data: null, reason: "not_connected" });
+    expect(response.upcomingSubscriptions.data).toEqual({
+      activeCount: 0,
+      monthlyTotalCents: 0,
+      items: [],
+    });
+    expect(response.connectBanks.data).toMatchObject({ connected: 0, needsAttention: 0 });
     expect(response.notifications).toEqual({ data: { unreadCount: 2 }, reason: null });
     expect(store.get("dashboard:user")?.ttl).toBe(DASHBOARD_TTL_SECONDS);
   });
@@ -150,6 +325,24 @@ describe("DashboardService", () => {
     });
     await expect(service.get("user", NOW)).resolves.toMatchObject({
       netWorth: { data: null, reason: "unavailable" },
+    });
+  });
+
+  it("com conta: saldo no patrimônio, contas e gasto do mês", async () => {
+    const { service } = setup({
+      balances: {
+        accounts: [account("checking", 12_000)],
+        totalCents: 12_000,
+        cardBillsCents: null,
+      },
+      spentCents: 45_000,
+    });
+    const response = await service.get("user", NOW);
+    expect(response.netWorth.data).toMatchObject({ accountsCents: 12_000, totalCents: 82_000 });
+    expect(response.accounts.data).toMatchObject({ totalCents: 12_000, cardBillsCents: null });
+    expect(response.monthSpending).toEqual({
+      data: { month: "2026-10", spentCents: 45_000, budget: null },
+      reason: null,
     });
   });
 });

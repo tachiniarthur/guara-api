@@ -1,4 +1,12 @@
-import type { DashboardResponse, Goal, PriceAlert } from "@/shared/schemas";
+import type { AccountBalances } from "@/modules/accounts/accounts.service";
+import type { ConnectionsSummary } from "@/modules/connections/connections.service";
+import type {
+  BudgetSummaryResponse,
+  DashboardResponse,
+  Goal,
+  PriceAlert,
+  SubscriptionListResponse,
+} from "@/shared/schemas";
 
 type Data<K extends keyof DashboardResponse> = NonNullable<
   Extract<DashboardResponse[K], { data: unknown }>["data"]
@@ -62,5 +70,102 @@ export function priceAlertsBlock(alerts: PriceAlert[], activeCount: number): Dat
       currentPriceCents,
       distancePct,
     })),
+  };
+}
+
+/**
+ * Patrimônio: investimentos + bens + saldo das contas. Sem conta, só os dois primeiros; com conta
+ * sem saldo informado, o total fica `null` (não some uma parte que falta).
+ */
+export function netWorthTotal(
+  investmentsAndBelongingsCents: number,
+  balances: AccountBalances | null,
+): { accountsCents: number | null; totalCents: number | null } {
+  if (!balances) return { accountsCents: null, totalCents: investmentsAndBelongingsCents };
+  const hasDeposits = balances.accounts.some((account) => account.type !== "credit_card");
+  if (!hasDeposits) return { accountsCents: null, totalCents: investmentsAndBelongingsCents };
+  if (balances.totalCents === null) return { accountsCents: null, totalCents: null };
+  return {
+    accountsCents: balances.totalCents,
+    totalCents: investmentsAndBelongingsCents + balances.totalCents,
+  };
+}
+
+/** Contas e cartões com os totais do C1. */
+export function accountsBlock(balances: AccountBalances): Data<"accounts"> {
+  return {
+    totalCents: balances.totalCents,
+    cardBillsCents: balances.cardBillsCents,
+    items: balances.accounts.map((account) => ({
+      id: account.id,
+      type: account.type,
+      name: account.name,
+      institutionName: account.institutionName,
+      maskedNumber: account.maskedNumber,
+      balanceCents: account.balanceCents,
+      balanceUpdatedAt: account.balanceUpdatedAt,
+    })),
+  };
+}
+
+/** Gasto do mês (E06) e o teto total do mês (E08), se houver. */
+export function monthSpendingBlock(
+  month: string,
+  spentCents: number,
+  budgets: BudgetSummaryResponse,
+): Data<"monthSpending"> {
+  const total = budgets.items.find((item) => item.budget.categoryId === null);
+  return {
+    month,
+    spentCents,
+    budget:
+      total && total.remainingCents !== null && total.usedPct !== null && total.status !== null
+        ? {
+            id: total.budget.id,
+            limitCents: total.budget.limitCents,
+            remainingCents: total.remainingCents,
+            usedPct: total.usedPct,
+            projectedCents: total.projectedCents,
+            status: total.status,
+          }
+        : null,
+  };
+}
+
+/** Assinaturas ativas: quantas, o total por mês e as próximas três cobranças a partir de hoje. */
+export function upcomingSubscriptionsBlock(
+  list: SubscriptionListResponse,
+  today: string,
+): Data<"upcomingSubscriptions"> {
+  const active = list.data.filter((item) => item.status === "active");
+  const upcoming = active
+    .flatMap((item) =>
+      item.nextChargeOn !== null && item.nextChargeOn >= today
+        ? [{ item, nextChargeOn: item.nextChargeOn }]
+        : [],
+    )
+    .sort((a, b) =>
+      a.nextChargeOn < b.nextChargeOn ? -1 : a.nextChargeOn > b.nextChargeOn ? 1 : 0,
+    );
+  return {
+    activeCount: active.length,
+    monthlyTotalCents: list.monthlyTotalCents,
+    items: upcoming.slice(0, 3).map(({ item, nextChargeOn }) => ({
+      id: item.id,
+      name: item.name,
+      amountCents: item.amountCents,
+      period: item.period,
+      nextChargeOn,
+    })),
+  };
+}
+
+/** Card "conecte seus bancos": o resumo das conexões do C1. */
+export function connectBanksBlock(summary: ConnectionsSummary): Data<"connectBanks"> {
+  return {
+    connected: summary.connected,
+    needsAttention: summary.needsAttention,
+    nextConsentExpiresAt: summary.nextConsentExpiresAt,
+    lastSyncedAt: summary.lastSyncedAt,
   };
 }
