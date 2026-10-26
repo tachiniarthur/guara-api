@@ -146,6 +146,28 @@ export class CategoryRulesService {
     return { queued: true };
   }
 
+  /**
+   * "Aplicar aos próximos" da correção de um lançamento (E04): a regra geral (sem conta nem
+   * faixa) do estabelecimento passa a apontar para a categoria; cria se não existir.
+   */
+  async upsertMerchantRule(
+    userId: string,
+    merchantName: string,
+    categoryId: string,
+  ): Promise<CategoryRule> {
+    const pattern = normalizedPattern(merchantName);
+    const existing = (await this.list(userId)).data.find(
+      (rule) =>
+        rule.matchType === "merchant" &&
+        rule.pattern === pattern &&
+        rule.accountId === null &&
+        rule.minAmountCents === null &&
+        rule.maxAmountCents === null,
+    );
+    if (existing) return this.update(userId, existing.id, { categoryId });
+    return this.create(userId, { categoryId, matchType: "merchant", pattern });
+  }
+
   async remove(userId: string, id: string): Promise<void> {
     const removed = await this.database.withUser(userId, (tx) =>
       this.repository.remove(tx, userId, id),

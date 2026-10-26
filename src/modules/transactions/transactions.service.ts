@@ -49,6 +49,8 @@ export interface TransactionItem {
   categoryId: string | null;
   categorySource: CategorySource | null;
   providerCategory: string | null;
+  /** Nota do usuário (E04). */
+  note: string | null;
 }
 
 export interface TransactionListFilter {
@@ -120,6 +122,7 @@ function toItem(row: typeof transactions.$inferSelect): TransactionItem {
     categoryId: row.categoryId,
     categorySource: row.categorySource as CategorySource | null,
     providerCategory: row.providerCategory,
+    note: row.note,
   };
 }
 
@@ -272,6 +275,21 @@ export class TransactionsService {
       )
       .returning({ id: transactions.id });
     return rows.length;
+  }
+
+  /** Grava (ou limpa, com `null`) a nota do usuário. Devolve se o lançamento existe. */
+  async setNote(
+    db: DbExecutor,
+    userId: string,
+    transactionId: string,
+    note: string | null,
+  ): Promise<boolean> {
+    const rows = await db
+      .update(transactions)
+      .set({ note })
+      .where(and(eq(transactions.userId, userId), eq(transactions.id, transactionId)))
+      .returning({ id: transactions.id });
+    return rows.length > 0;
   }
 
   /** Estabelecimentos (`merchant_key`) distintos dos lançamentos informados, sem os nulos. */

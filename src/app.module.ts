@@ -32,6 +32,7 @@ import { PriceAlertsModule } from "@/modules/price-alerts/price-alerts.module";
 import { ReportsModule } from "@/modules/reports/reports.module";
 import { SimulationsModule } from "@/modules/simulations/simulations.module";
 import { SubscriptionsModule } from "@/modules/subscriptions/subscriptions.module";
+import { TransactionsHttpModule } from "@/modules/transactions/transactions-http.module";
 import { UsersModule } from "@/modules/users/users.module";
 
 /** Módulo raiz do processo HTTP. */
@@ -67,6 +68,7 @@ import { UsersModule } from "@/modules/users/users.module";
     DashboardModule,
     ReportsModule,
     AccountsHttpModule,
+    TransactionsHttpModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

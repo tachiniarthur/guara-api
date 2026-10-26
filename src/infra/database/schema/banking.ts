@@ -122,6 +122,8 @@ export const transactions = pgTable(
     categorySource: text("category_source"),
     /** Categoria que o provedor mandou, como veio. */
     providerCategory: text("provider_category"),
+    /** Nota do usuário (E04). O sync nunca mexe. */
+    note: text("note"),
     ...timestamps,
   },
   (t) => [
@@ -147,6 +149,10 @@ export const transactions = pgTable(
     check(
       "transactions_category_source_check",
       sql`${t.categorySource} in ('rule', 'provider', 'keyword', 'manual')`,
+    ),
+    check(
+      "transactions_note_check",
+      sql`${t.note} is null or char_length(${t.note}) between 1 and 500`,
     ),
     check(
       "transactions_category_pair_check",

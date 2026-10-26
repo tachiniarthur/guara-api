@@ -18,4 +18,5 @@ export * from "./price-alerts.schema";
 export * from "./reports.schema";
 export * from "./simulations.schema";
 export * from "./subscriptions.schema";
+export * from "./transactions.schema";
 export * from "./users.schema";
