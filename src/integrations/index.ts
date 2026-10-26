@@ -9,3 +9,4 @@ export * from "./malvo/malvo.client";
 export { NotImplementedError } from "./not-implemented.error";
 export * from "./push/push.client";
 export * from "./storage/storage.client";
+export * from "./supabase-auth/auth-admin.client";

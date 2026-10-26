@@ -24,6 +24,9 @@ import {
   upcomingSubscriptionsBlock,
 } from "./dashboard-blocks";
 
+/** Chave do cache do painel do usuário (a exclusão de conta apaga). */
+export const dashboardCacheKey = (userId: string) => `dashboard:${userId}`;
+
 /** Cache do painel por usuário. PROVISÓRIO. */
 export const DASHBOARD_TTL_SECONDS = 60;
 
@@ -57,7 +60,7 @@ export class DashboardService {
   ) {}
 
   async get(userId: string, now = new Date()): Promise<DashboardResponse> {
-    const key = `dashboard:${userId}`;
+    const key = dashboardCacheKey(userId);
     const cached = await this.cache.get<DashboardResponse>(key);
     if (cached) return cached;
 

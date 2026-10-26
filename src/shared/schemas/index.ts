@@ -1,3 +1,4 @@
+export * from "./account-deletion.schema";
 export * from "./accounts.schema";
 export * from "./anomalies.schema";
 export * from "./belongings.schema";

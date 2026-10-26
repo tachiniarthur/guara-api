@@ -12,6 +12,7 @@ import { DatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
+import { AccountDeletionModule } from "@/modules/account-deletion/account-deletion.module";
 import { AccountsHttpModule } from "@/modules/accounts/accounts-http.module";
 import { AiModule } from "@/modules/ai";
 import { BelongingsModule } from "@/modules/belongings/belongings.module";
@@ -69,6 +70,7 @@ import { UsersModule } from "@/modules/users/users.module";
     ReportsModule,
     AccountsHttpModule,
     TransactionsHttpModule,
+    AccountDeletionModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
