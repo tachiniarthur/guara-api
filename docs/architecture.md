@@ -140,7 +140,8 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Fila `portfolio`: `snapshot-portfolio` (todo dia às 21h de SP; foto diária do patrimônio).
 - Fila `spending`: `transactions-synced` (`{ userId, transactionIds, firstSync }`), enfileirado
   pelo sync depois de gravar lançamentos (e pelo seed de desenvolvimento); os detectores de
-  gastos (assinaturas, tetos, fora do padrão) são processors dela.
+  gastos (assinaturas, tetos, fora do padrão) rodam todos no `SpendingProcessor`, o único
+  consumidor dela (um job só chega a um processor da fila).
 - Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
   `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
@@ -168,7 +169,8 @@ push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
 evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
-`price-alerts` (com `PriceAlertsWorkerModule` no worker), `insights` (gráficos e análises de gastos, E06), `connections`, `accounts` e `transactions` (contrato C1: tabelas, leitura,
+`price-alerts` (com `PriceAlertsWorkerModule` no worker), `insights` (gráficos e análises de gastos, E06), `subscriptions` (assinaturas, E07), `spending` (o
+processor único da fila `spending`, que chama os detectores de cada etapa), `connections`, `accounts` e `transactions` (contrato C1: tabelas, leitura,
 `setCategory`, o job `transactions-synced` e o seed de desenvolvimento), `categories` (lista global, regras do usuário e
 o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `simulations` (simulador e
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,

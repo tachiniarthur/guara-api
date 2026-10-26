@@ -12,4 +12,5 @@ export * from "./onboarding.schema";
 export * from "./pagination.schema";
 export * from "./price-alerts.schema";
 export * from "./simulations.schema";
+export * from "./subscriptions.schema";
 export * from "./users.schema";

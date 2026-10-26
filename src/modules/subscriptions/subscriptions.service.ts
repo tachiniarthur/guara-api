@@ -1,0 +1,193 @@
+import { Injectable } from "@nestjs/common";
+import { AppException } from "@/common/errors";
+import { Database } from "@/infra/database";
+import { CategoriesService } from "@/modules/categories/categories.service";
+import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { dec, toPercentString } from "@/shared/finance";
+import { normalizeText } from "@/shared/categories";
+import type {
+  CreateSubscriptionRequest,
+  Subscription,
+  SubscriptionListQuery,
+  SubscriptionListResponse,
+  UpdateSubscriptionRequest,
+} from "@/shared/schemas";
+import { monthlyAmountCents } from "@/shared/subscriptions";
+import {
+  type NewSubscription,
+  type SubscriptionRow,
+  SubscriptionsRepository,
+} from "./subscriptions.repository";
+
+const invalid = (path: string, message: string) =>
+  AppException.validation(message, [{ path, code: "custom", message }]);
+const notFound = () => AppException.notFound("Não encontramos essa assinatura.");
+
+/** Detectada que ficou 2 períodos sem cobrança aparece como parada, mesmo sem sync novo. */
+function effectiveStatus(row: SubscriptionRow, today: string): Subscription["status"] {
+  if (row.status !== "active" || row.source !== "detected" || !row.lastChargeOn) {
+    return row.status as Subscription["status"];
+  }
+  const limit = addDaysToDayKey(row.lastChargeOn, row.period === "yearly" ? 760 : 70);
+  return today > limit ? "stopped" : "active";
+}
+
+export function toSubscription(row: SubscriptionRow, today: string): Subscription {
+  return {
+    id: row.id,
+    name: row.customName ?? row.name,
+    detectedName: row.name,
+    categoryId: row.categoryId,
+    accountId: row.accountId,
+    period: row.period as Subscription["period"],
+    amountCents: row.lastAmountCents,
+    averageAmountCents: row.averageAmountCents,
+    monthlyAmountCents: monthlyAmountCents(
+      row.period as Subscription["period"],
+      row.lastAmountCents,
+    ),
+    lastChargeOn: row.lastChargeOn,
+    nextChargeOn: row.nextChargeOn,
+    priceIncrease:
+      row.previousAmountCents !== null && row.priceChangedOn !== null
+        ? {
+            previousAmountCents: row.previousAmountCents,
+            changedOn: row.priceChangedOn,
+            pct: toPercentString(
+              dec(row.lastAmountCents)
+                .minus(row.previousAmountCents)
+                .dividedBy(row.previousAmountCents),
+            ),
+          }
+        : null,
+    status: effectiveStatus(row, today),
+    source: row.source as Subscription["source"],
+    confirmed: row.confirmed,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+/**
+ * Assinaturas recorrentes (E07) pela API: lista com o total por mês, cadastro manual,
+ * renomear, confirmar, ignorar ("não é assinatura") e apagar as manuais. A detecção é do
+ * worker (`SubscriptionsDetector`).
+ */
+@Injectable()
+export class SubscriptionsService {
+  constructor(
+    private readonly database: Database,
+    private readonly repository: SubscriptionsRepository,
+    private readonly categories: CategoriesService,
+  ) {}
+
+  async list(
+    userId: string,
+    query: SubscriptionListQuery,
+    now = new Date(),
+  ): Promise<SubscriptionListResponse> {
+    const today = dayKeyInSaoPaulo(now);
+    const rows = await this.database.withUser(userId, (tx) =>
+      this.repository.list(tx, userId, query.status === "stopped" ? undefined : query.status),
+    );
+    const data = rows
+      .map((row) => toSubscription(row, today))
+      .filter((item) => !query.status || item.status === query.status);
+    return {
+      data,
+      monthlyTotalCents: data
+        .filter((item) => item.status === "active")
+        .reduce((total, item) => total + item.monthlyAmountCents, 0),
+    };
+  }
+
+  async create(
+    userId: string,
+    body: CreateSubscriptionRequest,
+    now = new Date(),
+  ): Promise<Subscription> {
+    if (body.categoryId) await this.assertCategory(userId, body.categoryId);
+    const merchantKey = normalizeText(body.name);
+    if (merchantKey.length === 0) throw invalid("name", "O nome precisa de letras ou números.");
+    const values: NewSubscription = {
+      merchantKey,
+      name: body.name,
+      categoryId: body.categoryId ?? null,
+      accountId: null,
+      period: body.period,
+      averageAmountCents: body.amountCents,
+      lastAmountCents: body.amountCents,
+      lastChargeOn: null,
+      nextChargeOn: body.nextChargeOn ?? null,
+      status: "active",
+      source: "manual",
+      confirmed: true,
+    };
+    const row = await this.database.withUser(userId, async (tx) => {
+      const [existing] = await this.repository.byMerchantKeys(tx, userId, [merchantKey]);
+      if (existing) {
+        throw AppException.conflict("Você já tem uma assinatura com esse nome.");
+      }
+      return this.repository.insert(tx, userId, values);
+    });
+    return toSubscription(row, dayKeyInSaoPaulo(now));
+  }
+
+  async update(
+    userId: string,
+    id: string,
+    body: UpdateSubscriptionRequest,
+    now = new Date(),
+  ): Promise<Subscription> {
+    if (body.categoryId) await this.assertCategory(userId, body.categoryId);
+    const row = await this.database.withUser(userId, async (tx) => {
+      const current = await this.repository.find(tx, userId, id);
+      if (!current) return null;
+      const manual = current.source === "manual";
+      const patch: Partial<NewSubscription> = {};
+      if (body.name !== undefined) {
+        if (manual) patch.name = body.name;
+        else patch.customName = body.name;
+      }
+      if (body.status !== undefined) patch.status = body.status;
+      if (body.confirmed !== undefined) patch.confirmed = body.confirmed;
+      for (const field of ["amountCents", "period", "nextChargeOn", "categoryId"] as const) {
+        if (body[field] !== undefined && !manual) {
+          throw invalid(field, "Em assinatura detectada, esse dado vem dos lançamentos.");
+        }
+      }
+      if (body.amountCents !== undefined) {
+        patch.averageAmountCents = body.amountCents;
+        patch.lastAmountCents = body.amountCents;
+      }
+      if (body.period !== undefined) patch.period = body.period;
+      if (body.nextChargeOn !== undefined) patch.nextChargeOn = body.nextChargeOn;
+      if (body.categoryId !== undefined) patch.categoryId = body.categoryId;
+      return this.repository.update(tx, userId, id, patch);
+    });
+    if (!row) throw notFound();
+    return toSubscription(row, dayKeyInSaoPaulo(now));
+  }
+
+  async remove(userId: string, id: string): Promise<void> {
+    await this.database.withUser(userId, async (tx) => {
+      const current = await this.repository.find(tx, userId, id);
+      if (!current) throw notFound();
+      if (current.source !== "manual") {
+        throw AppException.conflict(
+          'Assinatura detectada não se apaga: marque como "não é assinatura".',
+        );
+      }
+      await this.repository.remove(tx, userId, id);
+    });
+  }
+
+  private async assertCategory(userId: string, categoryId: string): Promise<void> {
+    const tree = (await this.categories.list(userId)).data;
+    const known = tree.some(
+      (category) =>
+        category.id === categoryId || category.subcategories.some((sub) => sub.id === categoryId),
+    );
+    if (!known) throw invalid("categoryId", "Categoria desconhecida.");
+  }
+}

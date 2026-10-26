@@ -9,4 +9,5 @@ export * from "./notifications";
 export * from "./onboarding";
 export * from "./price-alerts";
 export * from "./simulations";
+export * from "./subscriptions";
 export * from "./users";

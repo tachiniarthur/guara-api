@@ -1,0 +1,46 @@
+import { Processor, WorkerHost } from "@nestjs/bullmq";
+import { Logger } from "@nestjs/common";
+import type { Job } from "bullmq";
+import { ServiceDatabase } from "@/infra/database";
+import { QueueName, SpendingJob, type TransactionsSyncedJobData } from "@/infra/queue";
+import { SubscriptionsDetector } from "@/modules/subscriptions/subscriptions-detector";
+import { TransactionsService } from "@/modules/transactions/transactions.service";
+
+/**
+ * Consumidor único da fila `spending` (um job só chega a um processor da fila; por isso os
+ * detectores de gastos rodam todos aqui, em sequência). Para `transactions-synced`: assinaturas
+ * (E07); tetos (E08) e compras fora do padrão (E09) entram aqui também. Todos são idempotentes:
+ * uma nova tentativa do job refaz o que faltou sem duplicar. Registrado só no worker.
+ */
+@Processor(QueueName.SPENDING)
+export class SpendingProcessor extends WorkerHost {
+  private readonly logger = new Logger(SpendingProcessor.name);
+
+  constructor(
+    private readonly serviceDb: ServiceDatabase,
+    private readonly transactions: TransactionsService,
+    private readonly subscriptions: SubscriptionsDetector,
+  ) {
+    super();
+  }
+
+  async process(job: Job): Promise<unknown> {
+    switch (job.name) {
+      case SpendingJob.TRANSACTIONS_SYNCED:
+        return this.transactionsSynced(job.data as TransactionsSyncedJobData);
+      default:
+        throw new Error(`job desconhecido na fila ${QueueName.SPENDING}: ${job.name}`);
+    }
+  }
+
+  /** Roda os detectores para os lançamentos do job. */
+  async transactionsSynced(data: TransactionsSyncedJobData): Promise<{ subscriptions: unknown }> {
+    const { userId, transactionIds } = data;
+    const subscriptions = await this.serviceDb.db.transaction(async (tx) => {
+      const keys = await this.transactions.merchantKeysOf(tx, userId, transactionIds);
+      return this.subscriptions.reevaluate(tx, userId, keys);
+    });
+    this.logger.log({ userId, subscriptions }, "lançamentos sincronizados processados");
+    return { subscriptions };
+  }
+}

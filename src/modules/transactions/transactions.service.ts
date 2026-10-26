@@ -46,6 +46,9 @@ export interface TransactionListFilter {
   /** `null` na lista = sem categoria. */
   categoryIds?: Array<string | null>;
   kinds?: TransactionKind[];
+  directions?: TransactionDirection[];
+  /** Estabelecimentos normalizados (`merchant_key`). */
+  merchantKeys?: string[];
   cursor?: string;
   /** 1 a 500. */
   limit: number;
@@ -121,6 +124,9 @@ export class TransactionsService {
     if (filter.to) conditions.push(lte(transactions.occurredOn, filter.to));
     if (filter.accountIds) conditions.push(inArray(transactions.accountId, filter.accountIds));
     if (filter.kinds) conditions.push(inArray(transactions.kind, filter.kinds));
+    if (filter.directions) conditions.push(inArray(transactions.direction, filter.directions));
+    if (filter.merchantKeys)
+      conditions.push(inArray(transactions.merchantKey, filter.merchantKeys));
     if (filter.categoryIds) {
       const ids = filter.categoryIds.filter((id): id is string => id !== null);
       conditions.push(
@@ -242,5 +248,19 @@ export class TransactionsService {
       )
       .returning({ id: transactions.id });
     return rows.length;
+  }
+
+  /** Estabelecimentos (`merchant_key`) distintos dos lançamentos informados, sem os nulos. */
+  async merchantKeysOf(
+    db: DbExecutor,
+    userId: string,
+    transactionIds: string[],
+  ): Promise<string[]> {
+    if (transactionIds.length === 0) return [];
+    const rows = await db
+      .selectDistinct({ merchantKey: transactions.merchantKey })
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), inArray(transactions.id, transactionIds)));
+    return rows.flatMap((row) => (row.merchantKey ? [row.merchantKey] : []));
   }
 }

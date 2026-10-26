@@ -26,6 +26,7 @@ import { NotificationsModule } from "@/modules/notifications/notifications.modul
 import { OnboardingModule } from "@/modules/onboarding/onboarding.module";
 import { PriceAlertsModule } from "@/modules/price-alerts/price-alerts.module";
 import { SimulationsModule } from "@/modules/simulations/simulations.module";
+import { SubscriptionsModule } from "@/modules/subscriptions/subscriptions.module";
 import { UsersModule } from "@/modules/users/users.module";
 
 /** Módulo raiz do processo HTTP. */
@@ -55,6 +56,7 @@ import { UsersModule } from "@/modules/users/users.module";
     ChatModule,
     CategoriesModule,
     InsightsModule,
+    SubscriptionsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
