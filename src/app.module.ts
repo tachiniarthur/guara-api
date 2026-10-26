@@ -28,6 +28,7 @@ import { MarketModule } from "@/modules/market/market.module";
 import { NotificationsModule } from "@/modules/notifications/notifications.module";
 import { OnboardingModule } from "@/modules/onboarding/onboarding.module";
 import { PriceAlertsModule } from "@/modules/price-alerts/price-alerts.module";
+import { ReportsModule } from "@/modules/reports/reports.module";
 import { SimulationsModule } from "@/modules/simulations/simulations.module";
 import { SubscriptionsModule } from "@/modules/subscriptions/subscriptions.module";
 import { UsersModule } from "@/modules/users/users.module";
@@ -63,6 +64,7 @@ import { UsersModule } from "@/modules/users/users.module";
     BudgetsModule,
     AnomaliesModule,
     DashboardModule,
+    ReportsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
