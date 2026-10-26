@@ -3,6 +3,7 @@ import { Logger } from "@nestjs/common";
 import type { Job } from "bullmq";
 import { ServiceDatabase } from "@/infra/database";
 import { QueueName, SpendingJob, type TransactionsSyncedJobData } from "@/infra/queue";
+import { BudgetsDetector } from "@/modules/budgets/budgets-detector";
 import { SubscriptionsDetector } from "@/modules/subscriptions/subscriptions-detector";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
 
@@ -20,6 +21,7 @@ export class SpendingProcessor extends WorkerHost {
     private readonly serviceDb: ServiceDatabase,
     private readonly transactions: TransactionsService,
     private readonly subscriptions: SubscriptionsDetector,
+    private readonly budgets: BudgetsDetector,
   ) {
     super();
   }
@@ -34,13 +36,16 @@ export class SpendingProcessor extends WorkerHost {
   }
 
   /** Roda os detectores para os lançamentos do job. */
-  async transactionsSynced(data: TransactionsSyncedJobData): Promise<{ subscriptions: unknown }> {
+  async transactionsSynced(
+    data: TransactionsSyncedJobData,
+  ): Promise<{ subscriptions: unknown; budgets: unknown }> {
     const { userId, transactionIds } = data;
     const subscriptions = await this.serviceDb.db.transaction(async (tx) => {
       const keys = await this.transactions.merchantKeysOf(tx, userId, transactionIds);
       return this.subscriptions.reevaluate(tx, userId, keys);
     });
-    this.logger.log({ userId, subscriptions }, "lançamentos sincronizados processados");
-    return { subscriptions };
+    const budgets = await this.serviceDb.db.transaction((tx) => this.budgets.check(tx, userId));
+    this.logger.log({ userId, subscriptions, budgets }, "lançamentos sincronizados processados");
+    return { subscriptions, budgets };
   }
 }

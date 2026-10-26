@@ -1,12 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import type { App } from "supertest/types";
-import { ServiceDatabase } from "@/infra/database";
-import { SpendingProcessor } from "@/modules/spending/spending.processor";
-import { SubscriptionsDetector } from "@/modules/subscriptions/subscriptions-detector";
-import { SubscriptionsRepository } from "@/modules/subscriptions/subscriptions.repository";
-import { TransactionsService } from "@/modules/transactions/transactions.service";
-import { createDevSeeder } from "./utils/dev-seed";
+import { createSpendingRig } from "./utils/spending";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
 interface SubscriptionBody {
@@ -24,41 +19,23 @@ describe("assinaturas (e2e)", () => {
   const users = createUserFactory();
   let app: INestApplication<App>;
   let auth: TestAuth;
-  let seeder: Awaited<ReturnType<typeof createDevSeeder>>;
-  let processor: SpendingProcessor;
+  let rig: Awaited<ReturnType<typeof createSpendingRig>>;
 
   beforeAll(async () => {
     ({ app, auth } = await createTestApp());
-    seeder = await createDevSeeder();
-    // O processor sem o worker do BullMQ: o teste chama o job direto, sem disputar a fila.
-    const transactions = new TransactionsService();
-    processor = new SpendingProcessor(
-      seeder.app.get(ServiceDatabase),
-      transactions,
-      new SubscriptionsDetector(transactions, new SubscriptionsRepository()),
-    );
+    rig = await createSpendingRig();
   });
 
   afterAll(async () => {
     await app?.close();
-    await seeder?.close();
+    await rig?.close();
     await users.cleanup();
   });
 
   /** Seed + os dois `transactions-synced`, como o sync faria. */
   async function seededUser() {
     const userId = await users.create();
-    const seed = await seeder.seed(userId);
-    await processor.transactionsSynced({
-      userId,
-      transactionIds: seed.historyIds,
-      firstSync: true,
-    });
-    await processor.transactionsSynced({
-      userId,
-      transactionIds: seed.recentIds,
-      firstSync: false,
-    });
+    await rig.seedAndSync(userId);
     const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
     const server = app.getHttpServer();
     return {
@@ -119,17 +96,7 @@ describe("assinaturas (e2e)", () => {
     });
 
     // Detecção de novo (outro sync): a ignorada continua ignorada; o nome dado continua.
-    const seed = await seeder.seed(userId);
-    await processor.transactionsSynced({
-      userId,
-      transactionIds: seed.recentIds,
-      firstSync: false,
-    });
-    await processor.transactionsSynced({
-      userId,
-      transactionIds: seed.historyIds,
-      firstSync: true,
-    });
+    await rig.seedAndSync(userId);
     const after = (await api.get("/v1/subscriptions").expect(200)).body.data as SubscriptionBody[];
     expect(after.some((item) => item.detectedName === "Spotify")).toBe(false);
     expect(after.find((item) => item.detectedName === "Netflix")?.name).toBe("Netflix da família");

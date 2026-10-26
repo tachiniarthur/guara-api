@@ -169,7 +169,7 @@ push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
 evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
-`price-alerts` (com `PriceAlertsWorkerModule` no worker), `insights` (gráficos e análises de gastos, E06), `subscriptions` (assinaturas, E07), `spending` (o
+`price-alerts` (com `PriceAlertsWorkerModule` no worker), `insights` (gráficos e análises de gastos, E06), `subscriptions` (assinaturas, E07), `budgets` (tetos de gasto e avisos, E08), `spending` (o
 processor único da fila `spending`, que chama os detectores de cada etapa), `connections`, `accounts` e `transactions` (contrato C1: tabelas, leitura,
 `setCategory`, o job `transactions-synced` e o seed de desenvolvimento), `categories` (lista global, regras do usuário e
 o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `simulations` (simulador e

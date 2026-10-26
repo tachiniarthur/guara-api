@@ -9,7 +9,12 @@
  */
 import { formatBRL } from "../money/money";
 
-export const NOTIFICATION_TYPES = ["price_alert_triggered", "test"] as const;
+export const NOTIFICATION_TYPES = [
+  "price_alert_triggered",
+  "test",
+  "budget_threshold_reached",
+  "budget_exceeded",
+] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
 export const NOTIFICATION_CHANNELS = ["push", "email"] as const;
@@ -28,7 +33,24 @@ export interface NotificationData {
     priceCents: number;
   };
   test: Record<string, never>;
+  /** Gasto do mês chegou numa faixa de aviso do teto (80%). */
+  budget_threshold_reached: BudgetNoticeData;
+  /** Gasto do mês passou do teto (100%). */
+  budget_exceeded: BudgetNoticeData;
 }
+
+export type BudgetNoticeData = {
+  budgetId: string;
+  /** `null` = teto total do mês. */
+  categoryId: string | null;
+  /** Nome pt-BR da categoria ("Alimentação"); `null` no teto total. */
+  categoryName: string | null;
+  /** YYYY-MM. */
+  month: string;
+  band: number;
+  spentCents: number;
+  limitCents: number;
+};
 
 export interface RenderedNotification {
   title: string;
@@ -57,6 +79,13 @@ function email(subject: string, paragraphs: string[], footer: string) {
   return { subject, text, html };
 }
 
+const budgetLabel = (data: BudgetNoticeData) =>
+  data.categoryName ? `o teto de ${data.categoryName}` : "o teto do mês";
+
+const BUDGET_EMAIL_FOOTER =
+  "Você recebeu este e-mail porque criou tetos de gasto no Guará. Para parar, desligue os " +
+  "avisos de tetos nas configurações do app.";
+
 export const NOTIFICATION_TEMPLATES: { [T in NotificationType]: NotificationTemplate<T> } = {
   price_alert_triggered: {
     category: "price_alerts",
@@ -75,6 +104,46 @@ export const NOTIFICATION_TEMPLATES: { [T in NotificationType]: NotificationTemp
           [body, "Abra o Guará para ver o ativo e decidir o que fazer."],
           "Você recebeu este e-mail porque ativou alertas de preço no Guará. Para parar, " +
             "desligue os avisos por e-mail nas configurações do app.",
+        ),
+      };
+    },
+  },
+  budget_threshold_reached: {
+    category: "budget_alerts",
+    channels: ["push", "email"],
+    render(data) {
+      const label = budgetLabel(data);
+      const title = `Você já usou ${data.band}% d${label}`;
+      const body =
+        `Gastou ${formatBRL(data.spentCents)} de ${formatBRL(data.limitCents)} neste mês. ` +
+        `Faltam ${formatBRL(Math.max(data.limitCents - data.spentCents, 0))}.`;
+      return {
+        title,
+        body,
+        email: email(
+          title,
+          [body, "Abra o Guará para ver onde foi o dinheiro."],
+          BUDGET_EMAIL_FOOTER,
+        ),
+      };
+    },
+  },
+  budget_exceeded: {
+    category: "budget_alerts",
+    channels: ["push", "email"],
+    render(data) {
+      const label = budgetLabel(data);
+      const title = `Você passou d${label}`;
+      const body =
+        `Gastou ${formatBRL(data.spentCents)} neste mês, ` +
+        `${formatBRL(data.spentCents - data.limitCents)} acima de ${formatBRL(data.limitCents)}.`;
+      return {
+        title,
+        body,
+        email: email(
+          title,
+          [body, "Abra o Guará para ver onde foi o dinheiro."],
+          BUDGET_EMAIL_FOOTER,
         ),
       };
     },

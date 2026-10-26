@@ -127,6 +127,13 @@
       "when": 1793021175314,
       "tag": "0017_subscriptions",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793021553254,
+      "tag": "0018_budgets",
+      "breakpoints": true
     }
   ]
 }

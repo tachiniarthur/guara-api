@@ -71,7 +71,10 @@ export const notifications = pgTable(
     index("notifications_unread_idx")
       .on(t.userId)
       .where(sql`${t.readAt} is null`),
-    check("notifications_type_check", sql`${t.type} in ('price_alert_triggered', 'test')`),
+    check(
+      "notifications_type_check",
+      sql`${t.type} in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded')`,
+    ),
     ...ownerPolicies("notifications", t.userId),
   ],
 ).enableRLS();
