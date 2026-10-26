@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, eq, ne } from "drizzle-orm";
+import { and, asc, eq, ne, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
 const { bankAccounts, bankConnections } = schema;
@@ -43,7 +43,13 @@ export class AccountsService {
       .from(bankAccounts)
       .innerJoin(bankConnections, eq(bankConnections.id, bankAccounts.connectionId))
       .where(and(eq(bankAccounts.userId, userId), ne(bankConnections.status, "revoked")))
-      .orderBy(asc(bankAccounts.createdAt), asc(bankAccounts.id));
+      // Contas antes dos cartões; a ordem não depende do horário de criação (o sync cria várias
+      // na mesma transação).
+      .orderBy(
+        sql`case ${bankAccounts.type} when 'checking' then 1 when 'savings' then 2 else 3 end`,
+        asc(bankAccounts.name),
+        asc(bankAccounts.id),
+      );
     if (rows.length === 0) return null;
     const accounts = rows.map(({ account }) => ({
       id: account.id,
