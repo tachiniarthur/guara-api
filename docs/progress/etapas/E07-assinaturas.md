@@ -1,6 +1,6 @@
 # E07: Assinaturas recorrentes
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-subscriptions`

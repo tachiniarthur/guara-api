@@ -1,6 +1,6 @@
 # E08: Tetos de gasto (orçamentos) e avisos
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-budgets`

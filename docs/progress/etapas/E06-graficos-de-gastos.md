@@ -1,6 +1,6 @@
 # E06: Gráficos e análises de gastos
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-insights`

@@ -1,6 +1,6 @@
 # E15: Integração FIPE
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-fipe`
