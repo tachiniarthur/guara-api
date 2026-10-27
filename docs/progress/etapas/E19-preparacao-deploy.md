@@ -26,6 +26,11 @@ edita este arquivo. Ao concluir, preencha as seções abaixo e o PR da etapa lev
 - **CI com e2e**: job `e2e` no `ci.yml` sobe o Supabase local e o Redis no runner, migra e roda o
   `pnpm test:e2e` (verde no GitHub desde 27/10/2026).
 
+- **Conexões do Redis**: todas as filas de um processo usam uma conexão só (`QueueConnection`);
+  cada worker abre só a sua bloqueante. Eram 34 conexões por processo e o Redis gratuito do Render
+  aceita 50: no deploy, com duas versões no ar, ele derrubava conexões (`ECONNRESET`/`EPIPE`) e o
+  deploy expirava. Agora são 12.
+
 ## Decisões tomadas sem perguntar
 
 - Região Virgínia (não há América do Sul no Render; é a mais perto do Supabase de São Paulo).

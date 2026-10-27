@@ -1,6 +1,6 @@
 import { BullModule } from "@nestjs/bullmq";
 import { Global, Module } from "@nestjs/common";
-import { AppConfig } from "@/config";
+import { QueueConnection, QueueConnectionModule } from "./queue-connection";
 import { QueueName } from "./queue-names";
 import { DEFAULT_JOB_OPTIONS } from "./queue.options";
 import { SystemQueueProducer } from "./system.producer";
@@ -15,9 +15,10 @@ const queues = Object.values(QueueName).map((name) => ({ name }));
 @Module({
   imports: [
     BullModule.forRootAsync({
-      inject: [AppConfig],
-      useFactory: (config: AppConfig) => ({
-        connection: { url: config.get("REDIS_URL"), connectionName: "guara-api:queue" },
+      imports: [QueueConnectionModule],
+      inject: [QueueConnection],
+      useFactory: (queue: QueueConnection) => ({
+        connection: queue.client,
         prefix: "guara",
         defaultJobOptions: DEFAULT_JOB_OPTIONS,
       }),
