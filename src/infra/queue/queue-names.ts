@@ -8,6 +8,8 @@ export const QueueName = {
   NOTIFICATIONS: "notifications",
   PORTFOLIO: "portfolio",
   SPENDING: "spending",
+  REPORTS: "reports",
+  CONNECTIONS: "connections",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -55,7 +57,14 @@ export const SpendingJob = {
    * processors desta fila.
    */
   TRANSACTIONS_SYNCED: "transactions-synced",
+  /** Reaplica uma regra de categorização nos lançamentos dos últimos 90 dias (E05). */
+  APPLY_CATEGORY_RULE: "apply-category-rule",
 } as const;
+
+export interface ApplyCategoryRuleJobData {
+  userId: string;
+  ruleId: string;
+}
 
 export interface TransactionsSyncedJobData {
   userId: string;
@@ -63,3 +72,20 @@ export interface TransactionsSyncedJobData {
   /** Primeira sincronização da conexão (histórico): detectores de aviso ignoram. */
   firstSync: boolean;
 }
+
+export const ReportsJob = {
+  /** Gera o arquivo de um pedido de relatório e grava no Storage. jobId = id do pedido. */
+  GENERATE: "generate-report",
+  /** Apaga do Storage os arquivos vencidos (7 dias) e marca os pedidos como `expired`. */
+  PURGE_EXPIRED: "purge-expired-reports",
+} as const;
+
+export interface GenerateReportJobData {
+  userId: string;
+  exportId: string;
+}
+
+export const ConnectionsJob = {
+  /** Marca as conexões com consentimento vencendo ou vencido e avisa o usuário (E11). */
+  CHECK_CONSENTS: "check-consent-expiry",
+} as const;

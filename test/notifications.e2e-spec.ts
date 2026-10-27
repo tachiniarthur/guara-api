@@ -131,6 +131,7 @@ describe("aparelhos e preferências de aviso (e2e)", () => {
         emailEnabled: true,
         budgetAlertsEnabled: true,
         priceAlertsEnabled: true,
+        unusualSpendingAlertsEnabled: true,
         updatedAt: expect.any(String),
       });
 

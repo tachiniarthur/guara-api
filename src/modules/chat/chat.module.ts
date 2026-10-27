@@ -5,8 +5,7 @@ import { ChatRepository } from "./chat.repository";
 import { ChatService } from "./chat.service";
 
 /**
- * Chat com os assistentes (Capivara, Pacu, Caramelo, Onça; Tamanduá e Quero-quero ainda
- * indisponíveis). As tools vêm do `ToolRegistry`, registradas por cada módulo de domínio.
+ * Chat com os seis assistentes (Capivara, Pacu, Caramelo, Onça, Tamanduá e Quero-quero). As tools vêm do `ToolRegistry`, registradas por cada módulo de domínio.
  */
 @Module({
   controllers: [ChatController],

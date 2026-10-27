@@ -8,6 +8,11 @@ export type AccountType = "checking" | "savings" | "credit_card";
 
 export interface AccountBalance {
   id: string;
+  connectionId: string;
+  /** Status da conexão (`active`, `expiring`, `expired`, `error`; revogadas ficam de fora). */
+  connectionStatus: string;
+  /** Última sincronização da conexão (ISO); `null` se nunca sincronizou. */
+  lastSyncedAt: string | null;
   type: AccountType;
   name: string;
   institutionName: string;
@@ -39,7 +44,11 @@ const sumOrNull = (values: Array<number | null>) =>
 export class AccountsService {
   async balances(db: DbExecutor, userId: string): Promise<AccountBalances | null> {
     const rows = await db
-      .select({ account: bankAccounts })
+      .select({
+        account: bankAccounts,
+        connectionStatus: bankConnections.status,
+        lastSyncedAt: bankConnections.lastSyncedAt,
+      })
       .from(bankAccounts)
       .innerJoin(bankConnections, eq(bankConnections.id, bankAccounts.connectionId))
       .where(and(eq(bankAccounts.userId, userId), ne(bankConnections.status, "revoked")))
@@ -51,8 +60,11 @@ export class AccountsService {
         asc(bankAccounts.id),
       );
     if (rows.length === 0) return null;
-    const accounts = rows.map(({ account }) => ({
+    const accounts = rows.map(({ account, connectionStatus, lastSyncedAt }) => ({
       id: account.id,
+      connectionId: account.connectionId,
+      connectionStatus,
+      lastSyncedAt: lastSyncedAt?.toISOString() ?? null,
       type: account.type as AccountType,
       name: account.name,
       institutionName: account.institutionName,

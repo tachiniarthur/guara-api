@@ -3,6 +3,7 @@ import { CategoriesController } from "./categories.controller";
 import { CategoriesRepository } from "./categories.repository";
 import { CategoriesService } from "./categories.service";
 import { CategorizationService } from "./categorization.service";
+import { CategoryTreeService } from "./category-tree.service";
 import { CategoryRulesController } from "./category-rules.controller";
 import { CategoryRulesRepository } from "./category-rules.repository";
 import { CategoryRulesService } from "./category-rules.service";
@@ -17,9 +18,10 @@ import { CategoryRulesService } from "./category-rules.service";
     CategoriesService,
     CategoriesRepository,
     CategorizationService,
+    CategoryTreeService,
     CategoryRulesService,
     CategoryRulesRepository,
   ],
-  exports: [CategoriesService, CategoryRulesService, CategorizationService],
+  exports: [CategoriesService, CategoryRulesService, CategorizationService, CategoryTreeService],
 })
 export class CategoriesModule {}

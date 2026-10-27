@@ -1,0 +1,111 @@
+import { z } from "zod";
+import { percentSchema } from "./investor-profile.schema";
+import { cursorPageSchema, cursorPaginationQuerySchema } from "./pagination.schema";
+
+const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM");
+const cents = z.number().int();
+
+/** Lançamento como as rotas de gastos mostram (sem campos internos do provedor). */
+export const spendingTransactionSchema = z.object({
+  id: z.uuid(),
+  accountId: z.uuid(),
+  occurredOn: z.iso.date(),
+  occurredAt: z.iso.datetime().nullable(),
+  amountCents: cents.describe("Sempre positivo; o sentido vem de `direction`"),
+  direction: z.enum(["debit", "credit"]),
+  kind: z.enum([
+    "purchase",
+    "transfer_own",
+    "card_bill_payment",
+    "refund",
+    "fee",
+    "income",
+    "other",
+  ]),
+  description: z.string(),
+  merchantName: z.string().nullable(),
+  categoryId: z.string().nullable(),
+  categorySource: z.enum(["rule", "provider", "keyword", "manual"]).nullable(),
+});
+export type SpendingTransaction = z.output<typeof spendingTransactionSchema>;
+
+export const spendingMonthQuerySchema = z.object({
+  month: month.optional().describe("Padrão: o mês atual (São Paulo)"),
+});
+export type SpendingMonthQuery = z.output<typeof spendingMonthQuerySchema>;
+
+/** `GET /v1/insights/spending`: para onde foi o dinheiro no mês. */
+export const spendingSummaryResponseSchema = z.object({
+  month,
+  /** `false` sem nenhuma conta conectada: os totais vêm `null`, não zero. */
+  hasAccounts: z.boolean(),
+  spentCents: cents.nullable().describe("Compras, tarifas e outros débitos, menos estornos"),
+  incomeCents: cents.nullable(),
+  balanceCents: cents.nullable().describe("Receita − gasto"),
+  categories: z.array(
+    z.object({
+      categoryId: z.string().nullable().describe("null = sem categoria"),
+      name: z.string(),
+      spentCents: cents,
+      count: z.number().int(),
+      sharePct: percentSchema.nullable().describe("Parte do gasto do mês"),
+      averageCents: cents
+        .nullable()
+        .describe("Média dos 3 meses anteriores; null sem esse histórico"),
+      changePct: percentSchema.nullable().describe("Contra a média dos 3 meses anteriores"),
+      subcategories: z.array(
+        z.object({ categoryId: z.string(), name: z.string(), spentCents: cents }),
+      ),
+    }),
+  ),
+  topMerchants: z.array(
+    z.object({
+      merchantKey: z.string(),
+      merchantName: z.string(),
+      spentCents: cents,
+      count: z.number().int(),
+    }),
+  ),
+});
+export type SpendingSummaryResponse = z.output<typeof spendingSummaryResponseSchema>;
+
+export const spendingMonthlyQuerySchema = z.object({
+  months: z.coerce.number().int().min(1).max(24).default(12),
+});
+export type SpendingMonthlyQuery = z.output<typeof spendingMonthlyQuerySchema>;
+
+/** `GET /v1/insights/spending/monthly`: gasto e receita mês a mês, do mais antigo ao atual. */
+export const spendingMonthlyResponseSchema = z.object({
+  hasAccounts: z.boolean(),
+  months: z.array(
+    z.object({
+      month,
+      spentCents: cents.nullable(),
+      incomeCents: cents.nullable(),
+      balanceCents: cents.nullable(),
+    }),
+  ),
+});
+export type SpendingMonthlyResponse = z.output<typeof spendingMonthlyResponseSchema>;
+
+export const spendingCategoryParamSchema = z.object({
+  id: z
+    .string()
+    .regex(/^[a-z][a-z_]*$/)
+    .describe("Id da categoria, ou `uncategorized` para os sem categoria"),
+});
+
+export const spendingCategoryQuerySchema = cursorPaginationQuerySchema.extend(
+  spendingMonthQuerySchema.shape,
+);
+export type SpendingCategoryQuery = z.output<typeof spendingCategoryQuerySchema>;
+
+/** `GET /v1/insights/spending/categories/:id`: os lançamentos da categoria no mês. */
+export const spendingCategoryResponseSchema = z.object({
+  categoryId: z.string().nullable(),
+  name: z.string(),
+  month,
+  spentCents: cents.nullable().describe("null sem conta conectada"),
+  transactions: cursorPageSchema(spendingTransactionSchema),
+});
+export type SpendingCategoryResponse = z.output<typeof spendingCategoryResponseSchema>;

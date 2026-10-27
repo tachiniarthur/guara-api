@@ -42,7 +42,7 @@ export function isUpstreamError(
 export const isRetryableUpstreamError = (error: unknown): boolean =>
   isUpstreamError(error, "unavailable", "rate_limited");
 
-function kindOf(status: number): UpstreamErrorKind {
+export function kindOf(status: number): UpstreamErrorKind {
   if (status === 401) return "auth";
   if (status === 403) return "plan";
   if (status === 404) return "not_found";

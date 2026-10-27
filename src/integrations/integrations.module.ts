@@ -8,6 +8,8 @@ import { FipeClient, NotImplementedFipeClient } from "./fipe/fipe.client";
 import { type FetchFn, HTTP_FETCH, refuseFetch } from "./http";
 import { MalvoClient, NotImplementedMalvoClient } from "./malvo/malvo.client";
 import { HttpPushClient, PushClient } from "./push/push.client";
+import { StorageClient, SupabaseStorageClient } from "./storage/storage.client";
+import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-admin.client";
 
 /**
  * Clients de serviços externos. A classe abstrata é o token de injeção: módulos dependem de
@@ -33,6 +35,8 @@ import { HttpPushClient, PushClient } from "./push/push.client";
     { provide: FipeClient, useClass: NotImplementedFipeClient },
     { provide: PushClient, useClass: HttpPushClient },
     { provide: EmailClient, useClass: HttpEmailClient },
+    { provide: StorageClient, useClass: SupabaseStorageClient },
+    { provide: AuthAdminClient, useClass: SupabaseAuthAdminClient },
   ],
   exports: [
     HTTP_FETCH,
@@ -43,6 +47,8 @@ import { HttpPushClient, PushClient } from "./push/push.client";
     FipeClient,
     PushClient,
     EmailClient,
+    StorageClient,
+    AuthAdminClient,
   ],
 })
 export class IntegrationsModule {}

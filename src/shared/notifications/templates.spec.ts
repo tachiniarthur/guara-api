@@ -24,6 +24,57 @@ describe("templates de notificação", () => {
     expect(sell.title).toBe("VALE3 chegou ao seu preço de venda");
   });
 
+  it("avisos de teto: faixa e estouro, por categoria e do mês", () => {
+    const data = {
+      budgetId: "b",
+      categoryId: "food",
+      categoryName: "Alimentação",
+      month: "2026-10",
+      band: 80,
+      spentCents: 82_000,
+      limitCents: 100_000,
+    };
+    const warning = renderNotification("budget_threshold_reached", data);
+    expect(warning.title).toBe("Você já usou 80% do teto de Alimentação");
+    expect(warning.body).toBe("Gastou R$ 820,00 de R$ 1.000,00 neste mês. Faltam R$ 180,00.");
+    expect(warning.email!.text).toContain("tetos de gasto");
+
+    const exceeded = renderNotification("budget_exceeded", {
+      ...data,
+      categoryId: null,
+      categoryName: null,
+      band: 100,
+      spentCents: 112_500,
+    });
+    expect(exceeded.title).toBe("Você passou do teto do mês");
+    expect(exceeded.body).toBe("Gastou R$ 1.125,00 neste mês, R$ 125,00 acima de R$ 1.000,00.");
+  });
+
+  it("compra fora do padrão: o motivo mais forte vai no texto", () => {
+    const rendered = renderNotification("unusual_transaction", {
+      transactionId: "t",
+      reasons: ["night", "amount"],
+      amountCents: 8_900,
+      merchantName: "iFood",
+      categoryName: "Alimentação",
+      occurredOn: "2026-10-23",
+    });
+    expect(rendered.title).toBe("Compra fora do padrão: R$ 89,00 em iFood");
+    expect(rendered.body).toBe(
+      "Foi de madrugada, horário em que você não costuma comprar. Foi você? Responda no app.",
+    );
+    const pet = renderNotification("unusual_transaction", {
+      transactionId: "t",
+      reasons: ["new_category"],
+      amountCents: 45_000,
+      merchantName: null,
+      categoryName: "Pets",
+      occurredOn: "2026-10-18",
+    });
+    expect(pet.title).toBe("Compra fora do padrão: R$ 450,00");
+    expect(pet.body).toContain("primeira compra em Pets em 6 meses");
+  });
+
   it("escapa HTML no e-mail", () => {
     const rendered = renderNotification("price_alert_triggered", {
       alertId: "a",

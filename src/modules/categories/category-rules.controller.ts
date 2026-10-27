@@ -9,6 +9,7 @@ import {
   categoryRuleListResponseSchema,
   categoryRuleSchema,
   createCategoryRuleRequestSchema,
+  applyCategoryRuleResponseSchema,
   updateCategoryRuleRequestSchema,
 } from "@/shared/schemas";
 import { CategoryRulesService } from "./category-rules.service";
@@ -18,6 +19,7 @@ class CategoryRuleListDto extends createZodDto(categoryRuleListResponseSchema) {
 class CategoryRuleIdParamDto extends createZodDto(categoryRuleIdParamSchema) {}
 class CreateCategoryRuleDto extends createZodDto(createCategoryRuleRequestSchema) {}
 class UpdateCategoryRuleDto extends createZodDto(updateCategoryRuleRequestSchema) {}
+class ApplyRuleDto extends createZodDto(applyCategoryRuleResponseSchema) {}
 
 @ApiTags("categories")
 @Controller("category-rules")
@@ -54,6 +56,20 @@ export class CategoryRulesController {
     @Body() body: UpdateCategoryRuleDto,
   ): Promise<CategoryRule> {
     return this.rules.update(userId, params.id, body);
+  }
+
+  @Post(":id/apply")
+  @HttpCode(202)
+  @ApiOperation({
+    summary: "Reaplica a regra nos lançamentos dos últimos 90 dias",
+    description: "Roda num job; categoria escolhida à mão nunca muda.",
+  })
+  @ZodResponse({ status: 202, type: ApplyRuleDto })
+  apply(
+    @CurrentUser() userId: string,
+    @Param() params: CategoryRuleIdParamDto,
+  ): Promise<{ queued: true }> {
+    return this.rules.apply(userId, params.id);
   }
 
   @Delete(":id")

@@ -27,6 +27,7 @@ function settings(overrides: Partial<NotificationSettingsRow> = {}): Notificatio
     emailEnabled: true,
     budgetAlertsEnabled: true,
     priceAlertsEnabled: true,
+    unusualSpendingAlertsEnabled: true,
     createdAt: NOW,
     updatedAt: NOW,
     ...overrides,
@@ -88,6 +89,7 @@ describe("NotificationsService", () => {
       emailEnabled: true,
       budgetAlertsEnabled: true,
       priceAlertsEnabled: true,
+      unusualSpendingAlertsEnabled: true,
       updatedAt: NOW.toISOString(),
     });
   });

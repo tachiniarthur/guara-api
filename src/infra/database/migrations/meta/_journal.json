@@ -120,6 +120,48 @@
       "when": 1793018494518,
       "tag": "0016_banking",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793021175314,
+      "tag": "0017_subscriptions",
+      "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793021553254,
+      "tag": "0018_budgets",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793022054922,
+      "tag": "0019_anomalies",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793034419642,
+      "tag": "0020_report_exports",
+      "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1793037951509,
+      "tag": "0021_transaction_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1793038261947,
+      "tag": "0022_consent_notifications",
+      "breakpoints": true
     }
   ]
 }

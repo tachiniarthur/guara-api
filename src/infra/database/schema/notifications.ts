@@ -40,6 +40,9 @@ export const notificationSettings = pgTable(
     emailEnabled: boolean("email_enabled").notNull().default(true),
     budgetAlertsEnabled: boolean("budget_alerts_enabled").notNull().default(true),
     priceAlertsEnabled: boolean("price_alerts_enabled").notNull().default(true),
+    unusualSpendingAlertsEnabled: boolean("unusual_spending_alerts_enabled")
+      .notNull()
+      .default(true),
     ...timestamps,
   },
   (t) => ownerPolicies("notification_settings", t.userId),
@@ -71,7 +74,10 @@ export const notifications = pgTable(
     index("notifications_unread_idx")
       .on(t.userId)
       .where(sql`${t.readAt} is null`),
-    check("notifications_type_check", sql`${t.type} in ('price_alert_triggered', 'test')`),
+    check(
+      "notifications_type_check",
+      sql`${t.type} in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded', 'unusual_transaction', 'report_ready', 'consent_expiring', 'consent_expired')`,
+    ),
     ...ownerPolicies("notifications", t.userId),
   ],
 ).enableRLS();

@@ -25,6 +25,8 @@ import postgres from "postgres";
  * precisa de uma justificativa: a linha nunca é alterada depois de gravada.
  */
 const UPDATED_AT_EXEMPT: Record<string, string> = {
+  budget_notices:
+    "aviso de teto enviado (um por teto, mês e faixa): nunca muda depois de gravado; guara_api só tem SELECT",
   investor_profile_assessments:
     "histórico de suitability: refazer o questionário grava uma linha nova; guara_api só tem SELECT e INSERT",
   investment_movements:

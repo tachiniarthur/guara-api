@@ -9,6 +9,7 @@ import {
   type SimulationDefaultsResponse,
   type SimulationListResponse,
   type SimulationRun,
+  type SpendingSuggestionsResponse,
   createSimulationRequestSchema,
   runSimulationRequestSchema,
   savedSimulationSchema,
@@ -16,11 +17,13 @@ import {
   simulationIdParamSchema,
   simulationListResponseSchema,
   simulationRunSchema,
+  spendingSuggestionsResponseSchema,
   updateSimulationRequestSchema,
 } from "@/shared/schemas";
 import { SimulationsService } from "./simulations.service";
 
 class SimulationDefaultsDto extends createZodDto(simulationDefaultsResponseSchema) {}
+class SpendingSuggestionsDto extends createZodDto(spendingSuggestionsResponseSchema) {}
 class UpdateSimulationDto extends createZodDto(updateSimulationRequestSchema) {}
 class SimulationListDto extends createZodDto(simulationListResponseSchema) {}
 class SimulationIdParamDto extends createZodDto(simulationIdParamSchema) {}
@@ -54,6 +57,17 @@ export class SimulationsController {
   @ZodResponse({ type: SimulationDefaultsDto })
   defaults(@CurrentUser() userId: string): Promise<SimulationDefaultsResponse> {
     return this.simulations.defaults(userId);
+  }
+
+  @Get("spending-suggestions")
+  @ApiOperation({
+    summary: 'Gastos do usuário para o modo "cortar um gasto"',
+    description:
+      "As maiores categorias pela média dos 3 meses anteriores e as assinaturas ativas. No modo de corte, mande `source` em vez do valor para usar um deles.",
+  })
+  @ZodResponse({ type: SpendingSuggestionsDto })
+  spendingSuggestions(@CurrentUser() userId: string): Promise<SpendingSuggestionsResponse> {
+    return this.simulations.spendingSuggestions(userId);
   }
 
   @Post("run")

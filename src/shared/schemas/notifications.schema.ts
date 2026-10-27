@@ -40,6 +40,7 @@ export const notificationSettingsSchema = z.object({
   emailEnabled: z.boolean(),
   budgetAlertsEnabled: z.boolean(),
   priceAlertsEnabled: z.boolean(),
+  unusualSpendingAlertsEnabled: z.boolean(),
   updatedAt: z.iso.datetime(),
 });
 export type NotificationSettingsResponse = z.output<typeof notificationSettingsSchema>;
@@ -51,6 +52,7 @@ export const updateNotificationSettingsRequestSchema = z
     emailEnabled: z.boolean().optional(),
     budgetAlertsEnabled: z.boolean().optional(),
     priceAlertsEnabled: z.boolean().optional(),
+    unusualSpendingAlertsEnabled: z.boolean().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: "envie ao menos um campo" });
 export type UpdateNotificationSettingsRequest = z.output<

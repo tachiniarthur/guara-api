@@ -1,6 +1,9 @@
+import { InjectQueue } from "@nestjs/bullmq";
 import { Injectable } from "@nestjs/common";
+import type { Queue } from "bullmq";
 import { AppException } from "@/common/errors";
 import { Database, type DbExecutor } from "@/infra/database";
+import { type ApplyCategoryRuleJobData, QueueName, SpendingJob } from "@/infra/queue";
 import { normalizeText } from "@/shared/categories";
 import type {
   CategoryRule,
@@ -65,6 +68,7 @@ export class CategoryRulesService {
     private readonly database: Database,
     private readonly repository: CategoryRulesRepository,
     private readonly categories: CategoriesRepository,
+    @InjectQueue(QueueName.SPENDING) private readonly queue: Queue,
   ) {}
 
   async list(userId: string): Promise<CategoryRuleListResponse> {
@@ -126,6 +130,42 @@ export class CategoryRulesService {
       if (isDuplicate(error)) throw duplicate();
       throw error;
     }
+  }
+
+  /**
+   * Pede para reaplicar a regra nos lançamentos dos últimos 90 dias (num job). Escolha feita à
+   * mão nunca muda.
+   */
+  async apply(userId: string, id: string): Promise<{ queued: true }> {
+    const row = await this.database.withUser(userId, (tx) => this.repository.find(tx, userId, id));
+    if (!row) throw AppException.notFound("Não encontramos essa regra.");
+    await this.queue.add(SpendingJob.APPLY_CATEGORY_RULE, {
+      userId,
+      ruleId: id,
+    } satisfies ApplyCategoryRuleJobData);
+    return { queued: true };
+  }
+
+  /**
+   * "Aplicar aos próximos" da correção de um lançamento (E04): a regra geral (sem conta nem
+   * faixa) do estabelecimento passa a apontar para a categoria; cria se não existir.
+   */
+  async upsertMerchantRule(
+    userId: string,
+    merchantName: string,
+    categoryId: string,
+  ): Promise<CategoryRule> {
+    const pattern = normalizedPattern(merchantName);
+    const existing = (await this.list(userId)).data.find(
+      (rule) =>
+        rule.matchType === "merchant" &&
+        rule.pattern === pattern &&
+        rule.accountId === null &&
+        rule.minAmountCents === null &&
+        rule.maxAmountCents === null,
+    );
+    if (existing) return this.update(userId, existing.id, { categoryId });
+    return this.create(userId, { categoryId, matchType: "merchant", pattern });
   }
 
   async remove(userId: string, id: string): Promise<void> {

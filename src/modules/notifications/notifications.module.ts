@@ -7,7 +7,10 @@ import { NotificationsRepository } from "./notifications.repository";
 import { NotificationsService } from "./notifications.service";
 import { Notifier } from "./notifier.service";
 
-/** Aparelhos (push), preferências de aviso e inbox. `Notifier` é o `notify()` dos outros módulos. */
+/**
+ * Aparelhos (push), preferências de aviso e inbox. `Notifier` é o `notify()` dos outros módulos;
+ * o `InboxService` dá a contagem de não lidas para o painel.
+ */
 @Module({
   controllers: [NotificationsController, InboxController],
   providers: [
@@ -17,6 +20,6 @@ import { Notifier } from "./notifier.service";
     InboxRepository,
     Notifier,
   ],
-  exports: [NotificationsService, Notifier],
+  exports: [NotificationsService, Notifier, InboxService],
 })
 export class NotificationsModule {}

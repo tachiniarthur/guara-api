@@ -3,8 +3,11 @@ import { z } from "zod";
 import { AppException } from "@/common/errors";
 import { RETURN_BY_HORIZON } from "@/config/simulations.config";
 import { Database } from "@/infra/database";
+import { InsightsService } from "@/modules/insights/insights.service";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { MarketService } from "@/modules/market/market.service";
+import { SubscriptionsService } from "@/modules/subscriptions/subscriptions.service";
+import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type {
   CreateSimulationRequest,
   GoalResolvedInput,
@@ -16,6 +19,7 @@ import type {
   SimulationListResponse,
   SimulationRun,
   SpendingCutResolvedInput,
+  SpendingSuggestionsResponse,
 } from "@/shared/schemas";
 import {
   type Assumptions,
@@ -41,6 +45,7 @@ import {
   simulateGoal,
   simulateRetirement,
   simulateSpendingCut,
+  spendingCutSourceNote,
   spendingCutSummary,
 } from "@/shared/simulations";
 import { type SimulationRow, SimulationsRepository } from "./simulations.repository";
@@ -60,6 +65,11 @@ const storedAssumptionsSchema = z.object({
   longTermRealReturnPct: z.string().nullable().default(null),
 });
 type StoredAssumptions = z.output<typeof storedAssumptionsSchema>;
+
+/** Categorias e assinaturas sugeridas no modo de corte. PROVISÓRIO. */
+const SPENDING_SUGGESTIONS = 5;
+/** Meses completos na média da categoria. PROVISÓRIO. */
+const AVERAGE_MONTHS = 3;
 
 const storedInputSchemas = {
   retirement: z.object({
@@ -81,6 +91,11 @@ const storedInputSchemas = {
     monthlyAmountCents: z.number().int(),
     months: z.number().int(),
     description: z.string().nullable(),
+    // Simulações salvas antes da E16 não têm origem.
+    source: z
+      .object({ type: z.enum(["category", "subscription"]), id: z.string(), label: z.string() })
+      .nullable()
+      .default(null),
   }),
 } satisfies Record<SimulationKind, z.ZodType>;
 
@@ -159,7 +174,9 @@ function compute(run: ResolvedRun, stored: StoredAssumptions): SimulationRun {
           result,
           ...common,
           summary: spendingCutSummary(result),
-          sourceNote: SPENDING_CUT_SOURCE_NOTE,
+          sourceNote: run.input.source
+            ? spendingCutSourceNote(run.input.source)
+            : SPENDING_CUT_SOURCE_NOTE,
         };
       }
     }
@@ -184,6 +201,8 @@ export class SimulationsService {
     private readonly repository: SimulationsRepository,
     private readonly market: MarketService,
     private readonly investments: InvestmentsService,
+    private readonly insights: InsightsService,
+    private readonly subscriptions: SubscriptionsService,
   ) {}
 
   async defaults(userId: string, now = new Date()): Promise<SimulationDefaultsResponse> {
@@ -366,6 +385,110 @@ export class SimulationsService {
     return { run, assumptions };
   }
 
+  /**
+   * Sugestões do modo "cortar um gasto" (E16): as maiores categorias pela média dos 3 meses
+   * anteriores e as assinaturas ativas. Sem conta conectada, listas vazias.
+   */
+  async spendingSuggestions(
+    userId: string,
+    now = new Date(),
+  ): Promise<SpendingSuggestionsResponse> {
+    const averages = await this.categoryAverages(userId, now);
+    const subscriptions = await this.subscriptions.list(userId, { status: "active" }, now);
+    return {
+      hasAccounts: averages !== null,
+      categories: (averages ?? [])
+        .filter((item) => item.monthlyAverageCents > 0)
+        .slice(0, SPENDING_SUGGESTIONS),
+      subscriptions: subscriptions.data
+        .map((item) => ({
+          subscriptionId: item.id,
+          name: item.name,
+          monthlyAmountCents: item.monthlyAmountCents,
+        }))
+        .sort((a, b) => b.monthlyAmountCents - a.monthlyAmountCents)
+        .slice(0, SPENDING_SUGGESTIONS),
+    };
+  }
+
+  /**
+   * Média por mês de cada categoria nos 3 meses completos antes do atual, da maior à menor.
+   * `null` sem conta conectada.
+   */
+  private async categoryAverages(
+    userId: string,
+    now: Date,
+  ): Promise<Array<{ categoryId: string; name: string; monthlyAverageCents: number }> | null> {
+    const firstOfMonth = `${dayKeyInSaoPaulo(now).slice(0, 7)}-01`;
+    const totals = new Map<string, { name: string; cents: number }>();
+    for (let back = AVERAGE_MONTHS; back >= 1; back -= 1) {
+      const month = addMonthsToDayKey(firstOfMonth, -back).slice(0, 7);
+      const summary = await this.insights.spending(userId, month, now);
+      if (!summary.hasAccounts) return null;
+      for (const category of summary.categories) {
+        if (!category.categoryId) continue;
+        const total = totals.get(category.categoryId) ?? { name: category.name, cents: 0 };
+        total.cents += category.spentCents;
+        totals.set(category.categoryId, total);
+      }
+    }
+    return [...totals.entries()]
+      .map(([categoryId, total]) => ({
+        categoryId,
+        name: total.name,
+        monthlyAverageCents: Math.round(total.cents / AVERAGE_MONTHS),
+      }))
+      .sort((a, b) => b.monthlyAverageCents - a.monthlyAverageCents);
+  }
+
+  /** Valor do corte: o informado ou o da origem (média da categoria ou assinatura). */
+  private async resolveSpendingCut(
+    userId: string,
+    input: Extract<RunSimulationRequest, { kind: "spending_cut" }>["input"],
+    now: Date,
+  ): Promise<SpendingCutResolvedInput> {
+    const invalid = (message: string) =>
+      AppException.validation(message, [{ path: "input", code: "custom", message }]);
+    if (input.monthlyAmountCents !== undefined && input.source) {
+      throw invalid("Informe o valor ou a origem do gasto, não os dois.");
+    }
+    if (input.monthlyAmountCents !== undefined) {
+      return {
+        monthlyAmountCents: input.monthlyAmountCents,
+        months: input.months,
+        description: input.description ?? null,
+        source: null,
+      };
+    }
+    if (!input.source) throw invalid("Informe o valor por mês ou de onde ele vem.");
+
+    if (input.source.type === "subscription") {
+      const { subscriptionId } = input.source;
+      const list = await this.subscriptions.list(userId, {}, now);
+      const subscription = list.data.find((item) => item.id === subscriptionId);
+      if (!subscription) throw AppException.notFound("Não encontramos essa assinatura.");
+      return {
+        monthlyAmountCents: subscription.monthlyAmountCents,
+        months: input.months,
+        description: input.description ?? subscription.name,
+        source: { type: "subscription", id: subscription.id, label: subscription.name },
+      };
+    }
+    const { categoryId } = input.source;
+    const averages = await this.categoryAverages(userId, now);
+    if (!averages) throw invalid("Conecte um banco para usar os seus gastos no simulador.");
+    const category = averages.find((item) => item.categoryId === categoryId);
+    if (!category || category.monthlyAverageCents <= 0) {
+      throw invalid("Não há gasto nessa categoria nos últimos 3 meses.");
+    }
+    return {
+      monthlyAmountCents: category.monthlyAverageCents,
+      months: input.months,
+      description: input.description ?? category.name,
+      source: { type: "category", id: category.categoryId, label: category.name },
+    };
+  }
+
   private async resolveInput(
     userId: string,
     body: RunSimulationRequest,
@@ -398,7 +521,7 @@ export class SimulationsService {
       case "spending_cut":
         return {
           kind: "spending_cut",
-          input: { ...body.input, description: body.input.description ?? null },
+          input: await this.resolveSpendingCut(userId, body.input, now),
         };
     }
   }

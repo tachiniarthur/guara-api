@@ -90,6 +90,7 @@ function toSettings(row: NotificationSettingsRow): NotificationSettingsResponse 
     emailEnabled: row.emailEnabled,
     budgetAlertsEnabled: row.budgetAlertsEnabled,
     priceAlertsEnabled: row.priceAlertsEnabled,
+    unusualSpendingAlertsEnabled: row.unusualSpendingAlertsEnabled,
     updatedAt: row.updatedAt.toISOString(),
   };
 }

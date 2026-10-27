@@ -26,6 +26,21 @@ export interface ConnectionsSummary {
  */
 @Injectable()
 export class ConnectionsService {
+  /** Conexões não revogadas com o id no provedor (a exclusão de conta revoga na Malvo). */
+  providerItems(
+    db: DbExecutor,
+    userId: string,
+  ): Promise<Array<{ id: string; provider: string; providerItemId: string }>> {
+    return db
+      .select({
+        id: bankConnections.id,
+        provider: bankConnections.provider,
+        providerItemId: bankConnections.providerItemId,
+      })
+      .from(bankConnections)
+      .where(and(eq(bankConnections.userId, userId), ne(bankConnections.status, "revoked")));
+  }
+
   async summary(db: DbExecutor, userId: string): Promise<ConnectionsSummary> {
     const rows = await db
       .select({

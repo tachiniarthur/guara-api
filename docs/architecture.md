@@ -51,7 +51,8 @@ src/
 │   ├── crypto/                 AES-256-GCM para tokens do Open Finance
 │   └── logger/                 pino com redação
 ├── integrations/               clients externos (interface + implementação); `http.ts` com o
-│                               fetch injetável (recusa tudo em teste) e `UpstreamError`
+│                               fetch injetável (recusa tudo em teste) e `UpstreamError`;
+│                               `storage/` fala com o Supabase Storage (falso em memória nos testes)
 ├── shared/                     TS puro, sem Nest: money, dates, schemas zod
 └── modules/                    módulos de domínio
 ```
@@ -140,7 +141,8 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Fila `portfolio`: `snapshot-portfolio` (todo dia às 21h de SP; foto diária do patrimônio).
 - Fila `spending`: `transactions-synced` (`{ userId, transactionIds, firstSync }`), enfileirado
   pelo sync depois de gravar lançamentos (e pelo seed de desenvolvimento); os detectores de
-  gastos (assinaturas, tetos, fora do padrão) são processors dela.
+  gastos (assinaturas, tetos, fora do padrão) rodam todos no `SpendingProcessor`, o único
+  consumidor dela (um job só chega a um processor da fila).
 - Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
   `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
@@ -168,9 +170,13 @@ push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
 evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
-`price-alerts` (com `PriceAlertsWorkerModule` no worker), `connections`, `accounts` e `transactions` (contrato C1: tabelas, leitura,
+`price-alerts` (com `PriceAlertsWorkerModule` no worker), `insights` (gráficos e análises de gastos, E06), `subscriptions` (assinaturas, E07), `budgets` (tetos de gasto e avisos, E08), `anomalies` (compras fora do padrão, E09), `spending` (o
+processor único da fila `spending`, que chama os detectores de cada etapa), `connections`, `accounts` (com as rotas da E03 no `AccountsHttpModule`) e `transactions` (rotas da E04 no `TransactionsHttpModule`; contrato C1: tabelas, leitura,
 `setCategory`, o job `transactions-synced` e o seed de desenvolvimento), `categories` (lista global, regras do usuário e
-o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `simulations` (simulador e
+o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `dashboard` (painel: blocos independentes dos outros
+módulos, com cache de 60 s), `reports` (relatórios e exportação: pedido na API, arquivo gerado
+pelo `ReportsWorkerModule` no bucket privado `report-exports` do Storage, download pela API e o
+contrato C3 `purgeUser`), `simulations` (simulador e
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
 prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
 abaixo). O andamento fase a fase está em
@@ -212,8 +218,9 @@ abaixo). O andamento fase a fase está em
 - **Quem responde**: o campo `assistant` do body, a primeira `@menção` do texto ou a Capivara.
   A Capivara (`AI_ROUTER_MODEL`, sem pensamento, esforço baixo) responde o que não precisa de
   dados ou chama `call_assistant`; o especialista (`AI_ASSISTANT_MODEL`, pensamento entre
-  tools, esforço médio) roda o loop de tools. Tamanduá e Quero-quero respondem um texto fixo de
-  indisponível, sem chamar o modelo.
+  tools, esforço médio) roda o loop de tools. Um assistente com `unavailable` no catálogo
+  responde esse texto fixo sem chamar o modelo (hoje nenhum: Tamanduá e Quero-quero entraram na
+  E12).
 - **Tools**: cada módulo registra as suas em `<módulo>.ai-tools.ts` (`defineTool` +
   `ToolRegistry.register` no `onModuleInit`), chamando o próprio service com o `userId` da
   sessão. Devolvem só os campos que respondem a pergunta, com dinheiro e porcentagem já

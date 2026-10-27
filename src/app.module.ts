@@ -12,19 +12,28 @@ import { DatabaseModule } from "@/infra/database";
 import { LoggerModule } from "@/infra/logger";
 import { QueueModule } from "@/infra/queue";
 import { IntegrationsModule } from "@/integrations";
+import { AccountDeletionModule } from "@/modules/account-deletion/account-deletion.module";
+import { AccountsHttpModule } from "@/modules/accounts/accounts-http.module";
 import { AiModule } from "@/modules/ai";
 import { BelongingsModule } from "@/modules/belongings/belongings.module";
+import { AnomaliesModule } from "@/modules/anomalies/anomalies.module";
+import { BudgetsModule } from "@/modules/budgets/budgets.module";
 import { CategoriesModule } from "@/modules/categories/categories.module";
 import { ChatModule } from "@/modules/chat/chat.module";
+import { DashboardModule } from "@/modules/dashboard/dashboard.module";
 import { GoalsModule } from "@/modules/goals/goals.module";
 import { HealthModule } from "@/modules/health/health.module";
+import { InsightsModule } from "@/modules/insights/insights.module";
 import { InvestmentsModule } from "@/modules/investments/investments.module";
 import { InvestorProfileModule } from "@/modules/investor-profile/investor-profile.module";
 import { MarketModule } from "@/modules/market/market.module";
 import { NotificationsModule } from "@/modules/notifications/notifications.module";
 import { OnboardingModule } from "@/modules/onboarding/onboarding.module";
 import { PriceAlertsModule } from "@/modules/price-alerts/price-alerts.module";
+import { ReportsModule } from "@/modules/reports/reports.module";
 import { SimulationsModule } from "@/modules/simulations/simulations.module";
+import { SubscriptionsModule } from "@/modules/subscriptions/subscriptions.module";
+import { TransactionsHttpModule } from "@/modules/transactions/transactions-http.module";
 import { UsersModule } from "@/modules/users/users.module";
 
 /** Módulo raiz do processo HTTP. */
@@ -53,6 +62,15 @@ import { UsersModule } from "@/modules/users/users.module";
     GoalsModule,
     ChatModule,
     CategoriesModule,
+    InsightsModule,
+    SubscriptionsModule,
+    BudgetsModule,
+    AnomaliesModule,
+    DashboardModule,
+    ReportsModule,
+    AccountsHttpModule,
+    TransactionsHttpModule,
+    AccountDeletionModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

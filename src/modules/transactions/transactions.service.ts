@@ -1,5 +1,18 @@
 import { Injectable } from "@nestjs/common";
-import { type SQL, and, desc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import {
+  type SQL,
+  and,
+  desc,
+  eq,
+  gte,
+  ilike,
+  inArray,
+  isNull,
+  lte,
+  ne,
+  or,
+  sql,
+} from "drizzle-orm";
 import { z } from "zod";
 import { decodeCursor, toCursorPage } from "@/common/http";
 import { type DbExecutor, schema } from "@/infra/database";
@@ -36,6 +49,8 @@ export interface TransactionItem {
   categoryId: string | null;
   categorySource: CategorySource | null;
   providerCategory: string | null;
+  /** Nota do usuário (E04). */
+  note: string | null;
 }
 
 export interface TransactionListFilter {
@@ -46,6 +61,11 @@ export interface TransactionListFilter {
   /** `null` na lista = sem categoria. */
   categoryIds?: Array<string | null>;
   kinds?: TransactionKind[];
+  directions?: TransactionDirection[];
+  /** Estabelecimentos normalizados (`merchant_key`). */
+  merchantKeys?: string[];
+  /** Trecho da descrição ou do nome do estabelecimento (sem diferenciar caixa). */
+  search?: string;
   cursor?: string;
   /** 1 a 500. */
   limit: number;
@@ -67,6 +87,9 @@ export interface MonthlyTotals {
 }
 
 const cursorSchema = z.object({ occurredOn: z.iso.date(), id: z.uuid() });
+
+/** `%` e `_` do texto do usuário são literais no `ilike`. */
+const likePattern = (text: string) => `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 
 const list = (values: readonly string[]) =>
   sql.join(
@@ -99,6 +122,7 @@ function toItem(row: typeof transactions.$inferSelect): TransactionItem {
     categoryId: row.categoryId,
     categorySource: row.categorySource as CategorySource | null,
     providerCategory: row.providerCategory,
+    note: row.note,
   };
 }
 
@@ -121,6 +145,15 @@ export class TransactionsService {
     if (filter.to) conditions.push(lte(transactions.occurredOn, filter.to));
     if (filter.accountIds) conditions.push(inArray(transactions.accountId, filter.accountIds));
     if (filter.kinds) conditions.push(inArray(transactions.kind, filter.kinds));
+    if (filter.directions) conditions.push(inArray(transactions.direction, filter.directions));
+    if (filter.merchantKeys)
+      conditions.push(inArray(transactions.merchantKey, filter.merchantKeys));
+    if (filter.search) {
+      const pattern = likePattern(filter.search);
+      conditions.push(
+        or(ilike(transactions.description, pattern), ilike(transactions.merchantName, pattern)),
+      );
+    }
     if (filter.categoryIds) {
       const ids = filter.categoryIds.filter((id): id is string => id !== null);
       conditions.push(
@@ -242,5 +275,54 @@ export class TransactionsService {
       )
       .returning({ id: transactions.id });
     return rows.length;
+  }
+
+  /** Grava (ou limpa, com `null`) a nota do usuário. Devolve se o lançamento existe. */
+  async setNote(
+    db: DbExecutor,
+    userId: string,
+    transactionId: string,
+    note: string | null,
+  ): Promise<boolean> {
+    const rows = await db
+      .update(transactions)
+      .set({ note })
+      .where(and(eq(transactions.userId, userId), eq(transactions.id, transactionId)))
+      .returning({ id: transactions.id });
+    return rows.length > 0;
+  }
+
+  /** Estabelecimentos (`merchant_key`) distintos dos lançamentos informados, sem os nulos. */
+  async merchantKeysOf(
+    db: DbExecutor,
+    userId: string,
+    transactionIds: string[],
+  ): Promise<string[]> {
+    if (transactionIds.length === 0) return [];
+    const rows = await db
+      .selectDistinct({ merchantKey: transactions.merchantKey })
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), inArray(transactions.id, transactionIds)));
+    return rows.flatMap((row) => (row.merchantKey ? [row.merchantKey] : []));
+  }
+
+  /** Lançamentos pelos ids (só os do usuário), na ordem de data. */
+  async byIds(db: DbExecutor, userId: string, ids: string[]): Promise<TransactionItem[]> {
+    if (ids.length === 0) return [];
+    const rows = await db
+      .select()
+      .from(transactions)
+      .where(and(eq(transactions.userId, userId), inArray(transactions.id, ids)))
+      .orderBy(desc(transactions.occurredOn), desc(transactions.id));
+    return rows.map(toItem);
+  }
+
+  /** Dia do lançamento mais antigo do usuário; `null` sem nenhum. */
+  async firstTransactionOn(db: DbExecutor, userId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ first: sql<string | null>`min(${transactions.occurredOn})::text` })
+      .from(transactions)
+      .where(eq(transactions.userId, userId));
+    return row?.first ?? null;
   }
 }

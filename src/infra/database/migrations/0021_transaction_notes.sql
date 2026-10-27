@@ -1,0 +1,2 @@
+ALTER TABLE "transactions" ADD COLUMN "note" text;--> statement-breakpoint
+ALTER TABLE "transactions" ADD CONSTRAINT "transactions_note_check" CHECK ("transactions"."note" is null or char_length("transactions"."note") between 1 and 500);
