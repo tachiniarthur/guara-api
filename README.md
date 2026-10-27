@@ -137,6 +137,14 @@ O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
 
 ## Deploy
 
+A imagem sai do `Dockerfile` (API: `node dist/main`; worker: `node dist/worker`). O ambiente de
+teste no Render (plano gratuito, worker no mesmo processo) é criado pelo `render.yaml`; o passo
+a passo e os limites estão em [`docs/progress/deploy.md`](docs/progress/deploy.md).
+
+```bash
+docker build -t guara-api .
+```
+
 ### O banco só é acessado pela API
 
 A API entra no Postgres pela `DATABASE_URL` e, em cada requisição, o `withUser()` troca para o

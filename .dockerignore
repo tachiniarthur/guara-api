@@ -1,0 +1,13 @@
+# Só o necessário para o build: código, configs do TypeScript/Nest e o lockfile.
+.git
+.github
+.husky
+node_modules
+dist
+coverage
+test
+docs
+supabase
+.env
+.env.*
+*.log

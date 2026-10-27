@@ -1,0 +1,64 @@
+# Blueprint do Render: ambiente de TESTE no plano gratuito (E19). Passo a passo e limites em
+# docs/progress/deploy.md, seção "Ambiente de teste no Render".
+#
+# - Uma máquina só: o worker roda no processo da API (RUN_WORKER_IN_PROCESS). O plano gratuito
+#   não tem worker separado e dorme depois de 15 minutos sem requisição (jobs agendados param
+#   junto e voltam quando acorda).
+# - O banco é o Supabase (GuaraDados); as migrações não rodam aqui (passo separado).
+# - Valores com `sync: false` são pedidos no painel na criação e nunca vão para o git.
+services:
+  - type: web
+    name: guara-api
+    runtime: docker
+    plan: free
+    # Não há região na América do Sul; a Virgínia é a mais perto do Supabase de São Paulo.
+    region: virginia
+    healthCheckPath: /v1/health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: LOG_LEVEL
+        value: info
+      - key: REQUIRE_EXTERNAL_KEYS
+        value: "false"
+      - key: RUN_WORKER_IN_PROCESS
+        value: "true"
+      - key: SCHEDULER_ENABLED
+        value: "true"
+      # Só os fronts web precisam de CORS; o app mobile não. Troque quando o web existir.
+      - key: CORS_ORIGINS
+        value: http://localhost:3000
+      # Session pooler do Supabase (porta 5432 do pooler, usuário postgres.<ref>).
+      - key: DATABASE_URL
+        sync: false
+      - key: DATABASE_POOL_MODE
+        value: session
+      - key: SUPABASE_URL
+        sync: false
+      # Secret key do projeto (sb_secret_...), só no back-end.
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: SUPABASE_JWT_VERIFICATION
+        value: jwks
+      - key: REDIS_URL
+        fromService:
+          type: keyvalue
+          name: guara-redis
+          property: connectionString
+      # 32 bytes aleatórios em base64, gerados pelo Render na criação.
+      - key: ENCRYPTION_KEY
+        generateValue: true
+      # Opcionais no teste: sem a chave, o recurso fica desligado.
+      - key: BRAPI_TOKEN
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+
+  - type: keyvalue
+    name: guara-redis
+    plan: free
+    region: virginia
+    # O BullMQ perde jobs se o Redis despejar chaves.
+    maxmemoryPolicy: noeviction
+    # Vazio: só os serviços do Render na mesma região alcançam o Redis.
+    ipAllowList: []

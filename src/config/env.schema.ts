@@ -74,6 +74,12 @@ export const envSchema = z
     FIPE_BASE_URL: z.url().default("https://fipe.parallelum.com.br/api/v2"),
     // Agenda dos jobs recorrentes no worker. Desligada nos testes.
     SCHEDULER_ENABLED: booleanFlag.default(true),
+    // Sobe o worker no mesmo processo da API. Só para ambiente de teste com uma máquina só
+    // (plano gratuito do Render, sem worker separado); em produção, o worker é outro processo.
+    RUN_WORKER_IN_PROCESS: booleanFlag.default(false),
+    // false: sobe em produção sem as chaves de serviços externos (ambiente de teste). Cada
+    // client sem chave se comporta como em development.
+    REQUIRE_EXTERNAL_KEYS: booleanFlag.default(true),
     ANTHROPIC_API_KEY: optionalString,
     // Modelos dos assistentes: a Capivara só conversa e encaminha (modelo menor); Pacu,
     // Caramelo e Onça consultam dados com tools.
@@ -124,7 +130,7 @@ export const envSchema = z
         });
       }
     }
-    if (env.NODE_ENV === "production") {
+    if (env.NODE_ENV === "production" && env.REQUIRE_EXTERNAL_KEYS) {
       for (const key of EXTERNAL_KEYS) {
         if (!env[key]) {
           ctx.addIssue({ code: "custom", path: [key], message: "obrigatório em produção" });

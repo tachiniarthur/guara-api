@@ -81,6 +81,17 @@ describe("parseEnv", () => {
     expect(() => parseEnv({ ...valid, NODE_ENV: "production" })).toThrow(/ANTHROPIC_API_KEY/);
   });
 
+  it("ambiente de teste em produção: sobe sem as chaves externas e com o worker junto", () => {
+    const env = parseEnv({
+      ...valid,
+      NODE_ENV: "production",
+      REQUIRE_EXTERNAL_KEYS: "false",
+      RUN_WORKER_IN_PROCESS: "true",
+    });
+    expect(env).toMatchObject({ REQUIRE_EXTERNAL_KEYS: false, RUN_WORKER_IN_PROCESS: true });
+    expect(env.ANTHROPIC_API_KEY).toBeUndefined();
+  });
+
   it("trata string vazia como ausente", () => {
     expect(parseEnv({ ...valid, BRAPI_TOKEN: "" }).BRAPI_TOKEN).toBeUndefined();
   });

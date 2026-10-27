@@ -1,49 +1,67 @@
-# Antes do primeiro deploy
+# Deploy
 
-O que só vale em produção e ainda não foi feito. Nada foi executado no projeto remoto: a
-inspeção abaixo foi só de leitura (MCP do Supabase, consultas `select` ao catálogo e `GET`s
-públicos do Auth).
+O que vale fora da máquina local: o banco remoto, o ambiente de teste no Render e o que falta
+antes da produção de verdade.
 
-## Estado do projeto remoto `GuaraDados` (conferido em 2026-10-23)
+## Estado do banco remoto `GuaraDados` (27/10/2026)
 
-Postgres 17, criado em 2026-10-19. O `ref` do projeto e as chaves ficam fora do repositório
-(que é público): consulte no painel.
+Decisão de 27/10/2026: o `GuaraDados` (Supabase, São Paulo, Postgres 17) é o banco da API. O
+desenho antigo (feito pelo app mobile) foi apagado, com cópia guardada fora do git, e o banco
+recebeu as migrações do drizzle (`0000` a `0023`). O `ref` do projeto e as chaves ficam fora do
+repositório: consulte no painel.
 
-- **O banco não está vazio e não é o schema da API.** Tem 9 migrações aplicadas fora do
-  drizzle (`base`, `open_finance`, `open_finance_fk_indexes`, `spending_alerts`, `investments`,
-  `goals_simulations`, `chat`, `review_gaps` e `user_identity_fields`, a última em 2026-10-22) e
-  55 tabelas no `public` com outro desenho (`assets` em vez de `asset_catalog`, `cdi_rates` em
-  vez de `reference_rates`, `ai_usage_events`/`ai_usage_months` em vez de `ai_usage`,
-  `goal_movements` em vez de `goal_positions`, além de tabelas de Open Finance, orçamento e
-  LGPD). Há linhas de teste em quase todas e 1 usuário no Auth. Nada no `guara-folder` gerou esse
-  schema; a origem está sendo apurada. As migrações do drizzle colidiriam com ele (`profiles`,
-  `goals`, `simulations`, `conversations`, `chat_messages`, `price_alerts`, `positions`...).
-- **Data API ligada**: o PostgREST responde 200 nas tabelas do `public` (só o RLS segura os
-  dados). `anon` e `authenticated` têm os grants padrão do Supabase (384 cada no `public`).
-  O endpoint GraphQL responde, mas sem a extensão `pg_graphql` instalada.
-- **Papel `guara_api` inexistente** (nenhuma migração da API foi aplicada).
-- **JWT**: assinado por chave assimétrica ES256 (JWKS com uma chave EC P-256), como a API
-  espera (`SUPABASE_JWT_VERIFICATION=jwks`).
-- **Chaves de API**: há a publicável nova (`sb_publishable_...`), mas a `anon` legada (JWT
-  HS256) continua ativa.
-- **Login**: só e-mail; cadastro aberto, confirmação de e-mail exigida. Nenhum provedor externo.
-- **Advisors**: proteção contra senha vazada desligada (WARN; só existe no plano Pro); duas
-  tabelas com RLS e sem policy (`bank_connection_secrets`, `user_tax_ids`); 60 índices sem uso
-  (esperado sem tráfego).
-- Extensões instaladas: `pgcrypto`, `uuid-ossp`, `pg_trgm`, `pg_stat_statements`,
-  `supabase_vault`.
+- RLS em todas as tabelas; policies só para `guara_api`; `anon` e `authenticated` sem nenhum
+  privilégio no `public`.
+- Ainda conferir no painel: Data API fechada (passo 3 abaixo), chaves legadas, Auth (passo 8).
+- Migrações novas: `pnpm db:migrate` com a `DATABASE_URL` do remoto, só a partir da `main`.
 
-## Decisão pendente: qual projeto vira o banco da API
+## Ambiente de teste no Render (plano gratuito)
 
-Nenhum schema é criado direto no Supabase: tudo sai das migrações do drizzle-kit, pelo
-`guara-api`. As duas opções:
+Escolha de 27/10/2026: testar no plano gratuito do Render e, depois, ir para o pago ou outro
+serviço. O `render.yaml` da raiz cria tudo (Blueprint).
 
-- **A. Projeto novo só para a API.** Não depende de descobrir quem usa o `GuaraDados` e não
-  arrisca apagar trabalho de ninguém. Custa um projeto a mais enquanto o `GuaraDados` existir.
-- **B. Zerar o `GuaraDados`**, só depois de confirmar que o schema e os dados podem ser
-  descartados. Mantém o `ref` e as configurações de Auth já feitas.
+**O que ele cria:** o serviço web `guara-api` (imagem do `Dockerfile`, região Virgínia) com o
+worker no mesmo processo (`RUN_WORKER_IN_PROCESS=true`) e o Redis `guara-redis` (Key Value
+gratuito, 25 MB, `noeviction`, só acessível de dentro do Render).
 
-## Passo a passo para conectar ao `guara-api` (vale para A e B)
+**Passo a passo:**
+
+1. **Acesso ao repositório:** o Render precisa do app dele instalado no GitHub com acesso ao
+   `tachiniarthur/guara-api`. Como o repositório é do Tachini, é ele quem aprova a instalação
+   (ou cria a conta do Render e convida o Gabriel para o workspace).
+2. **[Render]** New → Blueprint → escolher o repositório. O Render lê o `render.yaml` e pede
+   os valores marcados `sync: false`:
+   - `DATABASE_URL`: a do Session pooler do `GuaraDados` (botão **Connect** do Supabase,
+     porta 5432 do pooler, usuário `postgres.<ref>`), a mesma das migrações;
+   - `SUPABASE_URL`: `https://<ref>.supabase.co`;
+   - `SUPABASE_SERVICE_ROLE_KEY`: uma secret key (`sb_secret_...`) criada em Project Settings
+     → API Keys;
+   - `BRAPI_TOKEN` e `ANTHROPIC_API_KEY`: opcionais (em branco, cotações só dos tickers de
+     teste da Brapi e chat sem resposta do modelo). A chave da Anthropic do teste deve ter
+     limite de gasto no console.
+3. **Conferir:** `GET https://<serviço>.onrender.com/v1/health` responde
+   `{"status":"ok","checks":{"database":"up","redis":"up"}}`.
+4. **Versão nova:** cada push na `main` faz deploy sozinho. Migração nova roda **antes**, pelo
+   `pnpm db:migrate` contra o remoto.
+
+**Limites do gratuito (aceitos para teste):**
+
+- Dorme depois de 15 minutos sem requisição; a primeira requisição depois leva cerca de 1
+  minuto. Dormindo, os jobs agendados (cotações, avisos) também param.
+- O Redis gratuito fica só em memória: um reinício perde a fila e o cache (os jobs agendados
+  são recriados na subida).
+- Não há região na América do Sul: cada consulta ao banco em São Paulo faz ida e volta à
+  Virgínia (dezenas a centenas de ms por requisição).
+- 750 horas por mês por workspace, uma instância, sem worker separado.
+
+**Para a produção:** API e worker em processos separados (`node dist/main` e
+`node dist/worker`, com `RUN_WORKER_IN_PROCESS=false` e `REQUIRE_EXTERNAL_KEYS=true`), Redis
+persistente e um host perto de São Paulo.
+
+## Passo a passo do banco remoto (referência)
+
+No `GuaraDados`, os passos 1, 4 e 5 já foram feitos em 27/10/2026 (caminho B). Falta conferir
+os outros.
 
 Marcação: **[painel]** Dashboard do Supabase, **[CLI]** Supabase CLI (`pnpm supabase ...`),
 **[drizzle-kit]** scripts `pnpm db:*` do `guara-api`, **[host]** onde a API e o worker rodam.
