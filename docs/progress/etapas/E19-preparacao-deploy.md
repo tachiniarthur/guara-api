@@ -33,8 +33,8 @@ edita este arquivo. Ao concluir, preencha as seções abaixo e o PR da etapa lev
   depois.
 - As migrações continuam fora da subida (passo próprio, antes do deploy), como já estava
   combinado no `deploy.md`.
-- `CORS_ORIGINS` no teste fica `http://localhost:3000`: o app mobile não usa CORS e o web ainda
-  não existe.
+- `CORS_ORIGINS` no teste: o web na Vercel (`https://guara-web-zeta.vercel.app`) e o
+  `http://localhost:3000` do `next dev`. O app mobile não usa CORS.
 
 ## Provisório para revisar
 

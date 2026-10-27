@@ -28,9 +28,9 @@ services:
       # Sem pagamento ainda: escolher o plano no app ativa na hora (só neste ambiente).
       - key: ALLOW_PLAN_SELF_SERVICE
         value: "true"
-      # Só os fronts web precisam de CORS; o app mobile não. Troque quando o web existir.
+      # Só o web precisa de CORS (o app mobile não): o site na Vercel e o `next dev` local.
       - key: CORS_ORIGINS
-        value: http://localhost:3000
+        value: https://guara-web-zeta.vercel.app,http://localhost:3000
       # Session pooler do Supabase (porta 5432 do pooler, usuário postgres.<ref>).
       - key: DATABASE_URL
         sync: false
