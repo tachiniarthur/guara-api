@@ -15,7 +15,6 @@ async function bootstrap(): Promise<void> {
 
   const app = await NestFactory.create(AppModule, { bufferLogs: true });
   app.useLogger(app.get(Logger));
-  app.enableShutdownHooks();
   configureHttpApp(app);
 
   const config = app.get(AppConfig);
