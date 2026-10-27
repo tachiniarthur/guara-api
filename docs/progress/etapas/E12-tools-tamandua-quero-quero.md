@@ -1,6 +1,6 @@
 # E12: Tools do Tamanduá e do Quero-quero
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-ai-spending`

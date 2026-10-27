@@ -1,6 +1,6 @@
 # E13: Painel (tela inicial)
 
-- **Responsável:** Sócio
+- **Responsável:** Gabriel
 - **Status:** não iniciada
 - **Tamanho:** M
 - **Branch:** `feat/api-dashboard`

@@ -1,4 +1,4 @@
-# Guia para o sócio: como trabalhar na guara-api
+# Guia para o Gabriel: como trabalhar na guara-api
 
 Ponto de partida para quem chega no projeto e vai trabalhar com o próprio Claude Code. Leia
 inteiro uma vez; depois, use as seções 6 e 8 no dia a dia.
@@ -183,18 +183,18 @@ Pesos para equilibrar: P = 1, M = 2, G = 3. Cada metade soma 20.
 | E02   | Sincronização de contas e lançamentos: jobs de sync inicial e incremental, idempotente, categorização no sync                                                                                                 | G    | Tachini     | E01; C2                                           |
 | E03   | Contas e cartões: rotas, saldos, faturas                                                                                                                                                                      | P    | Tachini     | E02                                               |
 | E04   | Lançamentos: listar, filtrar, buscar, editar categoria e nota; tool `search_transactions`                                                                                                                     | M    | Tachini     | E02; C2                                           |
-| E05   | Categorias e regras de categorização                                                                                                                                                                          | M    | Sócio       | nada para começar; C1 para aplicar em lançamentos |
-| E06   | Gráficos e análises de gastos                                                                                                                                                                                 | M    | Sócio       | C1; E05                                           |
-| E07   | Assinaturas recorrentes                                                                                                                                                                                       | M    | Sócio       | C1; E05                                           |
-| E08   | Tetos de gasto (orçamentos) e avisos                                                                                                                                                                          | M    | Sócio       | C1; E05                                           |
-| E09   | Compras fora do padrão e avisos                                                                                                                                                                               | M    | Sócio       | C1; E05                                           |
+| E05   | Categorias e regras de categorização                                                                                                                                                                          | M    | Gabriel     | nada para começar; C1 para aplicar em lançamentos |
+| E06   | Gráficos e análises de gastos                                                                                                                                                                                 | M    | Gabriel     | C1; E05                                           |
+| E07   | Assinaturas recorrentes                                                                                                                                                                                       | M    | Gabriel     | C1; E05                                           |
+| E08   | Tetos de gasto (orçamentos) e avisos                                                                                                                                                                          | M    | Gabriel     | C1; E05                                           |
+| E09   | Compras fora do padrão e avisos                                                                                                                                                                               | M    | Gabriel     | C1; E05                                           |
 | E10   | Investimentos do Open Finance e duplicidade com as posições manuais                                                                                                                                           | M    | Tachini     | E01; E02                                          |
 | E11   | Aviso de consentimento vencendo                                                                                                                                                                               | P    | Tachini     | E01                                               |
-| E12   | Tools do Tamanduá e do Quero-quero                                                                                                                                                                            | M    | Sócio       | E06; E08; E09; tool da E04                        |
-| E13   | Painel (tela inicial)                                                                                                                                                                                         | M    | Sócio       | C1 para os cards de contas; o resto já existe     |
-| E14   | Relatórios e exportação                                                                                                                                                                                       | G    | Sócio       | C1; E05                                           |
-| E15   | Integração FIPE                                                                                                                                                                                               | M    | Sócio       | nada                                              |
-| E16   | Simulador "cortar um gasto" com gastos reais                                                                                                                                                                  | P    | Sócio       | E06                                               |
+| E12   | Tools do Tamanduá e do Quero-quero                                                                                                                                                                            | M    | Gabriel     | E06; E08; E09; tool da E04                        |
+| E13   | Painel (tela inicial)                                                                                                                                                                                         | M    | Gabriel     | C1 para os cards de contas; o resto já existe     |
+| E14   | Relatórios e exportação                                                                                                                                                                                       | G    | Gabriel     | C1; E05                                           |
+| E15   | Integração FIPE                                                                                                                                                                                               | M    | Gabriel     | nada                                              |
+| E16   | Simulador "cortar um gasto" com gastos reais                                                                                                                                                                  | P    | Gabriel     | E06                                               |
 | E17   | Exclusão de conta (LGPD)                                                                                                                                                                                      | M    | Tachini     | E01; C3                                           |
 | E18   | Planos e limites (billing)                                                                                                                                                                                    | G    | Tachini     | decisão de produto                                |
 | E19   | Preparação do deploy: banco remoto, CI com e2e, imagem, variáveis, observabilidade                                                                                                                            | G    | Tachini     | decisão do banco remoto                           |
@@ -204,23 +204,23 @@ Por que essa divisão:
 - **O núcleo do Open Finance (E01, E02) fica com o Tachini**, junto com o que só ele consegue
   destravar: o contrato e o sandbox da Malvo, a decisão do banco remoto (E19), planos (E18) e a
   exclusão de conta, que mexe em todas as tabelas e precisa revogar a conexão na Malvo (E17).
-- **O sócio fica com a análise dos gastos inteira** (categorias, gráficos, assinaturas, tetos,
+- **O Gabriel fica com a análise dos gastos inteira** (categorias, gráficos, assinaturas, tetos,
   fora do padrão e as tools dos dois assistentes desses dados), mais painel, relatórios, FIPE e
   o simulador com gastos. São domínios inteiros: tabela, service, rotas, jobs e tools.
 - **Os dois começam já**: a primeira entrega do Tachini é o contrato C1 (tabelas, services e o
   seed de desenvolvimento), antes do resto da E01; depois ele segue na E01 com um fake da Malvo
-  montado a partir da documentação. O sócio começa pela E15 (FIPE, sem dependência), pela E05
+  montado a partir da documentação. O Gabriel começa pela E15 (FIPE, sem dependência), pela E05
   (categorias e regras são funções puras e uma tabela global) e pela parte da E13 que usa
   módulos prontos.
-- **Sem esperar a Malvo**: com o C1 na `main`, o sócio desenvolve e testa a E06, E07, E08, E09,
+- **Sem esperar a Malvo**: com o C1 na `main`, o Gabriel desenvolve e testa a E06, E07, E08, E09,
   E12, E14 e E16 em cima do seed (um usuário com contas e 6 meses de lançamentos). Quando o sync
   real chegar (E02), os mesmos services e o mesmo job passam a receber dados da Malvo, sem mudar
-  nada do lado do sócio.
-- **Pouca coisa compartilhada**: o sócio lê lançamentos só pelo `TransactionsService` (C1) e
+  nada do lado do Gabriel.
+- **Pouca coisa compartilhada**: o Gabriel lê lançamentos só pelo `TransactionsService` (C1) e
   reage ao sync pelo job `transactions-synced`; o Tachini só chama o `CategorizationService`
   (C2) dentro do sync.
 
-## 8. Etapas do sócio
+## 8. Etapas do Gabriel
 
 As especificações abaixo são o ponto de partida. Regras de negócio marcadas como provisórias
 podem ser decididas por você; anote no arquivo da etapa.

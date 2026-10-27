@@ -25,7 +25,7 @@ sua etapa em [`etapas/`](etapas/).
   2026-10-23).
 - **Banco remoto ainda não definido**: veja [`deploy.md`](deploy.md). Ninguém cria tabela direto
   no Supabase; todo schema sai das migrações do drizzle-kit, pelo `guara-api`.
-- Daqui em diante a API é feita por duas pessoas (Tachini e o sócio), cada uma com o próprio
+- Daqui em diante a API é feita por duas pessoas (Tachini e Gabriel), cada uma com o próprio
   Claude Code, pelas etapas abaixo.
 
 ## Fases concluídas
@@ -53,18 +53,18 @@ P = 1, M = 2, G = 3; cada pessoa tem 20.
 | E02   | Sincronização de contas e lançamentos        | G    | Tachini     | [E02](etapas/E02-sync-contas-lancamentos.md)    |
 | E03   | Contas e cartões                             | P    | Tachini     | [E03](etapas/E03-contas-e-cartoes.md)           |
 | E04   | Lançamentos (rotas e tool)                   | M    | Tachini     | [E04](etapas/E04-lancamentos.md)                |
-| E05   | Categorias e regras de categorização         | M    | Sócio       | [E05](etapas/E05-categorias.md)                 |
-| E06   | Gráficos e análises de gastos                | M    | Sócio       | [E06](etapas/E06-graficos-de-gastos.md)         |
-| E07   | Assinaturas recorrentes                      | M    | Sócio       | [E07](etapas/E07-assinaturas.md)                |
-| E08   | Tetos de gasto (orçamentos) e avisos         | M    | Sócio       | [E08](etapas/E08-tetos-de-gasto.md)             |
-| E09   | Compras fora do padrão e avisos              | M    | Sócio       | [E09](etapas/E09-compras-fora-do-padrao.md)     |
+| E05   | Categorias e regras de categorização         | M    | Gabriel     | [E05](etapas/E05-categorias.md)                 |
+| E06   | Gráficos e análises de gastos                | M    | Gabriel     | [E06](etapas/E06-graficos-de-gastos.md)         |
+| E07   | Assinaturas recorrentes                      | M    | Gabriel     | [E07](etapas/E07-assinaturas.md)                |
+| E08   | Tetos de gasto (orçamentos) e avisos         | M    | Gabriel     | [E08](etapas/E08-tetos-de-gasto.md)             |
+| E09   | Compras fora do padrão e avisos              | M    | Gabriel     | [E09](etapas/E09-compras-fora-do-padrao.md)     |
 | E10   | Investimentos do Open Finance e duplicidade  | M    | Tachini     | [E10](etapas/E10-investimentos-open-finance.md) |
 | E11   | Aviso de consentimento vencendo              | P    | Tachini     | [E11](etapas/E11-consentimento-vencendo.md)     |
-| E12   | Tools do Tamanduá e do Quero-quero           | M    | Sócio       | [E12](etapas/E12-tools-tamandua-quero-quero.md) |
-| E13   | Painel (tela inicial)                        | M    | Sócio       | [E13](etapas/E13-painel.md)                     |
-| E14   | Relatórios e exportação                      | G    | Sócio       | [E14](etapas/E14-relatorios-exportacao.md)      |
-| E15   | Integração FIPE                              | M    | Sócio       | [E15](etapas/E15-fipe.md)                       |
-| E16   | Simulador "cortar um gasto" com gastos reais | P    | Sócio       | [E16](etapas/E16-simulador-com-gastos.md)       |
+| E12   | Tools do Tamanduá e do Quero-quero           | M    | Gabriel     | [E12](etapas/E12-tools-tamandua-quero-quero.md) |
+| E13   | Painel (tela inicial)                        | M    | Gabriel     | [E13](etapas/E13-painel.md)                     |
+| E14   | Relatórios e exportação                      | G    | Gabriel     | [E14](etapas/E14-relatorios-exportacao.md)      |
+| E15   | Integração FIPE                              | M    | Gabriel     | [E15](etapas/E15-fipe.md)                       |
+| E16   | Simulador "cortar um gasto" com gastos reais | P    | Gabriel     | [E16](etapas/E16-simulador-com-gastos.md)       |
 | E17   | Exclusão de conta (LGPD)                     | M    | Tachini     | [E17](etapas/E17-exclusao-de-conta.md)          |
 | E18   | Planos e limites (billing)                   | G    | Tachini     | [E18](etapas/E18-planos-e-limites.md)           |
 | E19   | Preparação do deploy                         | G    | Tachini     | [E19](etapas/E19-preparacao-deploy.md)          |
@@ -80,14 +80,14 @@ O C1 vem com um **seed de desenvolvimento** (só local, nunca em produção, doc
 `README.md`): um usuário de teste com conta corrente e cartão de crédito e uns 6 meses de
 lançamentos (salário, contas fixas, assinaturas com aumento de preço, gastos variáveis e
 compras fora do padrão). É a primeira entrega do Tachini, antes do resto da E01. Com ele na
-`main`, o sócio desenvolve e testa a E06, E07, E08, E09, E12, E14 e E16 em cima do seed, sem
+`main`, o Gabriel desenvolve e testa a E06, E07, E08, E09, E12, E14 e E16 em cima do seed, sem
 esperar a Malvo; os e2e usam o helper de `test/utils` que grava o mesmo conjunto.
 
 | Contrato | Fornece | Consome | O quê                                                                                                                                                                              |
 | -------- | ------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| C1       | Tachini | Sócio   | `TransactionsService` e `AccountsService` (leitura), tabelas `bank_accounts` e `transactions`, job `transactions-synced`, `ConnectionsService.summary` e o seed de desenvolvimento |
-| C2       | Sócio   | Tachini | tabela `categories` e `CategorizationService.categorize` (usado no sync)                                                                                                           |
-| C3       | Sócio   | Tachini | `ReportsService.purgeUser` (apagar arquivos de exportação na exclusão de conta)                                                                                                    |
+| C1       | Tachini | Gabriel | `TransactionsService` e `AccountsService` (leitura), tabelas `bank_accounts` e `transactions`, job `transactions-synced`, `ConnectionsService.summary` e o seed de desenvolvimento |
+| C2       | Gabriel | Tachini | tabela `categories` e `CategorizationService.categorize` (usado no sync)                                                                                                           |
+| C3       | Gabriel | Tachini | `ReportsService.purgeUser` (apagar arquivos de exportação na exclusão de conta)                                                                                                    |
 
 ## Regras do trabalho
 
