@@ -20,6 +20,15 @@ export class PlansRepository {
     return row ?? null;
   }
 
+  /** Plano ativo sem vencimento (`manual`), trocando o que houver. */
+  async upsertManualSubscription(db: DbExecutor, userId: string, planId: string): Promise<void> {
+    const values = { planId, status: "active", source: "manual", currentPeriodEnd: null };
+    await db
+      .insert(planSubscriptions)
+      .values({ userId, ...values })
+      .onConflictDoUpdate({ target: planSubscriptions.userId, set: values });
+  }
+
   async listAssistants(db: DbExecutor, userId: string): Promise<AssistantId[]> {
     const rows = await db
       .select({ assistant: planAssistants.assistant })

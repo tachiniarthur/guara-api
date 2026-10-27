@@ -80,6 +80,9 @@ export const envSchema = z
     // false: sobe em produção sem as chaves de serviços externos (ambiente de teste). Cada
     // client sem chave se comporta como em development.
     REQUIRE_EXTERNAL_KEYS: booleanFlag.default(true),
+    // true: `POST /v1/me/plan` ativa o plano escolhido sem pagamento. Só no ambiente de teste,
+    // enquanto a compra pela loja não existe. Em produção, false.
+    ALLOW_PLAN_SELF_SERVICE: booleanFlag.default(false),
     ANTHROPIC_API_KEY: optionalString,
     // Modelos dos assistentes: a Capivara só conversa e encaminha (modelo menor); Pacu,
     // Caramelo e Onça consultam dados com tools.

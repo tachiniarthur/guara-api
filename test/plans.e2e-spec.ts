@@ -177,3 +177,60 @@ describe("planos e limites (e2e)", () => {
     await api.post("/v1/reports/exports", { type: "full_export", format: "json" }).expect(202);
   });
 });
+
+describe("ativar plano sem pagamento, só no ambiente de teste (e2e)", () => {
+  const users = createUserFactory();
+  const original = { ...process.env };
+  // Cada app de teste tem o próprio par de chaves do JWT.
+  type TestApp = Awaited<ReturnType<typeof createTestApp>>;
+  let off: TestApp;
+  let on: TestApp;
+
+  beforeAll(async () => {
+    off = await createTestApp();
+    process.env.ALLOW_PLAN_SELF_SERVICE = "true";
+    on = await createTestApp();
+    process.env = original;
+  });
+
+  afterAll(async () => {
+    await off?.app.close();
+    await on?.app.close();
+    await users.cleanup();
+  });
+
+  const bearer = async ({ auth }: TestApp, userId: string) =>
+    `Bearer ${await auth.sign({ sub: userId })}`;
+  const post = async (target: TestApp, userId: string, body: object) =>
+    request(target.app.getHttpServer() as App)
+      .post("/v1/me/plan")
+      .set("Authorization", await bearer(target, userId))
+      .send(body);
+
+  it("desligado (como em produção): 403 e o usuário continua sem plano", async () => {
+    const userId = await users.create({ plan: null });
+    const res = await post(off, userId, { planId: "plus" });
+    expect(res.status).toBe(403);
+    expect(res.body.error.code).toBe("FORBIDDEN");
+    const [row] =
+      await users.sql`select 1 from public.plan_subscriptions where user_id = ${userId}`;
+    expect(row).toBeUndefined();
+  });
+
+  it("ligado: quem não tem plano escolhe e passa a usar; trocar de plano também vale", async () => {
+    const userId = await users.create({ plan: null });
+    const res = await post(on, userId, { planId: "plus" });
+    expect(res.status).toBe(200);
+    expect(res.body).toMatchObject({
+      plan: { id: "plus" },
+      subscription: { status: "active", currentPeriodEnd: null },
+    });
+    await request(on.app.getHttpServer() as App)
+      .get("/v1/budgets")
+      .set("Authorization", await bearer(on, userId))
+      .expect(200);
+
+    expect((await post(on, userId, { planId: "basic" })).body.plan.id).toBe("basic");
+    expect((await post(on, userId, { planId: "private" })).status).toBe(422);
+  });
+});

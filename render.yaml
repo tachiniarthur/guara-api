@@ -25,6 +25,9 @@ services:
         value: "true"
       - key: SCHEDULER_ENABLED
         value: "true"
+      # Sem pagamento ainda: escolher o plano no app ativa na hora (só neste ambiente).
+      - key: ALLOW_PLAN_SELF_SERVICE
+        value: "true"
       # Só os fronts web precisam de CORS; o app mobile não. Troque quando o web existir.
       - key: CORS_ORIGINS
         value: http://localhost:3000

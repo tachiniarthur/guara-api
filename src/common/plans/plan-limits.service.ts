@@ -62,6 +62,13 @@ export class PlanLimitsService {
     };
   }
 
+  /** Ativa o plano sem vencimento (`manual`). Quem chama decide se pode (sem pagamento). */
+  async activateManually(userId: string, planId: PlanId): Promise<void> {
+    await this.database.withUser(userId, (tx) =>
+      this.repository.upsertManualSubscription(tx, userId, planId),
+    );
+  }
+
   /** Os limites do plano em vigor (sem plano: `SUBSCRIPTION_REQUIRED`). */
   async limits(userId: string, now = new Date()): Promise<PlanLimits> {
     const current = await this.current(userId, now);

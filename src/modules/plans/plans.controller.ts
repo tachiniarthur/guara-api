@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Put } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post, Put } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
@@ -6,6 +6,7 @@ import { WithoutPlan } from "@/common/plans";
 import {
   type MyPlanResponse,
   type PlanListResponse,
+  activatePlanRequestSchema,
   chooseAssistantsRequestSchema,
   myPlanResponseSchema,
   planListResponseSchema,
@@ -14,6 +15,7 @@ import { PlansService } from "./plans.service";
 
 class PlanListDto extends createZodDto(planListResponseSchema) {}
 class MyPlanDto extends createZodDto(myPlanResponseSchema) {}
+class ActivatePlanDto extends createZodDto(activatePlanRequestSchema) {}
 class ChooseAssistantsDto extends createZodDto(chooseAssistantsRequestSchema) {}
 
 @ApiTags("plans")
@@ -38,6 +40,19 @@ export class PlansController {
   @ZodResponse({ type: MyPlanDto })
   mine(@CurrentUser() userId: string): Promise<MyPlanResponse> {
     return this.plans.mine(userId);
+  }
+
+  @Post("me/plan")
+  @HttpCode(200)
+  @WithoutPlan()
+  @ApiOperation({
+    summary: "Ativa um plano sem pagamento (só no ambiente de teste)",
+    description:
+      "Com `ALLOW_PLAN_SELF_SERVICE=true` (ambiente de teste), ativa o plano escolhido na hora, sem vencimento. Sem a variável, como em produção, 403 `FORBIDDEN`: o plano vem da compra pela loja.",
+  })
+  @ZodResponse({ type: MyPlanDto })
+  activate(@CurrentUser() userId: string, @Body() body: ActivatePlanDto): Promise<MyPlanResponse> {
+    return this.plans.activate(userId, body.planId);
   }
 
   @Put("me/plan/assistants")

@@ -169,7 +169,8 @@ rotas `@Public()` e `@WithoutPlan()` (perfil, `/v1/plans`, `/v1/me/plan`, avisos
 onboarding e exclusão da conta). Recurso fora do plano: `@RequiresFeature()` na rota ou
 `plans.assert()`/`check()` no service; contadores do mês (perguntas ao chat, simulações) com
 `plans.consume()`; histórico com `plans.historyStart()`/`assertMonth()`. A assinatura
-(`plan_subscriptions`) só é gravada com a conexão de serviço: o papel da API só lê.
+(`plan_subscriptions`) é gravada pelo seed de dev e, no ambiente de teste, por `POST /v1/me/plan`
+(`ALLOW_PLAN_SELF_SERVICE`); depois, pelo pagamento.
 
 ## Logs
 

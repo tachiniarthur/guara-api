@@ -54,6 +54,9 @@ gratuito, 25 MB, `noeviction`, só acessível de dentro do Render).
   Virgínia (dezenas a centenas de ms por requisição).
 - 750 horas por mês por workspace, uma instância, sem worker separado.
 
+**Plano sem pagamento:** o `render.yaml` liga `ALLOW_PLAN_SELF_SERVICE=true`, então escolher o
+plano no app ativa na hora. Em produção, essa variável fica `false`.
+
 **Para a produção:** API e worker em processos separados (`node dist/main` e
 `node dist/worker`, com `RUN_WORKER_IN_PROCESS=false` e `REQUIRE_EXTERNAL_KEYS=true`), Redis
 persistente e um host perto de São Paulo.

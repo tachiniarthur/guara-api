@@ -39,7 +39,7 @@ depois: por enquanto o plano só muda pela conexão de serviço (seed de dev, e2
 - **Catálogo** em `src/shared/plans/catalog.ts` (ids `basic`, `plus`, `pro`, `private`), com
   `historyStartMonth`, `blockedMonthReason` e `activeSpecialists`.
 - **Migração `0023_plans`**: `plan_subscriptions` (uma por usuário; `canceled` vale até
-  `current_period_end`; sem vencimento só `manual`/`dev`; o papel da API só tem SELECT),
+  `current_period_end`; sem vencimento só `manual`/`dev`),
   `plan_assistants` (especialistas escolhidos, na ordem) e `plan_usage` (contadores do mês
   `ai_questions` e `simulation_runs`, incremento atômico com o limite no `where`).
 - **`PlanLimitsService`** (`common/plans`): `current`, `limits`, `check`/`assert`,
@@ -68,6 +68,11 @@ depois: por enquanto o plano só muda pela conexão de serviço (seed de dev, e2
     cortado pelo histórico do plano, sem erro;
   - exportação (`exports`), dentro do histórico do plano. A cópia completa dos dados (LGPD)
     vale em qualquer plano.
+- **Ativar sem pagamento (só ambiente de teste)**: `POST /v1/me/plan` com `{ planId }` ativa o
+  plano na hora, sem vencimento (`source: manual`), quando `ALLOW_PLAN_SELF_SERVICE=true` (ligada
+  no `render.yaml`). Sem a variável, como em produção, 403. Migração `0024_plan_self_service`:
+  o papel da API passa a ter INSERT e UPDATE em `plan_subscriptions` (as policies de dono
+  continuam valendo). O app usa essa rota na etapa de plano do cadastro.
 - **Seed de dev**: o `dev@guara.local` ganha o Pro se ainda não tiver plano.
 - **Testes**: unitários do catálogo e do service; e2e `test/plans.e2e-spec.ts` e dois casos
   novos no `chat.e2e-spec.ts`. O `users.create()` do e2e dá o Pro por padrão.

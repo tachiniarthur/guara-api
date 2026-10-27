@@ -4,8 +4,8 @@ import { createdAtOnly, ownerPolicies, timestamps, userIdColumn } from "./_share
 
 /**
  * Assinatura do plano (E18): uma por usuário. Sem linha, ou com o período vencido, o usuário
- * não tem plano. Quem grava é o back-end com a conexão de serviço (seed de dev hoje; o
- * pagamento pela loja depois): o papel da API só lê.
+ * não tem plano. Gravada pelo seed de dev e, no ambiente de teste, pela rota `POST /v1/me/plan`
+ * (`ALLOW_PLAN_SELF_SERVICE`); depois, pelo pagamento. O papel da API não apaga.
  */
 export const planSubscriptions = pgTable(
   "plan_subscriptions",

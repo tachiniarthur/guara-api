@@ -61,6 +61,12 @@ export const myPlanResponseSchema = z.object({
 });
 export type MyPlanResponse = z.output<typeof myPlanResponseSchema>;
 
+/** Body de `POST /v1/me/plan` (ambiente de teste): um dos planos à venda. */
+export const activatePlanRequestSchema = z.strictObject({
+  planId: z.enum(["basic", "plus", "pro"]),
+});
+export type ActivatePlanRequest = z.output<typeof activatePlanRequestSchema>;
+
 /** Body de `PUT /v1/me/plan/assistants`: a escolha inteira, na ordem de preferência. */
 export const chooseAssistantsRequestSchema = z.strictObject({
   assistants: z.array(z.enum(SPECIALIST_IDS)).max(SPECIALIST_IDS.length),
