@@ -216,4 +216,5 @@ Referências: [Hardening the Data API](https://supabase.com/docs/guides/api/hard
 ## CI
 
 `.github/workflows/ci.yml` roda lint, typecheck, testes unitários e build com Node 24 e pnpm em
-todo push na `main` e em pull requests.
+todo push na `main` e em pull requests. Um segundo job sobe o Supabase local e o Redis no
+runner, aplica as migrações e roda o `pnpm test:e2e`.

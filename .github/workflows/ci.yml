@@ -34,7 +34,54 @@ jobs:
 
       - run: pnpm typecheck
 
-      # Só unitários: os e2e precisam da stack local (Supabase + Redis).
+      # Só unitários: os e2e rodam no job abaixo, com a stack local (Supabase + Redis).
       - run: pnpm test
 
       - run: pnpm build
+
+  e2e:
+    name: e2e (Supabase local + Redis)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    services:
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6380:6379
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 5s --health-timeout 3s --health-retries 10
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      # Mesma stack do README: chave ES256 local, Postgres, Auth, Kong e o pooler (54329).
+      - name: Supabase local
+        run: |
+          echo '[]' > supabase/signing_keys.json
+          pnpm supabase gen signing-key --algorithm ES256 --append
+          pnpm supabase start -x realtime,storage-api,imgproxy,edge-runtime,logflare,vector,mailpit,studio,postgres-meta
+
+      - name: .env do e2e
+        run: |
+          eval "$(pnpm exec supabase status -o env)"
+          {
+            echo "CORS_ORIGINS=http://localhost:3000"
+            echo "DATABASE_URL=$DB_URL"
+            echo "SUPABASE_URL=$API_URL"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$SECRET_KEY"
+            echo "SUPABASE_JWT_VERIFICATION=jwks"
+            echo "REDIS_URL=redis://127.0.0.1:6380"
+            echo "ENCRYPTION_KEY=$(openssl rand -base64 32)"
+          } > .env
+
+      - run: pnpm db:migrate
+
+      - run: pnpm test:e2e
