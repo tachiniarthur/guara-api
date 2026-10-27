@@ -138,6 +138,9 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
   `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
 - Fila `portfolio`: `snapshot-portfolio` (todo dia às 21h de SP; foto diária do patrimônio).
+- Fila `spending`: `transactions-synced` (`{ userId, transactionIds, firstSync }`), enfileirado
+  pelo sync depois de gravar lançamentos (e pelo seed de desenvolvimento); os detectores de
+  gastos (assinaturas, tetos, fora do padrão) são processors dela.
 - Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
   `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
@@ -165,8 +168,9 @@ push e e-mail, com `NotificationsWorkerModule` no worker), `onboarding`,
 `investor-profile`, `market` (catálogo, cotações, histórico e página do ativo, com
 `MarketWorkerModule` no worker), `investments` (posições manuais, movimentações, resumo,
 evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), `belongings`,
-`price-alerts` (com `PriceAlertsWorkerModule` no worker), `categories` (lista global e o
-`categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `simulations` (simulador e
+`price-alerts` (com `PriceAlertsWorkerModule` no worker), `connections`, `accounts` e `transactions` (contrato C1: tabelas, leitura,
+`setCategory`, o job `transactions-synced` e o seed de desenvolvimento), `categories` (lista global, regras do usuário e
+o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `simulations` (simulador e
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
 prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
 abaixo). O andamento fase a fase está em

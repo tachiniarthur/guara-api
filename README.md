@@ -83,6 +83,30 @@ pnpm db:studio
 
 Recomeçar o banco local do zero: `pnpm supabase db reset && pnpm db:migrate`.
 
+## Seed de desenvolvimento
+
+Para trabalhar com gastos sem a Malvo, o seed grava no Supabase **local** um usuário de teste
+com conta corrente, cartão de crédito e uns 6 meses de lançamentos (salário, contas fixas,
+pagamento da fatura, assinaturas com aumento de preço, gastos variáveis, um estorno e, nas
+últimas 2 semanas, três compras fora do padrão), categorizados como no sync:
+
+```bash
+pnpm db:migrate
+pnpm db:seed:dev
+```
+
+- Usuário: `dev@guara.local`, senha `guara-dev-123` (só existe no Auth local). Para um token:
+  `POST http://127.0.0.1:54321/auth/v1/token?grant_type=password` com o header `apikey` igual à
+  "Publishable" key e `{ "email", "password" }` no corpo.
+- Rodar de novo apaga e recria só a conexão `dev_seed` desse usuário; os lançamentos são sempre
+  os mesmos para a mesma data (gerador com semente fixa,
+  `src/modules/transactions/dev-seed/generator.ts`).
+- Simula o sync: o histórico entra num job `transactions-synced` com `firstSync: true` e as
+  últimas 2 semanas num segundo, com `firstSync: false`.
+- **Só local**: recusa `NODE_ENV=production` e `DATABASE_URL`, `DATABASE_SERVICE_URL` ou
+  `SUPABASE_URL` fora do localhost. Não roda na CI nem no deploy.
+- Nos e2e, o helper `test/utils/dev-seed.ts` grava o mesmo conjunto para um usuário do teste.
+
 ## Pooler do Supabase
 
 Localmente a API fala direto com o Postgres (`DATABASE_POOL_MODE=session`, o padrão). Se a
@@ -108,6 +132,7 @@ O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
 | `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé) |
 | `test:ai-manual`                           | teste com a Anthropic de verdade (custa; só com autorização)     |
 | `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                      |
+| `db:seed:dev`                              | seed de desenvolvimento no Supabase local (veja acima)           |
 | `format` / `format:check`                  | Prettier                                                         |
 
 ## Deploy

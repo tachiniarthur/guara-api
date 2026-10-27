@@ -1,7 +1,7 @@
 # E05: Categorias e regras de categorização
 
 - **Responsável:** Gabriel
-- **Status:** em andamento
+- **Status:** em revisão (PR aberto)
 - **Tamanho:** M
 - **Branch:** `feat/api-categories` (contrato C2 em `feat/api-categories-contract`)
 - **Depende de:** Nenhuma para começar; C1 para aplicar as regras em lançamentos reais
@@ -20,7 +20,19 @@ edita este arquivo. Ao concluir, preencha as seções abaixo e o PR da etapa lev
   - `GET /v1/categories`: categorias em ordem, cada uma com as subcategorias;
   - `CategoriesService` e `CategorizationService.categorize(db, userId, items)` exportados pelo
     `CategoriesModule` (HTTP) e o `categorize` também pelo `CategoriesWorkerModule` (para o sync).
-    O `categorize` é **stub**: devolve `{ key, categoryId: null, source: null }` para cada item.
+- **Regras e categorização** (segundo PR):
+  - tabela de usuário `category_rules` (migração `0015_category_rules`): casa por
+    estabelecimento (`merchant`, igual) ou por texto na descrição (`description`, palavra
+    inteira), opcionalmente numa conta e numa faixa de valor; padrão gravado normalizado; único
+    por usuário + tipo + padrão + conta; `ownerPolicies()`, trigger e grants para `guara_api`;
+  - rotas `GET/POST /v1/category-rules` e `PATCH/DELETE /v1/category-rules/:id`
+    (`CategoryRulesService` exportado, para a correção de lançamento da E04 criar regra);
+  - `categorize` de verdade: regra do usuário > categoria do provedor > palavra-chave > `null`,
+    com a lógica pura em `shared/categories` (normalização, mapa do provedor, palavras-chave,
+    ordem das regras). Lê as regras e a lista uma vez por chamada.
+- Testes: unitários da normalização, dos casamentos e da ordem de decisão (acentos, caixa,
+  palavra inteira, conta, faixa, sentido do lançamento) e do `categorize`; e2e da lista, das
+  rotas de regra, do RLS e do `categorize` contra o banco.
 
 ## Decisões tomadas sem perguntar
 
@@ -32,14 +44,25 @@ edita este arquivo. Ao concluir, preencha as seções abaixo e o PR da etapa lev
 - `CategorizeItem` traz `key` (devolvida no resultado), `description`, `merchantKey`,
   `providerCategory`, `accountId`, `amountCents` (positivo) e `direction` (`debit` | `credit`,
   como no C1). `source`: `rule`, `provider` ou `keyword`; `manual` é da correção do lançamento.
+- Quando mais de uma regra casa: a da conta antes da geral, estabelecimento antes de descrição e
+  o padrão mais longo antes.
+- Provedor e palavra-chave respeitam o sentido: categoria de receita só em entrada, de gasto só
+  em saída, Transferências e Investimentos nos dois. A regra do usuário vale como ele escolheu.
+- Palavra-chave compara palavra inteira ("oi" não casa com "oito").
+- `account_id` da regra sem FK até a tabela de contas (C1) existir.
 
 ## Provisório para revisar
 
 - A lista de categorias (nomes, ordem, `kind`; Investimentos como `transfer`).
+- As palavras-chave (`shared/categories/keywords.ts`) e o **mapa do provedor**
+  (`provider-map.ts`), montado com nomes comuns em português e inglês: trocar pelo catálogo de
+  categorias da Malvo quando houver a documentação.
+- Limite de 200 regras por usuário.
 
 ## Depende de outra etapa ou da Malvo
 
-- Regras do usuário, mapa da categoria da Malvo e palavras-chave: próximo PR da E05.
-- Reaplicar uma regra nos últimos 90 dias usa o `setCategory` do C1 (Tachini).
-- **O e2e e a migração não rodaram na máquina do Gabriel** (sem Docker no WSL): precisa de
-  `pnpm db:migrate` e `pnpm test:e2e` antes do merge.
+- `POST /v1/category-rules/:id/apply` (reaplicar nos últimos 90 dias, num job) **não entrou**:
+  usa o `setCategory` e os lançamentos do C1 (Tachini). Entra quando o C1 estiver na `main`.
+- Mapa do provedor: catálogo de categorias da Malvo.
+- Migrações `0014` e `0015` aplicadas no Supabase local e e2e verde (`pnpm test:e2e`: 15
+  suítes, 105 testes, com o `schema-health`).
