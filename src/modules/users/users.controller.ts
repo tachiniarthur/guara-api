@@ -2,6 +2,7 @@ import { Body, Controller, Get, Patch } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { WithoutPlan } from "@/common/plans";
 import { type MeResponse, meResponseSchema, updateMeRequestSchema } from "@/shared/schemas";
 import { UsersService } from "./users.service";
 
@@ -11,6 +12,7 @@ class UpdateMeDto extends createZodDto(updateMeRequestSchema) {}
 /** Só HTTP: o pipe global valida o DTO e o controller repassa ao service. */
 @ApiTags("users")
 @Controller("me")
+@WithoutPlan()
 export class UsersController {
   constructor(private readonly users: UsersService) {}
 

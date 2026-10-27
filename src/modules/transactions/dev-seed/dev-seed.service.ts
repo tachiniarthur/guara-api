@@ -8,7 +8,7 @@ import { dayKeyInSaoPaulo } from "@/shared/dates";
 import { TransactionsSyncedProducer } from "../transactions-synced.producer";
 import { type DevSeedAccountKey, generateDevSeed } from "./generator";
 
-const { bankConnections, bankAccounts, transactions } = schema;
+const { bankConnections, bankAccounts, planSubscriptions, transactions } = schema;
 
 const INSTITUTION = "Banco Dev";
 const ACCOUNTS: Record<
@@ -75,6 +75,12 @@ export class DevSeedService {
     const data = generateDevSeed(dayKeyInSaoPaulo(now));
 
     const result = await this.serviceDb.db.transaction(async (tx) => {
+      // Todo plano é pago: sem plano, o usuário do seed ganha o Pro (sem vencimento). Quem já
+      // tem plano fica com ele (o e2e escolhe o plano antes de chamar o seed).
+      await tx
+        .insert(planSubscriptions)
+        .values({ userId, planId: "pro", status: "active", source: "dev" })
+        .onConflictDoNothing();
       await tx
         .delete(bankConnections)
         .where(and(eq(bankConnections.userId, userId), eq(bankConnections.provider, "dev_seed")));

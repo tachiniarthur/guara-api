@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { AppException, ErrorCode } from "@/common/errors";
+import { PlanFeature, PlanLimitsService } from "@/common/plans";
 import { decodeCursor, toCursorPage } from "@/common/http";
 import { AppConfig } from "@/config";
 import { CacheService } from "@/infra/cache";
@@ -42,6 +43,8 @@ export interface PreparedMessage {
   run: RunInput;
   /** Token do lock de mensagem em andamento; solte com `release` num `finally`. */
   lockToken: string;
+  /** Perguntas do mês já com esta e o limite do plano. */
+  questions: { used: number; limit: number | null };
 }
 
 const runLockKey = (userId: string) => `chat:run:${userId}`;
@@ -64,6 +67,7 @@ export class ChatService {
     private readonly runner: AssistantRunner,
     private readonly config: AppConfig,
     private readonly cache: CacheService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   assistants(): AssistantListResponse {
@@ -200,7 +204,14 @@ export class ChatService {
     sink.send("message", { message: prepared.userMessage });
     await this.runner.run(prepared.run, sink, signal);
     const { usedTokens, limitTokens } = await this.usage(prepared.run.userId, prepared.run.now);
-    sink.send("done", { usage: { usedTokens, limitTokens } });
+    sink.send("done", {
+      usage: {
+        usedTokens,
+        limitTokens,
+        questionsUsed: prepared.questions.used,
+        questionsLimit: prepared.questions.limit,
+      },
+    });
   }
 
   /** Solta o lock de mensagem em andamento (só se ainda for desta mensagem). */
@@ -224,7 +235,12 @@ export class ChatService {
     if (used >= this.config.get("AI_DAILY_TOKEN_LIMIT")) {
       throw new AppException(ErrorCode.AI_USAGE_LIMIT_REACHED);
     }
-    const target = body.assistant ?? mentionedAssistant(body.content) ?? "capivara";
+    const specialists = await this.plans.activeSpecialists(userId, now);
+    // Assistente fora do plano: a Capivara atende, de forma mais simples.
+    const asked = body.assistant ?? mentionedAssistant(body.content) ?? "capivara";
+    const target = asked === "capivara" || specialists.includes(asked) ? asked : "capivara";
+    // Conta a pergunta do mês (no limite: 403 PLAN_LIMIT_REACHED, sem gravar a mensagem).
+    const questions = await this.plans.consume(userId, PlanFeature.AI_QUESTIONS, now);
 
     const { userMessage, recent } = await this.database.withUser(userId, async (tx) => {
       const row = await this.repository.insertMessage(tx, userId, conversationId, {
@@ -261,9 +277,11 @@ export class ChatService {
         userId,
         conversationId,
         target,
+        specialists,
         history: history.map((message) => ({ role: message.role, content: message.text })),
         now,
       },
+      questions,
     };
   }
 

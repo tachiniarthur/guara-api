@@ -15,6 +15,7 @@ export * from "./market.schema";
 export * from "./notifications.schema";
 export * from "./onboarding.schema";
 export * from "./pagination.schema";
+export * from "./plans.schema";
 export * from "./price-alerts.schema";
 export * from "./reports.schema";
 export * from "./simulations.schema";

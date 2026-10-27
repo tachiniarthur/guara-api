@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import { AppException } from "@/common/errors";
+import { PlanFeature, PlanLimitsService } from "@/common/plans";
 import { RETURN_BY_HORIZON } from "@/config/simulations.config";
 import { Database } from "@/infra/database";
 import { InsightsService } from "@/modules/insights/insights.service";
@@ -203,6 +204,7 @@ export class SimulationsService {
     private readonly investments: InvestmentsService,
     private readonly insights: InsightsService,
     private readonly subscriptions: SubscriptionsService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   async defaults(userId: string, now = new Date()): Promise<SimulationDefaultsResponse> {
@@ -243,9 +245,13 @@ export class SimulationsService {
     };
   }
 
+  /** Calcula sem salvar. Conta no limite de simulações do mês do plano (Básico: 1). */
   async run(userId: string, body: RunSimulationRequest, now = new Date()): Promise<SimulationRun> {
     const { run, assumptions } = await this.resolve(userId, body, now);
-    return compute(run, assumptions);
+    const result = compute(run, assumptions);
+    // Conta depois de calcular: entrada inválida não gasta a simulação do mês.
+    await this.plans.consume(userId, PlanFeature.SIMULATION_RUNS, now);
+    return result;
   }
 
   async create(

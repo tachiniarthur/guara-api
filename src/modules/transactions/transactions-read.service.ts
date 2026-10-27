@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
+import { PlanLimitsService } from "@/common/plans";
 import { Database } from "@/infra/database";
 import { CategoriesService } from "@/modules/categories/categories.service";
 import { CategoryRulesService } from "@/modules/categories/category-rules.service";
@@ -48,16 +49,25 @@ export class TransactionsReadService {
     private readonly transactions: TransactionsService,
     private readonly categories: CategoriesService,
     private readonly rules: CategoryRulesService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   async list(userId: string, query: TransactionListQuery): Promise<TransactionListResponse> {
     if (query.from && query.to && query.from > query.to) {
       throw invalid("from", "O início vem depois do fim do período.");
     }
-    const categoryIds = await this.categoryFilter(userId, query.categoryId);
+    const [categoryIds, historyStart] = await Promise.all([
+      this.categoryFilter(userId, query.categoryId),
+      this.plans.historyStart(userId),
+    ]);
+    // O plano corta o começo do período (Básico: 3 meses; Plus: 12).
+    const from =
+      historyStart !== null && (!query.from || query.from < historyStart)
+        ? historyStart
+        : query.from;
     const page = await this.database.withUser(userId, (tx) =>
       this.transactions.list(tx, userId, {
-        from: query.from,
+        from,
         to: query.to,
         accountIds: query.accountId ? [query.accountId] : undefined,
         categoryIds,

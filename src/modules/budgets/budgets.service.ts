@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
+import { PlanFeature, PlanLimitsService } from "@/common/plans";
 import { Database } from "@/infra/database";
 import { AccountsService } from "@/modules/accounts/accounts.service";
 import { CategoryTreeService } from "@/modules/categories/category-tree.service";
@@ -15,7 +16,10 @@ import type {
 import { BudgetSpending } from "./budget-spending";
 import { type BudgetRow, BudgetsRepository } from "./budgets.repository";
 
-/** Tetos por usuário (o total e um por categoria de cima cabem com folga). PROVISÓRIO. */
+/**
+ * Teto técnico de quem tem tetos ilimitados no plano (o total e um por categoria de cima cabem
+ * com folga). PROVISÓRIO.
+ */
 export const MAX_BUDGETS_PER_USER = 30;
 
 const notFound = () => AppException.notFound("Não encontramos esse teto.");
@@ -53,6 +57,7 @@ export class BudgetsService {
     private readonly spending: BudgetSpending,
     private readonly categories: CategoryTreeService,
     private readonly accounts: AccountsService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   async list(userId: string): Promise<BudgetListResponse> {
@@ -61,6 +66,7 @@ export class BudgetsService {
   }
 
   async create(userId: string, body: CreateBudgetRequest): Promise<Budget> {
+    const { limit } = await this.plans.check(userId, PlanFeature.BUDGETS);
     try {
       const row = await this.database.withUser(userId, async (tx) => {
         if (body.categoryId !== null) {
@@ -72,7 +78,11 @@ export class BudgetsService {
             throw invalid("categoryId", "O teto é por categoria de cima (soma as subcategorias).");
           }
         }
-        if ((await this.repository.list(tx, userId)).length >= MAX_BUDGETS_PER_USER) {
+        const count = (await this.repository.list(tx, userId)).length;
+        if (limit !== null && count >= limit) {
+          throw AppException.planLimitReached(PlanFeature.BUDGETS, limit);
+        }
+        if (count >= MAX_BUDGETS_PER_USER) {
           throw AppException.conflict(`Você chegou ao limite de ${MAX_BUDGETS_PER_USER} tetos.`);
         }
         return this.repository.insert(tx, userId, body);

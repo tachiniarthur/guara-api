@@ -21,6 +21,9 @@ function contextFor(handler: () => void, user?: { userId: string }) {
   } as unknown as ExecutionContext;
 }
 
+/** O service real, sem banco: os testes trocam o `check`. */
+const fakePlans = () => new PlanLimitsService({} as never, {} as never);
+
 describe("@RequiresFeature e PlanFeatureGuard", () => {
   const handler = Object.getOwnPropertyDescriptor(SampleController.prototype, "chat")!
     .value as () => void;
@@ -30,18 +33,15 @@ describe("@RequiresFeature e PlanFeatureGuard", () => {
     expect(Reflect.getMetadata(GUARDS_METADATA, handler)).toContain(PlanFeatureGuard);
   });
 
-  it("libera tudo enquanto os planos não existem", async () => {
-    const plans = new PlanLimitsService();
-    await expect(plans.check("u1", PlanFeature.PRICE_ALERTS)).resolves.toEqual({
-      allowed: true,
-      limit: null,
-    });
+  it("libera quando o plano inclui o recurso", async () => {
+    const plans = fakePlans();
+    jest.spyOn(plans, "check").mockResolvedValue({ allowed: true, limit: 20 });
     const guard = new PlanFeatureGuard(new Reflector(), plans);
     await expect(guard.canActivate(contextFor(handler, { userId: "u1" }))).resolves.toBe(true);
   });
 
   it("lança PLAN_LIMIT_REACHED quando o plano não permite", async () => {
-    const plans = new PlanLimitsService();
+    const plans = fakePlans();
     jest.spyOn(plans, "check").mockResolvedValue({ allowed: false, limit: 0 });
     const guard = new PlanFeatureGuard(new Reflector(), plans);
     const error = (await guard
@@ -53,7 +53,7 @@ describe("@RequiresFeature e PlanFeatureGuard", () => {
   });
 
   it("recusa sem usuário na requisição", async () => {
-    const guard = new PlanFeatureGuard(new Reflector(), new PlanLimitsService());
+    const guard = new PlanFeatureGuard(new Reflector(), fakePlans());
     await expect(guard.canActivate(contextFor(handler))).rejects.toBeInstanceOf(AppException);
   });
 });

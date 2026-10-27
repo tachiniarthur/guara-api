@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from "@ne
 import { ApiBody, ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, ZodValidationPipe, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
   type CreateSimulationRequest,
   type RunSimulationRequest,
@@ -83,6 +84,7 @@ export class SimulationsController {
   }
 
   @Post()
+  @RequiresFeature(PlanFeature.SAVED_SIMULATIONS)
   @ApiOperation({
     summary: "Calcula e salva uma simulação",
     description: `${ESTIMATE_NOTE} Guarda a entrada e as premissas; o resultado é refeito na leitura.`,
@@ -97,6 +99,7 @@ export class SimulationsController {
   }
 
   @Get()
+  @RequiresFeature(PlanFeature.SAVED_SIMULATIONS)
   @ApiOperation({ summary: "Simulações salvas, da mais nova para a mais antiga" })
   @ZodResponse({ type: SimulationListDto })
   list(@CurrentUser() userId: string): Promise<SimulationListResponse> {
@@ -104,6 +107,7 @@ export class SimulationsController {
   }
 
   @Get(":id")
+  @RequiresFeature(PlanFeature.SAVED_SIMULATIONS)
   @ApiOperation({ summary: "Uma simulação salva, com as premissas de quando foi salva" })
   @ZodResponse({ type: SavedSimulationDto })
   get(
@@ -114,6 +118,7 @@ export class SimulationsController {
   }
 
   @Patch(":id")
+  @RequiresFeature(PlanFeature.SAVED_SIMULATIONS)
   @ApiOperation({ summary: "Renomeia a simulação" })
   @ZodResponse({ type: SavedSimulationDto })
   rename(

@@ -1,8 +1,10 @@
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { z } from "zod";
+import { PlanLimitsService } from "@/common/plans";
 import { ToolRegistry, defineTool } from "@/modules/ai";
 import { brl, pct } from "@/shared/ai";
-import { InsightsService } from "./insights.service";
+import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { InsightsService, SEARCH_DEFAULT_DAYS } from "./insights.service";
 
 const month = z
   .string()
@@ -16,6 +18,7 @@ export class InsightsAiTools implements OnModuleInit {
   constructor(
     private readonly registry: ToolRegistry,
     private readonly insights: InsightsService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   onModuleInit(): void {
@@ -29,6 +32,7 @@ export class InsightsAiTools implements OnModuleInit {
           "ainda não conectou nenhum banco (os totais vêm null, não zero).",
         inputSchema: z.object({ month: month.optional() }),
         execute: async ({ userId }, input) => {
+          if (input.month) await this.plans.assertMonth(userId, input.month);
           const summary = await this.insights.spending(userId, input.month);
           return {
             month: summary.month,
@@ -79,7 +83,7 @@ export class InsightsAiTools implements OnModuleInit {
         }),
         execute: async ({ userId }, input) => {
           const result = await this.insights.search(userId, {
-            from: input.from,
+            from: await this.searchFrom(userId, input.from, input.to),
             to: input.to,
             categoryId: input.categoryId,
             text: input.text,
@@ -109,5 +113,17 @@ export class InsightsAiTools implements OnModuleInit {
         },
       }),
     );
+  }
+
+  /** O começo da busca, cortado pelo histórico do plano (Básico: 3 meses; Plus: 12). */
+  private async searchFrom(
+    userId: string,
+    from: string | undefined,
+    to: string | undefined,
+  ): Promise<string | undefined> {
+    const start = await this.plans.historyStart(userId);
+    const wanted =
+      from ?? addDaysToDayKey(to ?? dayKeyInSaoPaulo(new Date()), -SEARCH_DEFAULT_DAYS);
+    return start !== null && wanted < start ? start : from;
   }
 }

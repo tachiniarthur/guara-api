@@ -1,0 +1,75 @@
+import { Injectable } from "@nestjs/common";
+import { and, asc, eq, sql } from "drizzle-orm";
+import { type DbExecutor, schema } from "@/infra/database";
+import type { AssistantId } from "@/shared/ai";
+
+const { planAssistants, planSubscriptions, planUsage } = schema;
+
+export type PlanSubscriptionRow = typeof planSubscriptions.$inferSelect;
+export type PlanCounter = "ai_questions" | "simulation_runs";
+
+/** SQL dos planos. Recebe o executor do `withUser()` e filtra por `userId`. */
+@Injectable()
+export class PlansRepository {
+  async findSubscription(db: DbExecutor, userId: string): Promise<PlanSubscriptionRow | null> {
+    const [row] = await db
+      .select()
+      .from(planSubscriptions)
+      .where(eq(planSubscriptions.userId, userId))
+      .limit(1);
+    return row ?? null;
+  }
+
+  async listAssistants(db: DbExecutor, userId: string): Promise<AssistantId[]> {
+    const rows = await db
+      .select({ assistant: planAssistants.assistant })
+      .from(planAssistants)
+      .where(eq(planAssistants.userId, userId))
+      .orderBy(asc(planAssistants.createdAt), asc(planAssistants.assistant));
+    return rows.map((row) => row.assistant as AssistantId);
+  }
+
+  /** Troca a escolha inteira (na ordem dada: a ordem decide quem vale num plano menor). */
+  async replaceAssistants(db: DbExecutor, userId: string, ids: AssistantId[]): Promise<void> {
+    await db.delete(planAssistants).where(eq(planAssistants.userId, userId));
+    const now = Date.now();
+    if (ids.length > 0) {
+      await db.insert(planAssistants).values(
+        // Um milissegundo entre cada um para a ordem sobreviver ao `order by created_at`.
+        ids.map((assistant, index) => ({ userId, assistant, createdAt: new Date(now + index) })),
+      );
+    }
+  }
+
+  async usage(db: DbExecutor, userId: string, month: string): Promise<Map<PlanCounter, number>> {
+    const rows = await db
+      .select({ counter: planUsage.counter, used: planUsage.used })
+      .from(planUsage)
+      .where(and(eq(planUsage.userId, userId), eq(planUsage.month, month)));
+    return new Map(rows.map((row) => [row.counter as PlanCounter, row.used]));
+  }
+
+  /**
+   * Soma 1 ao contador do mês se ainda estiver abaixo do limite, numa instrução só (duas
+   * requisições juntas não passam as duas do limite). Devolve o novo total, ou `null` se o
+   * limite já tinha sido alcançado.
+   */
+  async increment(
+    db: DbExecutor,
+    userId: string,
+    month: string,
+    counter: PlanCounter,
+    limit: number | null,
+  ): Promise<number | null> {
+    const [row] = await db
+      .insert(planUsage)
+      .values({ userId, month, counter, used: 1 })
+      .onConflictDoUpdate({
+        target: [planUsage.userId, planUsage.month, planUsage.counter],
+        set: { used: sql`${planUsage.used} + 1` },
+        ...(limit === null ? {} : { setWhere: sql`${planUsage.used} < ${limit}` }),
+      })
+      .returning({ used: planUsage.used });
+    return row?.used ?? null;
+  }
+}

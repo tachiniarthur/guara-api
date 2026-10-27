@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from "@ne
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { WithoutPlan } from "@/common/plans";
 import {
   type Device,
   type DeviceListResponse,
@@ -24,6 +25,7 @@ class UpdateNotificationSettingsDto extends createZodDto(updateNotificationSetti
 
 @ApiTags("notifications")
 @Controller("me")
+@WithoutPlan()
 export class NotificationsController {
   constructor(private readonly notifications: NotificationsService) {}
 

@@ -6,6 +6,7 @@ import { AppModule } from "@/app.module";
 import { configureHttpApp } from "@/bootstrap/configure-http-app";
 import { TokenVerifier } from "@/common/auth";
 import { createTestAuth } from "@/common/auth/testing";
+import type { PlanId } from "@/shared/plans";
 
 export type TestAuth = Awaited<ReturnType<typeof createTestAuth>>;
 
@@ -30,7 +31,8 @@ export async function createTestApp(
 
 /**
  * Cria e remove usuários em `auth.users` pela conexão de serviço. Apagar o usuário apaga em
- * cascata as linhas dele nas tabelas da API.
+ * cascata as linhas dele nas tabelas da API. Todo plano é pago: o usuário nasce com o Pro
+ * (sem vencimento), a menos que o teste peça outro ou `plan: null` (sem plano).
  */
 export function createUserFactory() {
   const sql = postgres(process.env.DATABASE_SERVICE_URL || process.env.DATABASE_URL!, { max: 1 });
@@ -38,7 +40,7 @@ export function createUserFactory() {
 
   return {
     sql,
-    async create(): Promise<string> {
+    async create({ plan = "pro" }: { plan?: PlanId | null } = {}): Promise<string> {
       const id = randomUUID();
       await sql`
         insert into auth.users (id, instance_id, aud, role, email, created_at, updated_at)
@@ -46,7 +48,16 @@ export function createUserFactory() {
                 ${`e2e-${id}@guara.test`}, now(), now())
       `;
       created.push(id);
+      if (plan) await this.setPlan(id, plan);
       return id;
+    },
+    /** Troca o plano do usuário (como o pagamento fará), sem vencimento. */
+    async setPlan(userId: string, plan: PlanId): Promise<void> {
+      await sql`
+        insert into public.plan_subscriptions (user_id, plan_id, status, source)
+        values (${userId}, ${plan}, 'active', 'dev')
+        on conflict (user_id) do update set plan_id = excluded.plan_id
+      `;
     },
     async cleanup(): Promise<void> {
       if (created.length > 0) await sql`delete from auth.users where id in ${sql(created)}`;

@@ -2,6 +2,7 @@ import { InjectQueue } from "@nestjs/bullmq";
 import { Injectable, Logger } from "@nestjs/common";
 import type { Queue } from "bullmq";
 import { AppException } from "@/common/errors";
+import { PlanFeature, PlanLimitsService } from "@/common/plans";
 import { Database } from "@/infra/database";
 import { type GenerateReportJobData, QueueName, ReportsJob } from "@/infra/queue";
 import { StorageClient } from "@/integrations";
@@ -66,6 +67,7 @@ export class ReportsService {
     private readonly repository: ReportsRepository,
     private readonly storage: StorageClient,
     @InjectQueue(QueueName.REPORTS) private readonly queue: Queue<GenerateReportJobData>,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   async create(
@@ -74,6 +76,7 @@ export class ReportsService {
     now = new Date(),
   ): Promise<ReportExport> {
     const params = this.paramsOf(body, dayKeyInSaoPaulo(now));
+    await this.assertPlan(userId, body, now);
     const row = await this.database.withUser(userId, async (tx) => {
       await this.repository.lockUser(tx, userId);
       const since = new Date(now.getTime() - STUCK_AFTER_MS);
@@ -151,6 +154,21 @@ export class ReportsService {
   }
 
   /** Valida o período ou o mês e devolve o que fica gravado em `params`. */
+  /**
+   * Exportar é do Plus para cima, dentro do histórico do plano. A cópia completa dos dados
+   * (LGPD) vale para qualquer plano.
+   */
+  private async assertPlan(
+    userId: string,
+    body: CreateReportExportRequest,
+    now: Date,
+  ): Promise<void> {
+    if (body.type === "full_export") return;
+    await this.plans.assert(userId, PlanFeature.EXPORTS);
+    const month = body.type === "transactions" ? body.from! : body.month;
+    if (month) await this.plans.assertMonth(userId, month.slice(0, 7), now);
+  }
+
   private paramsOf(body: CreateReportExportRequest, today: string): Record<string, unknown> {
     switch (body.type) {
       case "transactions": {

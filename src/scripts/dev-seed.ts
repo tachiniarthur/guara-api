@@ -38,7 +38,7 @@ async function ensureUser(config: AppConfig): Promise<string> {
 }
 
 /**
- * `pnpm db:seed:dev`: usuário de teste com conta corrente, cartão e uns 6 meses de lançamentos
+ * `pnpm db:seed:dev`: usuário de teste no plano Pro, com conta corrente, cartão e uns 6 meses de lançamentos
  * no Supabase LOCAL. Recusa produção e banco fora do localhost. Rodar de novo recria os dados.
  */
 async function main(): Promise<void> {

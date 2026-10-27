@@ -41,7 +41,7 @@ src/
 ├── config/                     schema zod do .env e AppConfig
 ├── common/
 │   ├── auth/                   guard global do JWT do Supabase, @Public(), @CurrentUser()
-│   ├── plans/                  PlanLimitsService, @RequiresFeature()
+│   ├── plans/                  PlanLimitsService, guard de plano em vigor, @WithoutPlan(), @RequiresFeature()
 │   ├── errors/                 ErrorCode, AppException, filtro global
 │   └── http/                   paginação por cursor, interceptor de Idempotency-Key
 ├── infra/
@@ -155,8 +155,21 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 Toda resposta de erro tem o formato `{ "error": { "code", "message", "details" } }`. Os códigos
 estão em `ErrorCode` e são estáveis (só se adiciona, nunca se renomeia): `BAD_REQUEST`,
 `UNAUTHORIZED`, `FORBIDDEN`, `NOT_FOUND`, `VALIDATION_ERROR` (422, com `details.issues`),
-`PLAN_LIMIT_REACHED`, `CONFLICT`, `INTERNAL_ERROR` e `UPSTREAM_UNAVAILABLE` (503: um serviço
-externo falhou e não havia cópia em cache). Erros 5xx nunca expõem detalhes internos.
+`PLAN_LIMIT_REACHED` (403, com `details.feature` e, quando há, `details.limit`),
+`SUBSCRIPTION_REQUIRED` (402: sem plano em vigor), `CONFLICT`, `INTERNAL_ERROR`,
+`AI_USAGE_LIMIT_REACHED` (429) e `UPSTREAM_UNAVAILABLE` (503: um serviço externo falhou e não
+havia cópia em cache). Erros 5xx nunca expõem detalhes internos.
+
+## Planos
+
+Catálogo em `shared/plans/catalog.ts` (Básico, Plus, Pro; o Private fica fora do lançamento) e
+toda regra no `PlanLimitsService` (`common/plans`). Todos os planos são pagos: o
+`ActivePlanGuard` global responde 402 `SUBSCRIPTION_REQUIRED` sem plano em vigor, menos nas
+rotas `@Public()` e `@WithoutPlan()` (perfil, `/v1/plans`, `/v1/me/plan`, avisos, aparelhos,
+onboarding e exclusão da conta). Recurso fora do plano: `@RequiresFeature()` na rota ou
+`plans.assert()`/`check()` no service; contadores do mês (perguntas ao chat, simulações) com
+`plans.consume()`; histórico com `plans.historyStart()`/`assertMonth()`. A assinatura
+(`plan_subscriptions`) só é gravada com a conexão de serviço: o papel da API só lê.
 
 ## Logs
 
@@ -208,7 +221,7 @@ abaixo). O andamento fase a fase está em
 | `notifications`    | push (Expo), e-mail (Resend), dispositivos e preferências |
 | `chat`             | conversas, streaming e o loop dos assistentes             |
 | `ai`               | catálogo dos assistentes, prompts e `ToolRegistry`        |
-| `billing`          | planos e cobrança                                         |
+| `billing`          | cobrança pela loja (os planos e limites já existem, E18)  |
 
 ## Assistentes (chat)
 

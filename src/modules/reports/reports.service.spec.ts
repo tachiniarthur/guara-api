@@ -15,6 +15,7 @@ describe("ReportsService.purgeUser (contrato C3)", () => {
       {} as ReportsRepository,
       storage,
       {} as never,
+      {} as never,
     );
 
     await service.purgeUser("u1");

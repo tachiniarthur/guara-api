@@ -2,6 +2,7 @@ import { Controller, Get, HttpCode, Param, Post, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { WithoutPlan } from "@/common/plans";
 import {
   type NotificationListResponse,
   type TestNotificationResponse,
@@ -22,6 +23,7 @@ class TestNotificationDto extends createZodDto(testNotificationResponseSchema) {
 
 @ApiTags("notifications")
 @Controller("notifications")
+@WithoutPlan()
 export class InboxController {
   constructor(private readonly inbox: InboxService) {}
 

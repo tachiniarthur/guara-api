@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from "@ne
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
   type Goal,
   type GoalListResponse,
@@ -26,6 +27,7 @@ const PROGRESS_NOTE =
 
 @ApiTags("goals")
 @Controller("goals")
+@RequiresFeature(PlanFeature.GOALS)
 export class GoalsController {
   constructor(private readonly goals: GoalsService) {}
 

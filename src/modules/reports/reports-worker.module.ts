@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { PlansModule } from "@/common/plans";
 import { DatabaseModule } from "@/infra/database";
 import { AiModule } from "@/modules/ai";
 import { AccountsModule } from "@/modules/accounts/accounts.module";
@@ -23,6 +24,8 @@ import { ReportsScheduler } from "./reports.scheduler";
 @Module({
   imports: [
     DatabaseModule,
+    // As tools de gastos (do InsightsModule) consultam o plano.
+    PlansModule,
     AiModule,
     TransactionsModule,
     AccountsModule,

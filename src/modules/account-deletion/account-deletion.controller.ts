@@ -2,6 +2,7 @@ import { Body, Controller, Delete, HttpCode } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { WithoutPlan } from "@/common/plans";
 import { deleteAccountRequestSchema } from "@/shared/schemas";
 import { AccountDeletionService } from "./account-deletion.service";
 
@@ -9,6 +10,7 @@ class DeleteAccountDto extends createZodDto(deleteAccountRequestSchema) {}
 
 @ApiTags("users")
 @Controller("me")
+@WithoutPlan()
 export class AccountDeletionController {
   constructor(private readonly deletion: AccountDeletionService) {}
 

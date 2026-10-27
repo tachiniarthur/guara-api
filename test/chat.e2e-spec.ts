@@ -228,7 +228,9 @@ describe("chat e assistentes (e2e)", () => {
       status: "complete",
       text: "Oi! Eu sou a Capivara e coordeno a equipe.",
     });
-    expect(events.at(-1)!.data).toEqual({ usage: { usedTokens: 120, limitTokens: 300_000 } });
+    expect(events.at(-1)!.data).toEqual({
+      usage: { usedTokens: 120, limitTokens: 300_000, questionsUsed: 1, questionsLimit: 70 },
+    });
 
     const [call] = anthropic.calls;
     const req = call!.request;
@@ -813,6 +815,55 @@ describe("chat e assistentes (e2e)", () => {
         blocks: [{ type: "notice", text: CHAT_NOTICES.daily }],
       }),
     ]);
+  });
+
+  it("plano: assistente fora do plano vai para a Capivara, que só encaminha aos escolhidos", async () => {
+    const userId = await users.create({ plan: "basic" });
+    const api = await as(userId);
+    await request(app.getHttpServer())
+      .put("/v1/me/plan/assistants")
+      .set("Authorization", api.authorization)
+      .send({ assistants: ["pacu"] })
+      .expect(200);
+    const conversationId = await api.conversation();
+
+    anthropic.reply(text("Metas ficam com a Onça, que não está no seu plano. Em geral…"));
+    const { events } = await api.send(conversationId, { content: "@Onça como vão minhas metas?" });
+    expect(replies(events)[0]).toMatchObject({ assistant: "capivara", calledBy: null });
+    const req = anthropic.calls[0]!.request;
+    expect(req.tools).toEqual([
+      expect.objectContaining({
+        name: "call_assistant",
+        input_schema: expect.objectContaining({
+          properties: expect.objectContaining({ assistant: { type: "string", enum: ["pacu"] } }),
+        }),
+      }),
+    ]);
+    expect(JSON.stringify(req.messages.at(-1))).toContain("Fora do plano do usuário");
+    expect(JSON.stringify(req.messages.at(-1))).toContain("Onça");
+    expect(events.at(-1)!.data).toMatchObject({ usage: { questionsUsed: 1, questionsLimit: 20 } });
+
+    // Encaminhar para quem não está no plano não chama ninguém.
+    anthropic.reply(delegate("tamandua"));
+    const forwarded = await api.send(conversationId, { content: "quanto gastei?" });
+    expect(replies(forwarded.events).map((m) => m.assistant)).toEqual(["capivara"]);
+  });
+
+  it("plano: perguntas do mês esgotadas respondem 403 sem gravar nem chamar o modelo", async () => {
+    const userId = await users.create({ plan: "basic" });
+    const api = await as(userId);
+    const conversationId = await api.conversation();
+    await users.sql`
+      insert into public.plan_usage (user_id, month, counter, used)
+      values (${userId}, date_trunc('month', now() at time zone 'America/Sao_Paulo')::date,
+              'ai_questions', 20)
+    `;
+    const { res } = await api.send(conversationId, { content: "oi" }, 403);
+    expect(JSON.parse(res.body as string)).toMatchObject({
+      error: { code: "PLAN_LIMIT_REACHED", details: { feature: "ai_questions", limit: 20 } },
+    });
+    expect(await api.messages(conversationId)).toEqual([]);
+    expect(anthropic.calls).toHaveLength(0);
   });
 
   it("histórico: só texto das últimas mensagens, até o teto de tokens, começando no usuário", async () => {

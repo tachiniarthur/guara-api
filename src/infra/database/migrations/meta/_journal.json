@@ -162,6 +162,13 @@
       "when": 1793038261947,
       "tag": "0022_consent_notifications",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1793117871080,
+      "tag": "0023_plans",
+      "breakpoints": true
     }
   ]
 }

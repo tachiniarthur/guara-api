@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
   type AssetDetailResponse,
   type AssetSearchResponse,
@@ -55,6 +56,7 @@ export class MarketController {
   }
 
   @Get("assets/:symbol")
+  @RequiresFeature(PlanFeature.ASSET_PAGE)
   @ApiOperation({
     summary: "Página do ativo: cotação, desempenho, fundamentos e proventos",
     description:
@@ -70,6 +72,7 @@ export class MarketController {
   }
 
   @Get("assets/:symbol/history")
+  @RequiresFeature(PlanFeature.ASSET_PAGE)
   @ApiOperation({
     summary: "Histórico diário de fechamento",
     description:

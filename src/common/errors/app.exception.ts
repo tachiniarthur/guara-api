@@ -40,7 +40,16 @@ export class AppException extends HttpException {
     return new AppException(ErrorCode.UPSTREAM_UNAVAILABLE, message);
   }
 
-  static planLimitReached(feature: string): AppException {
-    return new AppException(ErrorCode.PLAN_LIMIT_REACHED, undefined, { feature });
+  /** `limit`: o limite do plano, quando o recurso tem um número (ex.: 2 tetos). */
+  static planLimitReached(feature: string, limit?: number | null): AppException {
+    return new AppException(
+      ErrorCode.PLAN_LIMIT_REACHED,
+      undefined,
+      limit === undefined ? { feature } : { feature, limit },
+    );
+  }
+
+  static subscriptionRequired(): AppException {
+    return new AppException(ErrorCode.SUBSCRIPTION_REQUIRED);
   }
 }

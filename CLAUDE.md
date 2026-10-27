@@ -24,6 +24,10 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   que usar. Referência: `src/modules/users`.
 - Nunca importe o repository de outro módulo; use o service exportado.
 - `userId` só via `@CurrentUser()`. Rotas abertas com `@Public()`.
+- Planos (E18): toda rota exige plano em vigor (402 `SUBSCRIPTION_REQUIRED`), menos as
+  `@WithoutPlan()`. Limite de recurso só pelo `PlanLimitsService` (`common/plans`), nunca com
+  número solto no módulo; o catálogo fica em `shared/plans`. Nos e2e, `users.create()` dá o Pro;
+  `create({ plan: "basic" })` ou `{ plan: null }` para testar limites.
 - O banco só é acessado pela API, pelo papel dedicado `guara_api` (NOLOGIN, migração
   `0009_api_role`). A Data API do Supabase (PostgREST e GraphQL) fica fechada: `[api]` desligada
   no `supabase/config.toml` e nenhum privilégio para `anon`, `authenticated` ou `service_role`

@@ -44,6 +44,8 @@ export interface RunInput {
   conversationId: string;
   /** Quem atende: o do body, o da @menção ou a Capivara. */
   target: AssistantId;
+  /** Especialistas do plano do usuário: a Capivara só encaminha para eles. */
+  specialists: AssistantId[];
   /** Janela do histórico, terminando na mensagem nova do usuário. */
   history: LlmMessage[];
   now: Date;
@@ -65,21 +67,23 @@ export const CHAT_NOTICES = {
 
 const CALL_ASSISTANT = "call_assistant";
 
-/** A única tool da Capivara: passar a conversa para um especialista. */
-const CALL_ASSISTANT_TOOL: LlmTool = {
-  name: CALL_ASSISTANT,
-  description:
-    "Passa a pergunta do usuário para o assistente especialista do assunto, que responde com " +
-    "os dados da conta. Use em vez de responder quando o pedido precisa de dados.",
-  input_schema: {
-    type: "object",
-    properties: {
-      assistant: { type: "string", enum: [...SPECIALIST_IDS] },
-      reason: { type: "string", description: "Em poucas palavras, por que esse assistente" },
+/** A única tool da Capivara: passar a conversa para um dos especialistas do plano. */
+function callAssistantTool(specialists: AssistantId[]): LlmTool {
+  return {
+    name: CALL_ASSISTANT,
+    description:
+      "Passa a pergunta do usuário para o assistente especialista do assunto, que responde com " +
+      "os dados da conta. Use em vez de responder quando o pedido precisa de dados.",
+    input_schema: {
+      type: "object",
+      properties: {
+        assistant: { type: "string", enum: specialists },
+        reason: { type: "string", description: "Em poucas palavras, por que esse assistente" },
+      },
+      required: ["assistant"],
     },
-    required: ["assistant"],
-  },
-};
+  };
+}
 
 /** Estado de uma mensagem do usuário: cancelamento, prazo e tokens ainda não gravados. */
 interface Run {
@@ -177,7 +181,7 @@ export class AssistantRunner {
 
     const messages: LlmMessage[] = [
       ...run.input.history,
-      { role: "system", content: this.contextNote(run.input.now, calledBy) },
+      { role: "system", content: this.contextNote(run.input, assistant, calledBy) },
     ];
     const maxRounds = this.config.get("AI_MAX_TOOL_ROUNDS");
     for (let round = 1; ; round += 1) {
@@ -187,7 +191,12 @@ export class AssistantRunner {
         this.stop(outcome, "limit_reached", CHAT_NOTICES.daily);
         break;
       }
-      const message = await this.call(run, assistant, this.request(assistant, messages), outcome);
+      const message = await this.call(
+        run,
+        assistant,
+        this.request(assistant, messages, run.input.specialists),
+        outcome,
+      );
       if (!message) break;
 
       if (
@@ -208,7 +217,7 @@ export class AssistantRunner {
       if (message.stop_reason !== "tool_use" || toolUses.length === 0) break;
 
       if (assistant.id === "capivara") {
-        outcome.delegateTo = delegation(toolUses);
+        outcome.delegateTo = delegation(toolUses, run.input.specialists);
         break;
       }
       if (round >= maxRounds) {
@@ -226,9 +235,17 @@ export class AssistantRunner {
     return outcome.delegateTo;
   }
 
-  private request(assistant: AssistantDefinition, messages: LlmMessage[]): LlmRequest {
+  private request(
+    assistant: AssistantDefinition,
+    messages: LlmMessage[],
+    specialists: AssistantId[],
+  ): LlmRequest {
     const router = assistant.tier === "router";
-    const tools = router ? [CALL_ASSISTANT_TOOL] : this.registry.definitions(assistant.tools);
+    const tools = router
+      ? specialists.length > 0
+        ? [callAssistantTool(specialists)]
+        : []
+      : this.registry.definitions(assistant.tools);
     return {
       model: this.config.get(router ? "AI_ROUTER_MODEL" : "AI_ASSISTANT_MODEL"),
       max_tokens: this.config.get(router ? "AI_ROUTER_MAX_TOKENS" : "AI_ASSISTANT_MAX_TOKENS"),
@@ -245,13 +262,27 @@ export class AssistantRunner {
     };
   }
 
-  /** Data de hoje numa mensagem de sistema no fim, para não mudar o prefixo em cache. */
-  private contextNote(now: Date, calledBy: AssistantId | null): string {
-    const [year, month, day] = dayKeyInSaoPaulo(now).split("-");
+  /**
+   * Data de hoje (e, para a Capivara, os especialistas fora do plano) numa mensagem de sistema
+   * no fim, para não mudar o prefixo em cache.
+   */
+  private contextNote(
+    input: RunInput,
+    assistant: AssistantDefinition,
+    calledBy: AssistantId | null,
+  ): string {
+    const [year, month, day] = dayKeyInSaoPaulo(input.now).split("-");
     const note = `Hoje é ${day}/${month}/${year} (horário de Brasília).`;
-    return calledBy
-      ? `${note} A ${ASSISTANTS[calledBy].name} passou esta conversa para você: responda a última mensagem do usuário.`
-      : note;
+    if (calledBy) {
+      return `${note} A ${ASSISTANTS[calledBy].name} passou esta conversa para você: responda a última mensagem do usuário.`;
+    }
+    const offPlan = SPECIALIST_IDS.filter((id) => !input.specialists.includes(id));
+    if (assistant.id !== "capivara" || offPlan.length === 0) return note;
+    const names = offPlan.map((id) => `${ASSISTANTS[id].name} (${ASSISTANTS[id].role})`);
+    return (
+      `${note} Fora do plano do usuário: ${names.join("; ")}. Sobre esses assuntos, responda ` +
+      "você mesma, de forma simples e geral, sem dados da conta e sem encaminhar."
+    );
   }
 
   /** Uma chamada ao modelo em streaming. `null` se falhou (o motivo fica em `outcome`). */
@@ -464,11 +495,14 @@ function usageOf(usage: LlmUsage): TokenUsage {
   };
 }
 
-/** O especialista pedido no `call_assistant`; `null` se a chamada não faz sentido. */
-function delegation(toolUses: LlmToolUseBlock[]): AssistantId | null {
+/**
+ * O especialista pedido no `call_assistant`; `null` se a chamada não faz sentido ou se ele não
+ * está no plano.
+ */
+function delegation(toolUses: LlmToolUseBlock[], specialists: AssistantId[]): AssistantId | null {
   const call = toolUses.find((block) => block.name === CALL_ASSISTANT);
   const target = (call?.input as { assistant?: unknown } | undefined)?.assistant;
-  return SPECIALIST_IDS.find((id) => id === target) ?? null;
+  return specialists.find((id) => id === target) ?? null;
 }
 
 function noticeFor(kind: LlmErrorKind): string {

@@ -2,6 +2,7 @@ import { Body, Controller, Get, Param, Patch } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { WithoutPlan } from "@/common/plans";
 import {
   type OnboardingResponse,
   onboardingResponseSchema,
@@ -16,6 +17,7 @@ class UpdateOnboardingStepDto extends createZodDto(updateOnboardingStepRequestSc
 
 @ApiTags("onboarding")
 @Controller("onboarding")
+@WithoutPlan()
 export class OnboardingController {
   constructor(private readonly onboarding: OnboardingService) {}
 

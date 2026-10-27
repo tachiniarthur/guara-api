@@ -15,6 +15,8 @@ export enum ErrorCode {
   UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE",
   /** O teto diário de uso dos assistentes (tokens) acabou; volta no dia seguinte. */
   AI_USAGE_LIMIT_REACHED = "AI_USAGE_LIMIT_REACHED",
+  /** O usuário não tem plano em vigor (todos os planos são pagos). */
+  SUBSCRIPTION_REQUIRED = "SUBSCRIPTION_REQUIRED",
 }
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -28,6 +30,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   [ErrorCode.INTERNAL_ERROR]: 500,
   [ErrorCode.UPSTREAM_UNAVAILABLE]: 503,
   [ErrorCode.AI_USAGE_LIMIT_REACHED]: 429,
+  [ErrorCode.SUBSCRIPTION_REQUIRED]: 402,
 };
 
 /** Mensagens padrão em pt-BR, mostradas ao usuário quando a exceção não traz uma própria. */
@@ -44,4 +47,5 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
     "Não conseguimos buscar esses dados agora. Tente de novo em alguns minutos.",
   [ErrorCode.AI_USAGE_LIMIT_REACHED]:
     "Você chegou ao limite de uso dos assistentes por hoje. Ele volta amanhã.",
+  [ErrorCode.SUBSCRIPTION_REQUIRED]: "Escolha um plano para continuar usando o Guará.",
 };

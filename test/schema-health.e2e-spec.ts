@@ -39,6 +39,8 @@ const UPDATED_AT_EXEMPT: Record<string, string> = {
     "registro de uma chamada ao modelo (tokens e custo); o vínculo com a conversa vira null pela FK; guara_api só tem SELECT e INSERT",
   portfolio_snapshots:
     "foto diária do patrimônio gravada pelo worker uma vez por dia (on conflict do nothing); guara_api só tem SELECT",
+  plan_assistants:
+    "assistente escolhido no plano: trocar a escolha apaga e insere de novo; guara_api só tem SELECT, INSERT e DELETE",
 };
 
 type Executor = postgres.Sql | postgres.TransactionSql;
