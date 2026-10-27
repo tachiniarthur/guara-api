@@ -7,7 +7,7 @@ import { AppConfig } from "@/config";
 import { CacheService } from "@/infra/cache";
 import { Database } from "@/infra/database";
 import { ASSISTANTS } from "@/modules/ai";
-import { type HistoryMessage, historyWindow, mentionedAssistant } from "@/shared/ai";
+import { type HistoryMessage, ROUTER_ID, historyWindow, mentionedAssistant } from "@/shared/ai";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import type {
   AssistantListResponse,
@@ -72,12 +72,15 @@ export class ChatService {
 
   assistants(): AssistantListResponse {
     return {
-      data: Object.values(ASSISTANTS).map((assistant) => ({
-        id: assistant.id,
-        name: assistant.name,
-        role: assistant.role,
-        available: assistant.unavailable === null,
-      })),
+      // O chat do Guará encaminha; a lista é dos assistentes que a pessoa escolhe e chama.
+      data: Object.values(ASSISTANTS)
+        .filter((assistant) => assistant.tier !== "router")
+        .map((assistant) => ({
+          id: assistant.id,
+          name: assistant.name,
+          role: assistant.role,
+          available: assistant.unavailable === null,
+        })),
     };
   }
 
@@ -235,14 +238,10 @@ export class ChatService {
     if (used >= this.config.get("AI_DAILY_TOKEN_LIMIT")) {
       throw new AppException(ErrorCode.AI_USAGE_LIMIT_REACHED);
     }
-    // A Capivara também é escolhida no plano, mas é quem encaminha: fica fora da lista de
-    // especialistas para quem ela pode passar a conversa.
-    const specialists = (await this.plans.activeSpecialists(userId, now)).filter(
-      (id) => id !== "capivara",
-    );
-    // Assistente fora do plano: a Capivara atende, de forma mais simples.
-    const asked = body.assistant ?? mentionedAssistant(body.content) ?? "capivara";
-    const target = asked === "capivara" || specialists.includes(asked) ? asked : "capivara";
+    const specialists = await this.plans.activeSpecialists(userId, now);
+    // Assistente fora do plano: o chat do Guará atende, de forma mais simples.
+    const asked = body.assistant ?? mentionedAssistant(body.content) ?? ROUTER_ID;
+    const target = asked === ROUTER_ID || specialists.includes(asked) ? asked : ROUTER_ID;
     // Conta a pergunta do mês (no limite: 403 PLAN_LIMIT_REACHED, sem gravar a mensagem).
     const questions = await this.plans.consume(userId, PlanFeature.AI_QUESTIONS, now);
 

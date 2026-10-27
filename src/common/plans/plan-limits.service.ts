@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { Database } from "@/infra/database";
-import { ASSISTANT_IDS, type AssistantId } from "@/shared/ai";
+import { SPECIALIST_IDS, type SpecialistId } from "@/shared/ai";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   PLANS,
@@ -137,12 +137,12 @@ export class PlanLimitsService {
   }
 
   /** Os especialistas escolhidos (todos guardados, mesmo além do limite do plano atual). */
-  chosenSpecialists(userId: string): Promise<AssistantId[]> {
+  chosenSpecialists(userId: string): Promise<SpecialistId[]> {
     return this.database.withUser(userId, (tx) => this.repository.listAssistants(tx, userId));
   }
 
   /** Os especialistas que atendem o usuário agora. */
-  async activeSpecialists(userId: string, now = new Date()): Promise<AssistantId[]> {
+  async activeSpecialists(userId: string, now = new Date()): Promise<SpecialistId[]> {
     const [limits, chosen] = await Promise.all([
       this.limits(userId, now),
       this.chosenSpecialists(userId),
@@ -151,9 +151,9 @@ export class PlanLimitsService {
   }
 
   /** Troca a escolha de especialistas. Mais do que o plano permite: PLAN_LIMIT_REACHED. */
-  async chooseSpecialists(userId: string, ids: AssistantId[]): Promise<void> {
+  async chooseSpecialists(userId: string, ids: SpecialistId[]): Promise<void> {
     const unique = [...new Set(ids)];
-    const unknown = unique.filter((id) => !(ASSISTANT_IDS as readonly string[]).includes(id));
+    const unknown = unique.filter((id) => !(SPECIALIST_IDS as readonly string[]).includes(id));
     if (unknown.length > 0) {
       const message = "Assistente desconhecido.";
       throw AppException.validation(message, [{ path: "assistants", code: "custom", message }]);

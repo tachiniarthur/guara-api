@@ -58,14 +58,14 @@ class ChatUsageDto extends createZodDto(chatUsageResponseSchema) {}
 const STREAM_DESCRIPTION = `Resposta em Server-Sent Events (\`event:\` + \`data:\` JSON), nesta ordem:
 
 - \`message\` \`{ message }\`: a mensagem do usuário, já gravada;
-- \`assistant\` \`{ assistant, name, calledBy }\`: um assistente começa a responder (a Capivara pode encaminhar: vem um segundo \`assistant\` com \`calledBy: "capivara"\`);
+- \`assistant\` \`{ assistant, name, calledBy }\`: um assistente começa a responder (o chat do Guará pode encaminhar: vem um segundo \`assistant\` com \`calledBy: "guara"\`);
 - \`delta\` \`{ text }\`: pedaço do texto;
 - \`tool\` \`{ assistant, name }\`: o assistente está consultando dados (ex.: \`list_goals\`);
 - \`reply\` \`{ message }\`: a resposta gravada, com \`status\` e avisos em blocos \`notice\`;
 - \`done\` \`{ usage: { usedTokens, limitTokens, questionsUsed, questionsLimit } }\`: fim (perguntas do mês já contando esta);
 - \`error\` \`{ code, message }\`: só para falha inesperada; limites e falhas do modelo terminam numa \`reply\`.
 
-Fechar a conexão cancela a chamada ao modelo; o que já tinha sido gerado fica gravado como \`interrupted\`. Teto diário estourado antes de começar: 429 \`AI_USAGE_LIMIT_REACHED\`, sem streaming. Perguntas do mês esgotadas: 403 \`PLAN_LIMIT_REACHED\` (\`ai_questions\`), sem gravar a mensagem. Assistente fora do plano: a Capivara atende, sem encaminhar. Uma mensagem por vez por usuário: com outra em andamento, 409 \`CONFLICT\`, sem gravar a nova.`;
+Fechar a conexão cancela a chamada ao modelo; o que já tinha sido gerado fica gravado como \`interrupted\`. Teto diário estourado antes de começar: 429 \`AI_USAGE_LIMIT_REACHED\`, sem streaming. Perguntas do mês esgotadas: 403 \`PLAN_LIMIT_REACHED\` (\`ai_questions\`), sem gravar a mensagem. Assistente fora do plano: o chat do Guará atende, sem encaminhar. Uma mensagem por vez por usuário: com outra em andamento, 409 \`CONFLICT\`, sem gravar a nova.`;
 
 /** Chat com os assistentes. Todas as rotas exigem o recurso `ai_assistant` do plano. */
 @ApiTags("chat")

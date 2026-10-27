@@ -1,6 +1,6 @@
 import { ErrorCode } from "@/common/errors";
 import type { Database } from "@/infra/database";
-import type { AssistantId } from "@/shared/ai";
+import type { SpecialistId } from "@/shared/ai";
 import type { PlanId } from "@/shared/plans";
 import { PlanFeature } from "./plan-feature";
 import { PlanLimitsService, checkFeature } from "./plan-limits.service";
@@ -106,9 +106,11 @@ describe("PlanLimitsService", () => {
     // A Capivara agora é escolhida como os outros; id desconhecido é recusado.
     await service.chooseSpecialists("u1", ["capivara", "onca"]);
     expect(repository.replaceAssistants).toHaveBeenLastCalledWith({}, "u1", ["capivara", "onca"]);
-    await expect(service.chooseSpecialists("u1", ["jacare" as AssistantId])).rejects.toMatchObject({
-      code: ErrorCode.VALIDATION_ERROR,
-    });
+    await expect(service.chooseSpecialists("u1", ["jacare" as SpecialistId])).rejects.toMatchObject(
+      {
+        code: ErrorCode.VALIDATION_ERROR,
+      },
+    );
   });
 
   it("o que cada recurso libera no Básico", () => {

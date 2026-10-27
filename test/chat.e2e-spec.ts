@@ -200,12 +200,12 @@ describe("chat e assistentes (e2e)", () => {
     await owner.post(`/v1/chat/conversations/${second}/messages`, { content: "" }).expect(422);
   });
 
-  it("Capivara responde sozinha: streaming, prompt em cache, data no fim, uso e custo", async () => {
+  it("o chat do Guará responde sozinho: streaming, prompt em cache, data no fim, uso e custo", async () => {
     const userId = await users.create();
     const api = await as(userId);
     const conversationId = await api.conversation();
     anthropic.reply({
-      content: [{ type: "text", text: "Oi! Eu sou a Capivara e coordeno a equipe." }],
+      content: [{ type: "text", text: "Oi! Eu sou o chat do Guará e chamo o assistente certo." }],
       usage: { input_tokens: 100, output_tokens: 20 },
     });
 
@@ -219,14 +219,14 @@ describe("chat e assistentes (e2e)", () => {
       "done",
     ]);
     expect(events.filter((e) => e.event === "delta").length).toBeGreaterThan(1);
-    expect(textOf(events)).toBe("Oi! Eu sou a Capivara e coordeno a equipe.");
-    expect(events[1]!.data).toEqual({ assistant: "capivara", name: "Capivara", calledBy: null });
+    expect(textOf(events)).toBe("Oi! Eu sou o chat do Guará e chamo o assistente certo.");
+    expect(events[1]!.data).toEqual({ assistant: "guara", name: "Guará", calledBy: null });
     const [reply] = replies(events);
     expect(reply).toMatchObject({
       role: "assistant",
-      assistant: "capivara",
+      assistant: "guara",
       status: "complete",
-      text: "Oi! Eu sou a Capivara e coordeno a equipe.",
+      text: "Oi! Eu sou o chat do Guará e chamo o assistente certo.",
     });
     expect(events.at(-1)!.data).toEqual({
       usage: { usedTokens: 120, limitTokens: 300_000, questionsUsed: 1, questionsLimit: 70 },
@@ -256,7 +256,7 @@ describe("chat e assistentes (e2e)", () => {
     expect((await api.messages(conversationId)).map((m) => m.role)).toEqual(["assistant", "user"]);
     expect(await usageRows(userId)).toEqual([
       {
-        assistant: "capivara",
+        assistant: "guara",
         model: "claude-haiku-5-5",
         input_tokens: 100,
         output_tokens: 20,
@@ -274,7 +274,7 @@ describe("chat e assistentes (e2e)", () => {
     });
   });
 
-  it("Capivara encaminha ao Pacu, que usa tools e responde com os dados", async () => {
+  it("o chat do Guará encaminha ao Pacu, que usa tools e responde com os dados", async () => {
     const userId = await users.create();
     const api = await as(userId);
     const conversationId = await api.conversation();
@@ -287,8 +287,8 @@ describe("chat e assistentes (e2e)", () => {
 
     const { events } = await api.send(conversationId, { content: "Quanto tenho investido?" });
     expect(events.filter((e) => e.event === "assistant").map((e) => e.data)).toEqual([
-      { assistant: "capivara", name: "Capivara", calledBy: null },
-      { assistant: "pacu", name: "Pacu", calledBy: "capivara" },
+      { assistant: "guara", name: "Guará", calledBy: null },
+      { assistant: "pacu", name: "Pacu", calledBy: "guara" },
     ]);
     expect(events.filter((e) => e.event === "tool").map((e) => e.data.name)).toEqual([
       "get_portfolio_summary",
@@ -298,7 +298,7 @@ describe("chat e assistentes (e2e)", () => {
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
       assistant: "pacu",
-      calledBy: "capivara",
+      calledBy: "guara",
       status: "complete",
       text: "Sua carteira está vazia por enquanto: R$ 0,00 investidos.",
       blocks: [
@@ -323,7 +323,7 @@ describe("chat e assistentes (e2e)", () => {
       "run_simulation",
     ]);
     expect((pacu1!.messages.at(-1) as LlmMessage).content).toContain(
-      "A Capivara passou esta conversa",
+      "O chat do Guará passou esta conversa",
     );
     // O resultado da tool volta como dado (JSON), com o bloco de pensamento preservado antes.
     const [summary] = toolResults(pacu2!);
@@ -341,7 +341,7 @@ describe("chat e assistentes (e2e)", () => {
 
     const rows = await usageRows(userId);
     expect(rows.map((r) => [r.assistant, r.model, r.message_id === null])).toEqual([
-      ["capivara", "claude-haiku-5-5", true],
+      ["guara", "claude-haiku-5-5", true],
       ["pacu", "claude-sonnet-5-5", false],
       ["pacu", "claude-sonnet-5-5", false],
       ["pacu", "claude-sonnet-5-5", false],
@@ -350,7 +350,7 @@ describe("chat e assistentes (e2e)", () => {
     expect(rows[1]!.cost_usd).toBe("0.00040000");
   });
 
-  it("@menção e o campo assistant vão direto ao especialista, sem passar pela Capivara", async () => {
+  it("@menção e o campo assistant vão direto ao assistente, sem passar pelo chat do Guará", async () => {
     const api = await as(await users.create());
     const conversationId = await api.conversation();
     anthropic.reply(text("Você ainda não tem metas."));
@@ -367,7 +367,7 @@ describe("chat e assistentes (e2e)", () => {
     expect(toolNames(anthropic.calls[1]!.request)).toEqual(["get_quotes", "list_price_alerts"]);
   });
 
-  it("Capivara encaminha ao Tamanduá, que usa as tools de gastos com os dados do seed", async () => {
+  it("o chat do Guará encaminha ao Tamanduá, que usa as tools de gastos com os dados do seed", async () => {
     const userId = await users.create();
     await rig.seedAndSync(userId);
     const api = await as(userId);
@@ -385,7 +385,7 @@ describe("chat e assistentes (e2e)", () => {
     const { events } = await api.send(conversationId, { content: "Para onde foi meu dinheiro?" });
     expect(replies(events)[0]).toMatchObject({
       assistant: "tamandua",
-      calledBy: "capivara",
+      calledBy: "guara",
       status: "complete",
     });
     const calls = anthropic.calls.map((c) => c.request);
@@ -584,7 +584,7 @@ describe("chat e assistentes (e2e)", () => {
     const busy = await api.send(conversationId, { content: "oi" });
     expect(busy.res.status).toBe(200);
     expect(replies(busy.events)[0]).toMatchObject({
-      assistant: "capivara",
+      assistant: "guara",
       status: "error",
       blocks: [{ type: "notice", text: CHAT_NOTICES.busy }],
     });
@@ -800,7 +800,7 @@ describe("chat e assistentes (e2e)", () => {
     });
   });
 
-  it("teto diário: o especialista chamado pela Capivara também confere antes de chamar", async () => {
+  it("teto diário: o assistente chamado pelo chat do Guará também confere antes de chamar", async () => {
     const userId = await users.create();
     const api = await as(userId);
     const conversationId = await api.conversation();
@@ -810,14 +810,14 @@ describe("chat e assistentes (e2e)", () => {
     expect(replies(events)).toEqual([
       expect.objectContaining({
         assistant: "onca",
-        calledBy: "capivara",
+        calledBy: "guara",
         status: "limit_reached",
         blocks: [{ type: "notice", text: CHAT_NOTICES.daily }],
       }),
     ]);
   });
 
-  it("plano: assistente fora do plano vai para a Capivara, que só encaminha aos escolhidos", async () => {
+  it("plano: assistente fora do plano vai para o chat do Guará, que só encaminha aos escolhidos", async () => {
     const userId = await users.create({ plan: "basic" });
     const api = await as(userId);
     await request(app.getHttpServer())
@@ -829,7 +829,7 @@ describe("chat e assistentes (e2e)", () => {
 
     anthropic.reply(text("Metas ficam com a Onça, que não está no seu plano. Em geral…"));
     const { events } = await api.send(conversationId, { content: "@Onça como vão minhas metas?" });
-    expect(replies(events)[0]).toMatchObject({ assistant: "capivara", calledBy: null });
+    expect(replies(events)[0]).toMatchObject({ assistant: "guara", calledBy: null });
     const req = anthropic.calls[0]!.request;
     expect(req.tools).toEqual([
       expect.objectContaining({
@@ -846,7 +846,7 @@ describe("chat e assistentes (e2e)", () => {
     // Encaminhar para quem não está no plano não chama ninguém.
     anthropic.reply(delegate("tamandua"));
     const forwarded = await api.send(conversationId, { content: "quanto gastei?" });
-    expect(replies(forwarded.events).map((m) => m.assistant)).toEqual(["capivara"]);
+    expect(replies(forwarded.events).map((m) => m.assistant)).toEqual(["guara"]);
   });
 
   it("plano: perguntas do mês esgotadas respondem 403 sem gravar nem chamar o modelo", async () => {
@@ -902,7 +902,7 @@ describe("chat e assistentes (e2e)", () => {
         conversationId,
         conversationTitle: "Planos",
         role: "assistant",
-        assistant: "capivara",
+        assistant: "guara",
         snippet: expect.stringContaining("«investimentos»"),
       }),
     ]);

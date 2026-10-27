@@ -2,6 +2,7 @@ import type { AssistantId } from "@/shared/ai";
 import {
   CAPIVARA_PROMPT,
   CARAMELO_PROMPT,
+  GUARA_PROMPT,
   ONCA_PROMPT,
   PACU_PROMPT,
   QUERO_QUERO_PROMPT,
@@ -26,14 +27,25 @@ export interface AssistantDefinition {
 
 const system = (personality: string) => `${SHARED_RULES}\n\n${personality}`;
 
-/** Os seis assistentes do chat. Textos em `./prompts` (PROVISÓRIOS). */
+/**
+ * O chat do Guará (quem encaminha) e os seis assistentes. Textos em `./prompts` (PROVISÓRIOS).
+ */
 export const ASSISTANTS: Record<AssistantId, AssistantDefinition> = {
+  guara: {
+    id: "guara",
+    name: "Guará",
+    role: "Encaminha sua pergunta para o assistente certo",
+    tier: "router",
+    tools: [],
+    system: system(GUARA_PROMPT),
+    unavailable: null,
+  },
   capivara: {
     id: "capivara",
     name: "Capivara",
-    role: "Coordena a equipe e chama o assistente certo",
-    tier: "router",
-    tools: [],
+    role: "Dúvidas gerais",
+    tier: "assistant",
+    tools: ["get_spending_summary", "get_portfolio_summary"],
     system: system(CAPIVARA_PROMPT),
     unavailable: null,
   },

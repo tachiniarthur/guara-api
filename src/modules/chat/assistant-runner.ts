@@ -20,6 +20,7 @@ import {
 import { ASSISTANTS, type AssistantDefinition, ToolRegistry } from "@/modules/ai";
 import {
   type AssistantId,
+  ROUTER_ID,
   SPECIALIST_IDS,
   type TokenUsage,
   costUsd,
@@ -42,9 +43,9 @@ export interface ChatSink {
 export interface RunInput {
   userId: string;
   conversationId: string;
-  /** Quem atende: o do body, o da @menção ou a Capivara. */
+  /** Quem atende: o do body, o da @menção ou o chat do Guará (que encaminha). */
   target: AssistantId;
-  /** Especialistas do plano do usuário: a Capivara só encaminha para eles. */
+  /** Assistentes do plano do usuário: o chat do Guará só encaminha para eles. */
   specialists: AssistantId[];
   /** Janela do histórico, terminando na mensagem nova do usuário. */
   history: LlmMessage[];
@@ -67,7 +68,7 @@ export const CHAT_NOTICES = {
 
 const CALL_ASSISTANT = "call_assistant";
 
-/** A única tool da Capivara: passar a conversa para um dos especialistas do plano. */
+/** A única tool do chat do Guará: passar a conversa para um dos assistentes do plano. */
 function callAssistantTool(specialists: AssistantId[]): LlmTool {
   return {
     name: CALL_ASSISTANT,
@@ -107,7 +108,7 @@ interface Outcome {
 }
 
 /**
- * Responde uma mensagem do usuário com os assistentes, em streaming. A Capivara (modelo menor)
+ * Responde uma mensagem do usuário com os assistentes, em streaming. O chat do Guará (modelo menor)
  * responde ou encaminha (`call_assistant`); o especialista roda o loop de tools. Travas: tokens
  * por resposta, rodadas de tool por mensagem, prazo total e teto diário. Cliente que fecha a
  * conexão cancela a chamada; o que já veio é gravado como `interrupted`. Nenhuma falha vira
@@ -147,14 +148,14 @@ export class AssistantRunner {
     };
     try {
       const delegateTo = await this.reply(run, ASSISTANTS[input.target], null);
-      if (delegateTo) await this.reply(run, ASSISTANTS[delegateTo], "capivara");
+      if (delegateTo) await this.reply(run, ASSISTANTS[delegateTo], ROUTER_ID);
     } finally {
       clearTimeout(timer);
       clientSignal.removeEventListener("abort", onClose);
     }
   }
 
-  /** Uma resposta de um assistente. Devolve o especialista, se a Capivara encaminhou. */
+  /** Uma resposta de um assistente. Devolve o assistente, se o chat do Guará encaminhou. */
   private async reply(
     run: Run,
     assistant: AssistantDefinition,
@@ -186,7 +187,7 @@ export class AssistantRunner {
     const maxRounds = this.config.get("AI_MAX_TOOL_ROUNDS");
     for (let round = 1; ; round += 1) {
       // A primeira chamada já passou pela checagem do `prepareMessage`; as outras (rodadas de
-      // tool e o especialista chamado pela Capivara) checam de novo.
+      // tool e o assistente chamado pelo chat do Guará) checam de novo.
       if (run.calls > 0 && (await this.overDailyLimit(run))) {
         this.stop(outcome, "limit_reached", CHAT_NOTICES.daily);
         break;
@@ -216,7 +217,7 @@ export class AssistantRunner {
       );
       if (message.stop_reason !== "tool_use" || toolUses.length === 0) break;
 
-      if (assistant.id === "capivara") {
+      if (assistant.tier === "router") {
         outcome.delegateTo = delegation(toolUses, run.input.specialists);
         break;
       }
@@ -255,7 +256,7 @@ export class AssistantRunner {
       cache_control: { type: "ephemeral" },
       messages,
       ...(tools.length > 0 ? { tools } : {}),
-      // Capivara só conversa e encaminha: sem pensamento e esforço baixo. Especialistas:
+      // O chat do Guará só conversa e encaminha: sem pensamento e esforço baixo. Assistentes:
       // pensamento só entre as tools (o mínimo do modelo de assistentes) e esforço médio.
       thinking: router ? { type: "disabled" } : { type: "between_tools" },
       output_config: { effort: router ? "low" : "medium" },
@@ -263,7 +264,7 @@ export class AssistantRunner {
   }
 
   /**
-   * Data de hoje (e, para a Capivara, os especialistas fora do plano) numa mensagem de sistema
+   * Data de hoje (e, para quem encaminha, os assistentes fora do plano) numa mensagem de sistema
    * no fim, para não mudar o prefixo em cache.
    */
   private contextNote(
@@ -274,14 +275,14 @@ export class AssistantRunner {
     const [year, month, day] = dayKeyInSaoPaulo(input.now).split("-");
     const note = `Hoje é ${day}/${month}/${year} (horário de Brasília).`;
     if (calledBy) {
-      return `${note} A ${ASSISTANTS[calledBy].name} passou esta conversa para você: responda a última mensagem do usuário.`;
+      return `${note} O chat do ${ASSISTANTS[calledBy].name} passou esta conversa para você: responda a última mensagem do usuário.`;
     }
     const offPlan = SPECIALIST_IDS.filter((id) => !input.specialists.includes(id));
-    if (assistant.id !== "capivara" || offPlan.length === 0) return note;
+    if (assistant.tier !== "router" || offPlan.length === 0) return note;
     const names = offPlan.map((id) => `${ASSISTANTS[id].name} (${ASSISTANTS[id].role})`);
     return (
       `${note} Fora do plano do usuário: ${names.join("; ")}. Sobre esses assuntos, responda ` +
-      "você mesma, de forma simples e geral, sem dados da conta e sem encaminhar."
+      "você mesmo, de forma simples e geral, sem dados da conta e sem encaminhar."
     );
   }
 
@@ -449,8 +450,8 @@ export class AssistantRunner {
   }
 
   /**
-   * Grava a resposta e o uso numa transação e manda a mensagem gravada (`reply`). A Capivara
-   * que só encaminhou, sem texto, não vira mensagem; o uso dela fica sem `message_id`.
+   * Grava a resposta e o uso numa transação e manda a mensagem gravada (`reply`). O chat do
+   * Guará que só encaminhou, sem texto, não vira mensagem; o uso dele fica sem `message_id`.
    */
   private async save(
     run: Run,

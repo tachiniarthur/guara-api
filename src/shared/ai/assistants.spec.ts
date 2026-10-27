@@ -16,6 +16,13 @@ describe("menções a assistentes", () => {
   });
 
   it("a Capivara chama todos menos ela", () => {
-    expect(SPECIALIST_IDS).toEqual(["pacu", "caramelo", "onca", "tamandua", "quero-quero"]);
+    expect(SPECIALIST_IDS).toEqual([
+      "capivara",
+      "pacu",
+      "caramelo",
+      "onca",
+      "tamandua",
+      "quero-quero",
+    ]);
   });
 });

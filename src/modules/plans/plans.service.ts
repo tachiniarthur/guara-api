@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { PlanFeature, PlanLimitsService, checkFeature } from "@/common/plans";
 import { AppConfig } from "@/config";
-import type { AssistantId } from "@/shared/ai";
+import type { SpecialistId } from "@/shared/ai";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   AVAILABLE_PLANS,
@@ -69,7 +69,7 @@ export class PlansService {
     return this.mine(userId);
   }
 
-  async chooseAssistants(userId: string, assistants: AssistantId[]): Promise<MyPlanResponse> {
+  async chooseAssistants(userId: string, assistants: SpecialistId[]): Promise<MyPlanResponse> {
     await this.plans.chooseSpecialists(userId, assistants);
     return this.mine(userId);
   }

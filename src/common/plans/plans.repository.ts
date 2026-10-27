@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
-import type { AssistantId } from "@/shared/ai";
+import type { SpecialistId } from "@/shared/ai";
 
 const { planAssistants, planSubscriptions, planUsage } = schema;
 
@@ -29,17 +29,17 @@ export class PlansRepository {
       .onConflictDoUpdate({ target: planSubscriptions.userId, set: values });
   }
 
-  async listAssistants(db: DbExecutor, userId: string): Promise<AssistantId[]> {
+  async listAssistants(db: DbExecutor, userId: string): Promise<SpecialistId[]> {
     const rows = await db
       .select({ assistant: planAssistants.assistant })
       .from(planAssistants)
       .where(eq(planAssistants.userId, userId))
       .orderBy(asc(planAssistants.createdAt), asc(planAssistants.assistant));
-    return rows.map((row) => row.assistant as AssistantId);
+    return rows.map((row) => row.assistant as SpecialistId);
   }
 
   /** Troca a escolha inteira (na ordem dada: a ordem decide quem vale num plano menor). */
-  async replaceAssistants(db: DbExecutor, userId: string, ids: AssistantId[]): Promise<void> {
+  async replaceAssistants(db: DbExecutor, userId: string, ids: SpecialistId[]): Promise<void> {
     await db.delete(planAssistants).where(eq(planAssistants.userId, userId));
     const now = Date.now();
     if (ids.length > 0) {

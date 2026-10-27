@@ -231,9 +231,10 @@ abaixo). O andamento fase a fase está em
   `FakeAnthropicClient` (`integrations/anthropic/testing.ts`, fora do build) responde com turnos
   roteirizados no formato de streaming da documentação, inclusive tool use, cancelamento e
   erros. Chamada real só pelo `pnpm test:ai-manual`, com autorização.
-- **Quem responde**: o campo `assistant` do body, a primeira `@menção` do texto ou a Capivara.
-  A Capivara (`AI_ROUTER_MODEL`, sem pensamento, esforço baixo) responde o que não precisa de
-  dados ou chama `call_assistant`; o especialista (`AI_ASSISTANT_MODEL`, pensamento entre
+- **Quem responde**: o campo `assistant` do body, a primeira `@menção` do texto ou o chat do
+  Guará (`guara`, sem bicho; até 27/10/2026 era a Capivara). Ele (`AI_ROUTER_MODEL`, sem
+  pensamento, esforço baixo) responde cumprimentos ou chama `call_assistant` para um dos
+  assistentes escolhidos no plano; a Capivara é a assistente de dúvidas gerais. O assistente (`AI_ASSISTANT_MODEL`, pensamento entre
   tools, esforço médio) roda o loop de tools. Um assistente com `unavailable` no catálogo
   responde esse texto fixo sem chamar o modelo (hoje nenhum: Tamanduá e Quero-quero entraram na
   E12).

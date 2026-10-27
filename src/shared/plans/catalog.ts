@@ -1,5 +1,5 @@
 import { addMonthsToDayKey } from "../dates";
-import { ASSISTANT_IDS, type AssistantId } from "../ai/assistants";
+import { SPECIALIST_IDS, type SpecialistId } from "../ai/assistants";
 
 /**
  * Planos do Guará (decisão de produto de 27/10/2026, E18). Todos são pagos: sem assinatura
@@ -165,8 +165,8 @@ export function blockedMonthReason(
  * escolhidos (na ordem em que foram escolhidos), até o limite do plano. Escolhas além do limite (depois
  * de mudar para um plano menor) ficam guardadas, mas não valem.
  */
-export function activeSpecialists(limits: PlanLimits, chosen: AssistantId[]): AssistantId[] {
-  if (limits.specialists === null) return [...ASSISTANT_IDS];
-  const valid = chosen.filter((id) => (ASSISTANT_IDS as readonly string[]).includes(id));
+export function activeSpecialists(limits: PlanLimits, chosen: SpecialistId[]): SpecialistId[] {
+  if (limits.specialists === null) return [...SPECIALIST_IDS];
+  const valid = chosen.filter((id) => (SPECIALIST_IDS as readonly string[]).includes(id));
   return [...new Set(valid)].slice(0, limits.specialists);
 }
