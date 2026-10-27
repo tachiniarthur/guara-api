@@ -1,5 +1,6 @@
 export {
   type ApplyCategoryRuleJobData,
+  BelongingsJob,
   type CheckPushReceiptsJobData,
   ConnectionsJob,
   type GenerateReportJobData,

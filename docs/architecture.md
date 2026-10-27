@@ -143,6 +143,8 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
   pelo sync depois de gravar lançamentos (e pelo seed de desenvolvimento); os detectores de
   gastos (assinaturas, tetos, fora do padrão) rodam todos no `SpendingProcessor`, o único
   consumidor dela (um job só chega a um processor da fila).
+- Fila `belongings`: `refresh-fipe-values` (dia 3 de cada mês, às 6h de SP; valor dos veículos
+  pela tabela FIPE do mês).
 - Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
   `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma

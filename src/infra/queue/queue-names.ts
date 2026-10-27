@@ -10,6 +10,7 @@ export const QueueName = {
   SPENDING: "spending",
   REPORTS: "reports",
   CONNECTIONS: "connections",
+  BELONGINGS: "belongings",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -88,4 +89,9 @@ export interface GenerateReportJobData {
 export const ConnectionsJob = {
   /** Marca as conexões com consentimento vencendo ou vencido e avisa o usuário (E11). */
   CHECK_CONSENTS: "check-consent-expiry",
+} as const;
+
+export const BelongingsJob = {
+  /** Atualiza o valor dos veículos da FIPE com a tabela do mês. */
+  REFRESH_FIPE_VALUES: "refresh-fipe-values",
 } as const;

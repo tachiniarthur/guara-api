@@ -4,7 +4,7 @@ import { AnthropicClient, SdkAnthropicClient } from "./anthropic/anthropic.clien
 import { BcbSgsClient, HttpBcbSgsClient } from "./bcb/bcb-sgs.client";
 import { BrapiClient, HttpBrapiClient } from "./brapi/brapi.client";
 import { EmailClient, HttpEmailClient } from "./email/email.client";
-import { FipeClient, NotImplementedFipeClient } from "./fipe/fipe.client";
+import { FipeClient, HttpFipeClient } from "./fipe/fipe.client";
 import { type FetchFn, HTTP_FETCH, refuseFetch } from "./http";
 import { MalvoClient, NotImplementedMalvoClient } from "./malvo/malvo.client";
 import { HttpPushClient, PushClient } from "./push/push.client";
@@ -32,7 +32,7 @@ import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-a
     { provide: BrapiClient, useClass: HttpBrapiClient },
     { provide: BcbSgsClient, useClass: HttpBcbSgsClient },
     { provide: AnthropicClient, useClass: SdkAnthropicClient },
-    { provide: FipeClient, useClass: NotImplementedFipeClient },
+    { provide: FipeClient, useClass: HttpFipeClient },
     { provide: PushClient, useClass: HttpPushClient },
     { provide: EmailClient, useClass: HttpEmailClient },
     { provide: StorageClient, useClass: SupabaseStorageClient },

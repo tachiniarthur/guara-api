@@ -54,14 +54,14 @@ describe("IntegrationsModule", () => {
     await expect(
       moduleRef.get(PushClient).send([{ to: "ExponentPushToken[x]", title: "t", body: "b" }]),
     ).rejects.toMatchObject({ kind: "unavailable" });
+    await expect(moduleRef.get(FipeClient).listBrands("cars")).rejects.toMatchObject({
+      kind: "unavailable",
+    });
   });
 
   it("os clients ainda não implementados não fazem chamada real", async () => {
     const moduleRef = await compile();
-    const calls: Array<() => unknown> = [
-      () => moduleRef.get(MalvoClient).listAccounts("item"),
-      () => moduleRef.get(FipeClient).listBrands("cars"),
-    ];
+    const calls: Array<() => unknown> = [() => moduleRef.get(MalvoClient).listAccounts("item")];
     for (const call of calls) {
       expect(call).toThrow(NotImplementedError);
     }
