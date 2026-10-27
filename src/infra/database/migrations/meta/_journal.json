@@ -176,6 +176,13 @@
       "when": 1793125833637,
       "tag": "0024_plan_self_service",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1793142205911,
+      "tag": "0025_plan_assistants_capivara",
+      "breakpoints": true
     }
   ]
 }

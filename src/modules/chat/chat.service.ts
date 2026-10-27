@@ -235,7 +235,11 @@ export class ChatService {
     if (used >= this.config.get("AI_DAILY_TOKEN_LIMIT")) {
       throw new AppException(ErrorCode.AI_USAGE_LIMIT_REACHED);
     }
-    const specialists = await this.plans.activeSpecialists(userId, now);
+    // A Capivara também é escolhida no plano, mas é quem encaminha: fica fora da lista de
+    // especialistas para quem ela pode passar a conversa.
+    const specialists = (await this.plans.activeSpecialists(userId, now)).filter(
+      (id) => id !== "capivara",
+    );
     // Assistente fora do plano: a Capivara atende, de forma mais simples.
     const asked = body.assistant ?? mentionedAssistant(body.content) ?? "capivara";
     const target = asked === "capivara" || specialists.includes(asked) ? asked : "capivara";

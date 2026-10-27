@@ -47,12 +47,15 @@ describe("catálogo de planos", () => {
     expect(blockedMonthReason(PLANS.basic.limits, "2026-11", "2026-10")).toBeNull();
   });
 
-  it("especialistas: os primeiros escolhidos até o limite; sem limite, todos", () => {
+  it("assistentes (a Capivara conta): os primeiros escolhidos até o limite; sem limite, todos", () => {
     expect(activeSpecialists(PLANS.basic.limits, ["onca", "pacu", "tamandua"])).toEqual([
       "onca",
       "pacu",
     ]);
-    expect(activeSpecialists(PLANS.basic.limits, ["capivara", "onca", "onca"])).toEqual(["onca"]);
-    expect(activeSpecialists(PLANS.pro.limits, [])).toHaveLength(5);
+    expect(activeSpecialists(PLANS.basic.limits, ["capivara", "onca", "onca"])).toEqual([
+      "capivara",
+      "onca",
+    ]);
+    expect(activeSpecialists(PLANS.pro.limits, [])).toHaveLength(6);
   });
 });

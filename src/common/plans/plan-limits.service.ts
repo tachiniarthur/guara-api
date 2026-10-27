@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { Database } from "@/infra/database";
-import { type AssistantId, SPECIALIST_IDS } from "@/shared/ai";
+import { ASSISTANT_IDS, type AssistantId } from "@/shared/ai";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   PLANS,
@@ -153,9 +153,9 @@ export class PlanLimitsService {
   /** Troca a escolha de especialistas. Mais do que o plano permite: PLAN_LIMIT_REACHED. */
   async chooseSpecialists(userId: string, ids: AssistantId[]): Promise<void> {
     const unique = [...new Set(ids)];
-    const unknown = unique.filter((id) => !(SPECIALIST_IDS as readonly string[]).includes(id));
+    const unknown = unique.filter((id) => !(ASSISTANT_IDS as readonly string[]).includes(id));
     if (unknown.length > 0) {
-      const message = "A Capivara atende sempre; escolha só entre os especialistas.";
+      const message = "Assistente desconhecido.";
       throw AppException.validation(message, [{ path: "assistants", code: "custom", message }]);
     }
     const { limit } = await this.check(userId, PlanFeature.ASSISTANTS);

@@ -1,5 +1,6 @@
 import { ErrorCode } from "@/common/errors";
 import type { Database } from "@/infra/database";
+import type { AssistantId } from "@/shared/ai";
 import type { PlanId } from "@/shared/plans";
 import { PlanFeature } from "./plan-feature";
 import { PlanLimitsService, checkFeature } from "./plan-limits.service";
@@ -95,14 +96,17 @@ describe("PlanLimitsService", () => {
     );
   });
 
-  it("escolha de especialistas: no máximo o do plano, sem a Capivara", async () => {
+  it("escolha de assistentes: no máximo o do plano, a Capivara conta", async () => {
     const { service, repository } = serviceWith({ planId: "basic" });
     await service.chooseSpecialists("u1", ["onca", "pacu"]);
     expect(repository.replaceAssistants).toHaveBeenCalledWith({}, "u1", ["onca", "pacu"]);
     await expect(
       service.chooseSpecialists("u1", ["onca", "pacu", "tamandua"]),
     ).rejects.toMatchObject({ details: { feature: "assistants", limit: 2 } });
-    await expect(service.chooseSpecialists("u1", ["capivara"])).rejects.toMatchObject({
+    // A Capivara agora é escolhida como os outros; id desconhecido é recusado.
+    await service.chooseSpecialists("u1", ["capivara", "onca"]);
+    expect(repository.replaceAssistants).toHaveBeenLastCalledWith({}, "u1", ["capivara", "onca"]);
+    await expect(service.chooseSpecialists("u1", ["jacare" as AssistantId])).rejects.toMatchObject({
       code: ErrorCode.VALIDATION_ERROR,
     });
   });

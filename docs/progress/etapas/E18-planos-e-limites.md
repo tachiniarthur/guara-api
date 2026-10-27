@@ -92,6 +92,10 @@ depois: por enquanto o plano só muda pela conexão de serviço (seed de dev, e2
 
 ## Provisório para revisar
 
+- **Capivara escolhida como os outros** (decisão de 27/10/2026): ela vira o agente de dúvidas
+  gerais e conta dentro dos assistentes do plano (migração `0025`). Por enquanto ela continua
+  sendo quem encaminha no chat; o chat ainda precisa virar "o chat do Guará" na API (o roteador
+  sem nome de bicho).
 - **Quantidade de agentes por plano**: ainda não fechada. Está 2 / 5 / todos, além da
   Capivara, como na tabela (`specialists` no catálogo). Com 5 especialistas, o Plus já tem
   todos, igual ao Pro. Mudar é só trocar o número no catálogo.

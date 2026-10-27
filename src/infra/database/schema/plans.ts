@@ -50,7 +50,7 @@ export const planAssistants = pgTable(
     primaryKey({ name: "plan_assistants_pkey", columns: [t.userId, t.assistant] }),
     check(
       "plan_assistants_assistant_check",
-      sql`${t.assistant} in ('pacu', 'caramelo', 'onca', 'tamandua', 'quero-quero')`,
+      sql`${t.assistant} in ('capivara', 'pacu', 'caramelo', 'onca', 'tamandua', 'quero-quero')`,
     ),
     ...ownerPolicies("plan_assistants", t.userId),
   ],

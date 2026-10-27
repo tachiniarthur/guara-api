@@ -116,7 +116,7 @@ describe("planos e limites (e2e)", () => {
     await api
       .put("/v1/me/plan/assistants", { assistants: ["onca", "pacu", "tamandua"] })
       .expect(403);
-    await api.put("/v1/me/plan/assistants", { assistants: ["capivara"] }).expect(422);
+    await api.put("/v1/me/plan/assistants", { assistants: ["jacare"] }).expect(422);
     const mine = await api.put("/v1/me/plan/assistants", { assistants: ["onca", "pacu"] });
     expect(mine.status).toBe(200);
     expect(mine.body).toMatchObject({
@@ -139,7 +139,7 @@ describe("planos e limites (e2e)", () => {
       chosen: ["onca", "pacu"],
       limit: null,
     });
-    expect((await api.get("/v1/me/plan").expect(200)).body.assistants.active).toHaveLength(5);
+    expect((await api.get("/v1/me/plan").expect(200)).body.assistants.active).toHaveLength(6);
   });
 
   it("histórico: Básico só o mês atual no relatório e 3 meses de lançamentos; Plus 12", async () => {

@@ -50,8 +50,8 @@ export class PlansService {
         },
       },
       assistants: {
-        chosen: chosen as Exclude<AssistantId, "capivara">[],
-        active: activeSpecialists(limits, chosen) as Exclude<AssistantId, "capivara">[],
+        chosen,
+        active: activeSpecialists(limits, chosen),
         limit: limits.specialists,
       },
     };

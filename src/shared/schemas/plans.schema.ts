@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { SPECIALIST_IDS } from "../ai/assistants";
+import { ASSISTANT_IDS } from "../ai/assistants";
 import { PLAN_IDS, SUPPORT_CHANNELS } from "../plans/catalog";
 
 const limit = (what: string) => z.number().int().nullable().describe(`${what}; null = sem limite`);
@@ -51,9 +51,9 @@ export const myPlanResponseSchema = z.object({
     .nullable(),
   assistants: z
     .object({
-      chosen: z.array(z.enum(SPECIALIST_IDS)).describe("Escolhidos, na ordem da escolha"),
+      chosen: z.array(z.enum(ASSISTANT_IDS)).describe("Escolhidos, na ordem da escolha"),
       active: z
-        .array(z.enum(SPECIALIST_IDS))
+        .array(z.enum(ASSISTANT_IDS))
         .describe("Os que atendem agora (os primeiros escolhidos, até o limite do plano)"),
       limit: limit("Quantos o plano permite"),
     })
@@ -69,6 +69,6 @@ export type ActivatePlanRequest = z.output<typeof activatePlanRequestSchema>;
 
 /** Body de `PUT /v1/me/plan/assistants`: a escolha inteira, na ordem de preferência. */
 export const chooseAssistantsRequestSchema = z.strictObject({
-  assistants: z.array(z.enum(SPECIALIST_IDS)).max(SPECIALIST_IDS.length),
+  assistants: z.array(z.enum(ASSISTANT_IDS)).max(ASSISTANT_IDS.length),
 });
 export type ChooseAssistantsRequest = z.output<typeof chooseAssistantsRequestSchema>;

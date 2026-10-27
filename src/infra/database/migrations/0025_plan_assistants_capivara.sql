@@ -1,0 +1,2 @@
+ALTER TABLE "plan_assistants" DROP CONSTRAINT "plan_assistants_assistant_check";--> statement-breakpoint
+ALTER TABLE "plan_assistants" ADD CONSTRAINT "plan_assistants_assistant_check" CHECK ("plan_assistants"."assistant" in ('capivara', 'pacu', 'caramelo', 'onca', 'tamandua', 'quero-quero'));

@@ -1,5 +1,5 @@
 import { addMonthsToDayKey } from "../dates";
-import { type AssistantId, SPECIALIST_IDS } from "../ai/assistants";
+import { ASSISTANT_IDS, type AssistantId } from "../ai/assistants";
 
 /**
  * Planos do Guará (decisão de produto de 27/10/2026, E18). Todos são pagos: sem assinatura
@@ -16,7 +16,10 @@ export type SupportChannel = (typeof SUPPORT_CHANNELS)[number];
 export interface PlanLimits {
   /** Conexões com bancos pela Malvo (cada uma é um consentimento pago). */
   bankConnections: number;
-  /** Assistentes especializados à escolha, além da Capivara; `null` = todos. PROVISÓRIO. */
+  /**
+   * Assistentes à escolha, contando a Capivara (dúvidas gerais, decisão de 27/10/2026); `null` =
+   * todos. Os números ainda são PROVISÓRIOS.
+   */
   specialists: number | null;
   /** Perguntas ao chat no mês (recomeça no dia 1). */
   aiQuestionsPerMonth: number;
@@ -158,12 +161,12 @@ export function blockedMonthReason(
 }
 
 /**
- * Os especialistas que atendem o usuário: todos, se o plano não limita; senão os escolhidos
- * (na ordem em que foram escolhidos), até o limite do plano. Escolhas além do limite (depois
+ * Os assistentes do usuário (a Capivara conta): todos, se o plano não limita; senão os
+ * escolhidos (na ordem em que foram escolhidos), até o limite do plano. Escolhas além do limite (depois
  * de mudar para um plano menor) ficam guardadas, mas não valem.
  */
 export function activeSpecialists(limits: PlanLimits, chosen: AssistantId[]): AssistantId[] {
-  if (limits.specialists === null) return [...SPECIALIST_IDS];
-  const valid = chosen.filter((id) => (SPECIALIST_IDS as readonly string[]).includes(id));
+  if (limits.specialists === null) return [...ASSISTANT_IDS];
+  const valid = chosen.filter((id) => (ASSISTANT_IDS as readonly string[]).includes(id));
   return [...new Set(valid)].slice(0, limits.specialists);
 }
