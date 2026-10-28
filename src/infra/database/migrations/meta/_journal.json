@@ -183,6 +183,13 @@
       "when": 1793142205911,
       "tag": "0025_plan_assistants_capivara",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1793196187252,
+      "tag": "0026_assistant_quero_quero",
+      "breakpoints": true
     }
   ]
 }

@@ -10,7 +10,7 @@ export const ASSISTANT_IDS = [
   "caramelo",
   "onca",
   "tamandua",
-  "quero-quero",
+  "quero_quero",
 ] as const;
 export type AssistantId = (typeof ASSISTANT_IDS)[number];
 
@@ -26,11 +26,11 @@ export const SPECIALIST_IDS = ASSISTANT_IDS.filter(
 );
 export type SpecialistId = (typeof SPECIALIST_IDS)[number];
 
-const MENTION = /@([\p{L}-]+)/gu;
+const MENTION = /@([\p{L}_-]+)/gu;
 
-/** "@Onça" → "onca"; "@quero-quero" e "@queroquero" → "queroquero". */
+/** "@Onça" → "onca"; "@quero-quero", "@quero_quero" e "@queroquero" → "queroquero". */
 function mentionKey(value: string): string {
-  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/-/g, "");
+  return value.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[-_]/g, "");
 }
 
 const BY_MENTION = new Map<string, AssistantId>(ASSISTANT_IDS.map((id) => [mentionKey(id), id]));

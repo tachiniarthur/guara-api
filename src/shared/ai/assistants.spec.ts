@@ -4,8 +4,9 @@ describe("menções a assistentes", () => {
   it("reconhece com e sem acento e hífen, e pega a primeira", () => {
     expect(mentionedAssistant("@pacu quanto tenho?")).toBe("pacu");
     expect(mentionedAssistant("fala @Onça, e @pacu")).toBe("onca");
-    expect(mentionedAssistant("@quero-quero")).toBe("quero-quero");
-    expect(mentionedAssistant("@queroquero tem algo estranho?")).toBe("quero-quero");
+    expect(mentionedAssistant("@quero-quero")).toBe("quero_quero");
+    expect(mentionedAssistant("@quero_quero")).toBe("quero_quero");
+    expect(mentionedAssistant("@queroquero tem algo estranho?")).toBe("quero_quero");
     expect(mentionedAssistant("@Tamanduá")).toBe("tamandua");
   });
 
@@ -22,7 +23,7 @@ describe("menções a assistentes", () => {
       "caramelo",
       "onca",
       "tamandua",
-      "quero-quero",
+      "quero_quero",
     ]);
   });
 });

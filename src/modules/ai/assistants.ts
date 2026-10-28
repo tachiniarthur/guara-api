@@ -91,8 +91,8 @@ export const ASSISTANTS: Record<AssistantId, AssistantDefinition> = {
     system: system(TAMANDUA_PROMPT),
     unavailable: null,
   },
-  "quero-quero": {
-    id: "quero-quero",
+  quero_quero: {
+    id: "quero_quero",
     name: "Quero-quero",
     role: "Gastos fora do padrão",
     tier: "assistant",

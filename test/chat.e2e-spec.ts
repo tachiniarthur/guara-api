@@ -158,7 +158,7 @@ describe("chat e assistentes (e2e)", () => {
       expect.objectContaining({ id: "caramelo", available: true }),
       expect.objectContaining({ id: "onca", available: true }),
       expect.objectContaining({ id: "tamandua", available: true }),
-      expect.objectContaining({ id: "quero-quero", available: true }),
+      expect.objectContaining({ id: "quero_quero", available: true }),
     ]);
     const doc = (await request(app.getHttpServer()).get("/docs-json").expect(200)).body as {
       paths: Record<string, Record<string, { description?: string; responses: object }>>;
@@ -437,7 +437,7 @@ describe("chat e assistentes (e2e)", () => {
     const { events } = await api.send(conversationId, {
       content: "@quero-quero tem algo estranho nos meus gastos?",
     });
-    expect(replies(events)[0]).toMatchObject({ assistant: "quero-quero", calledBy: null });
+    expect(replies(events)[0]).toMatchObject({ assistant: "quero_quero", calledBy: null });
     const last = anthropic.calls.at(-1)!.request;
     expect(toolNames(anthropic.calls[0]!.request)).toEqual([
       "list_unusual_transactions",
