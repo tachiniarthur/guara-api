@@ -9,3 +9,4 @@ export {
 export { PlansModule } from "./plans.module";
 export type { PlanCounter } from "./plans.repository";
 export { PlanFeatureGuard, REQUIRED_FEATURE_KEY, RequiresFeature } from "./requires-feature";
+export { BILLING_GATEWAY, type BillingGateway } from "./billing-gateway";

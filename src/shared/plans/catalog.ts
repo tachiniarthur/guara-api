@@ -2,7 +2,8 @@ import { addMonthsToDayKey } from "../dates";
 import { SPECIALIST_IDS, type SpecialistId } from "../ai/assistants";
 
 /**
- * Planos do Guará (decisão de produto de 27/10/2026, E18). Todos são pagos: sem assinatura
+ * Planos do Guará (decisão de produto de 27/10/2026, E18; preços, anual com 10% e limites do Plus
+ * revistos em 28/10/2026). Fonte única de preços e limites. Todos são pagos: sem assinatura
  * ativa, o usuário só vê o perfil, os planos e a exclusão da conta. O Private (plano 4) fica
  * fora do lançamento: está no catálogo, mas não pode ser assinado.
  */
@@ -10,6 +11,16 @@ export const PLAN_IDS = ["basic", "plus", "pro", "private"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
 export const SUPPORT_CHANNELS = ["email", "whatsapp", "advisor"] as const;
+
+/** Períodos de cobrança: todo plano tem mensal e anual (decisão de 28/10/2026). */
+export const BILLING_PERIODS = ["monthly", "annual"] as const;
+export type BillingPeriod = (typeof BILLING_PERIODS)[number];
+
+/**
+ * Desconto do anual, em pontos percentuais. O anual de cada plano é guardado explícito no
+ * catálogo e o teste confere que bate com mensal × 12 × (100 − desconto) / 100.
+ */
+export const ANNUAL_DISCOUNT_PERCENT = 10;
 export type SupportChannel = (typeof SUPPORT_CHANNELS)[number];
 
 /** O que cada plano libera. `null` = sem limite. */
@@ -44,6 +55,8 @@ export interface PlanDefinition {
   name: string;
   /** Preço mensal; `null` = sob consulta. */
   monthlyPriceCents: number | null;
+  /** Total cobrado no anual (com o desconto); `null` = sob consulta. */
+  annualPriceCents: number | null;
   /** Pode ser assinado agora. */
   available: boolean;
   support: SupportChannel[];
@@ -54,7 +67,8 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   basic: {
     id: "basic",
     name: "Básico",
-    monthlyPriceCents: 1590,
+    monthlyPriceCents: 1790,
+    annualPriceCents: 19332,
     available: true,
     support: ["email"],
     limits: {
@@ -74,15 +88,16 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   plus: {
     id: "plus",
     name: "Plus",
-    monthlyPriceCents: 3990,
+    monthlyPriceCents: 4390,
+    annualPriceCents: 47412,
     available: true,
     support: ["email"],
     limits: {
       bankConnections: 4,
       specialists: 5,
       aiQuestionsPerMonth: 40,
-      budgets: 4,
-      priceAlerts: 4,
+      budgets: 6,
+      priceAlerts: 6,
       historyMonths: 12,
       fullReports: true,
       exports: true,
@@ -94,7 +109,8 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   pro: {
     id: "pro",
     name: "Pro",
-    monthlyPriceCents: 6990,
+    monthlyPriceCents: 7690,
+    annualPriceCents: 83052,
     available: true,
     support: ["email", "whatsapp"],
     limits: {
@@ -115,6 +131,7 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     id: "private",
     name: "Private",
     monthlyPriceCents: null,
+    annualPriceCents: null,
     available: false,
     support: ["email", "whatsapp", "advisor"],
     limits: {
@@ -169,4 +186,39 @@ export function activeSpecialists(limits: PlanLimits, chosen: SpecialistId[]): S
   if (limits.specialists === null) return [...SPECIALIST_IDS];
   const valid = chosen.filter((id) => (SPECIALIST_IDS as readonly string[]).includes(id));
   return [...new Set(valid)].slice(0, limits.specialists);
+}
+
+/** Preço anual pela regra: mensal × 12 × (100 − desconto) / 100, em centavos inteiros. */
+export function annualFromMonthly(
+  monthlyCents: number,
+  discountPercent = ANNUAL_DISCOUNT_PERCENT,
+): number {
+  return Math.round((monthlyCents * 12 * (100 - discountPercent)) / 100);
+}
+
+export interface PlanPricing {
+  monthly: { priceCents: number };
+  annual: {
+    /** Total cobrado no ano. */
+    totalCents: number;
+    /** O total dividido por 12 (o "por mês" do anual). */
+    perMonthCents: number;
+    /** Quanto economiza no ano contra 12 mensais. */
+    savingsCents: number;
+    discountPercent: number;
+  };
+}
+
+/** As duas formas de pagar o plano; `null` para o sob consulta. */
+export function planPricing(plan: PlanDefinition): PlanPricing | null {
+  if (plan.monthlyPriceCents === null || plan.annualPriceCents === null) return null;
+  return {
+    monthly: { priceCents: plan.monthlyPriceCents },
+    annual: {
+      totalCents: plan.annualPriceCents,
+      perMonthCents: Math.round(plan.annualPriceCents / 12),
+      savingsCents: plan.monthlyPriceCents * 12 - plan.annualPriceCents,
+      discountPercent: ANNUAL_DISCOUNT_PERCENT,
+    },
+  };
 }

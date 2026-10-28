@@ -1,6 +1,9 @@
 import {
+  ANNUAL_DISCOUNT_PERCENT,
   AVAILABLE_PLANS,
   PLANS,
+  annualFromMonthly,
+  planPricing,
   activeSpecialists,
   blockedMonthReason,
   historyStartMonth,
@@ -9,9 +12,9 @@ import {
 describe("catálogo de planos", () => {
   it("Básico, Plus e Pro à venda, do mais barato ao mais caro; Private fora do lançamento", () => {
     expect(AVAILABLE_PLANS.map((plan) => [plan.name, plan.monthlyPriceCents])).toEqual([
-      ["Básico", 1590],
-      ["Plus", 3990],
-      ["Pro", 6990],
+      ["Básico", 1790],
+      ["Plus", 4390],
+      ["Pro", 7690],
     ]);
     expect(PLANS.private).toMatchObject({ available: false, monthlyPriceCents: null });
   });
@@ -23,12 +26,41 @@ describe("catálogo de planos", () => {
       return [bankConnections, aiQuestionsPerMonth, budgets, priceAlerts, historyMonths];
     };
     expect(pick("basic")).toEqual([1, 20, 2, 2, 3]);
-    expect(pick("plus")).toEqual([4, 40, 4, 4, 12]);
+    expect(pick("plus")).toEqual([4, 40, 6, 6, 12]);
     expect(pick("pro")).toEqual([6, 70, null, null, null]);
     expect(PLANS.private.limits.bankConnections).toBe(10);
     // Exportação e metas só a partir do Plus.
     expect(PLANS.basic.limits).toMatchObject({ exports: false, goals: false, assetPage: false });
     expect(PLANS.plus.limits).toMatchObject({ exports: true, goals: true, assetPage: true });
+  });
+
+  it("anual = mensal × 12 × 0,90, guardado explícito e em centavos inteiros", () => {
+    for (const plan of AVAILABLE_PLANS) {
+      expect(Number.isInteger(plan.annualPriceCents)).toBe(true);
+      expect(plan.annualPriceCents).toBe(annualFromMonthly(plan.monthlyPriceCents!));
+      // A regra sem float: mensal × 12 × 90 é divisível por 100 nos preços do catálogo.
+      expect((plan.monthlyPriceCents! * 12 * 90) % 100).toBe(0);
+    }
+    expect(ANNUAL_DISCOUNT_PERCENT).toBe(10);
+  });
+
+  it("anual por mês e economia da tabela de 28/10/2026", () => {
+    expect(
+      AVAILABLE_PLANS.map((plan) => {
+        const pricing = planPricing(plan)!;
+        return [
+          pricing.monthly.priceCents,
+          pricing.annual.totalCents,
+          pricing.annual.perMonthCents,
+          pricing.annual.savingsCents,
+        ];
+      }),
+    ).toEqual([
+      [1790, 19332, 1611, 2148],
+      [4390, 47412, 3951, 5268],
+      [7690, 83052, 6921, 9228],
+    ]);
+    expect(planPricing(PLANS.private)).toBeNull();
   });
 
   it("histórico conta o mês atual", () => {

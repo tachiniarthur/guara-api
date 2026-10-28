@@ -18,6 +18,10 @@ function serviceWith(row: Partial<PlanSubscriptionRow> | null, increment: number
         status: "active",
         source: "dev",
         currentPeriodEnd: null,
+        billingPeriod: "monthly",
+        pendingBillingPeriod: null,
+        startedAt: NOW,
+        endsAt: null,
         createdAt: NOW,
         updatedAt: NOW,
         ...row,
@@ -56,6 +60,18 @@ describe("PlanLimitsService", () => {
       plan: { id: "plus" },
       status: "canceled",
     });
+  });
+
+  it("o limite de perguntas recomeça no dia 1, no fuso de São Paulo (igual no mensal e no anual)", async () => {
+    for (const billingPeriod of ["monthly", "annual"]) {
+      const { service, repository } = serviceWith({ planId: "basic", billingPeriod }, 1);
+      // 31/10 às 23:59 em São Paulo (02:59 do dia 1 em UTC) ainda conta em outubro…
+      await service.consume("u1", PlanFeature.AI_QUESTIONS, new Date("2026-11-01T02:59:00Z"));
+      // …e à meia-noite de 01/11 em São Paulo já é um mês novo, contado do zero.
+      await service.consume("u1", PlanFeature.AI_QUESTIONS, new Date("2026-11-01T03:00:00Z"));
+      const months = (repository.increment.mock.calls as unknown[][]).map((call) => call[2]);
+      expect(months).toEqual(["2026-10-01", "2026-11-01"]);
+    }
   });
 
   it("conta o uso do mês e recusa no limite, com o limite no erro", async () => {

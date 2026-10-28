@@ -50,7 +50,12 @@ describe("planos e limites (e2e)", () => {
     expect(plans.map((plan) => plan.id)).toEqual(["basic", "plus", "pro"]);
     expect(plans[0]).toMatchObject({
       name: "Básico",
-      monthlyPriceCents: 1590,
+      monthlyPriceCents: 1790,
+      annualPriceCents: 19332,
+      pricing: {
+        monthly: { priceCents: 1790 },
+        annual: { totalCents: 19332, perMonthCents: 1611, savingsCents: 2148, discountPercent: 10 },
+      },
       support: ["email"],
       limits: { bankConnections: 1, aiQuestionsPerMonth: 20, budgets: 2, exports: false },
     });
@@ -215,6 +220,26 @@ describe("ativar plano sem pagamento, só no ambiente de teste (e2e)", () => {
     const [row] =
       await users.sql`select 1 from public.plan_subscriptions where user_id = ${userId}`;
     expect(row).toBeUndefined();
+  });
+
+  it("ligado: assina no anual e troca para o mensal", async () => {
+    const userId = await users.create({ plan: null });
+    const annual = await post(on, userId, { planId: "plus", billingPeriod: "annual" });
+    expect(annual.status).toBe(200);
+    expect(annual.body.subscription).toMatchObject({
+      billingPeriod: "annual",
+      pendingBillingPeriod: null,
+      endsAt: null,
+    });
+    const change = async (billingPeriod: string) =>
+      request(on.app.getHttpServer() as App)
+        .put("/v1/me/plan/billing-period")
+        .set("Authorization", await bearer(on, userId))
+        .send({ billingPeriod });
+    const monthly = await change("monthly");
+    expect(monthly.status).toBe(200);
+    expect(monthly.body.subscription.billingPeriod).toBe("monthly");
+    expect((await change("semestral")).status).toBe(422);
   });
 
   it("ligado: quem não tem plano escolhe e passa a usar; trocar de plano também vale", async () => {

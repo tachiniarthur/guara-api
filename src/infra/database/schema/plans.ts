@@ -16,13 +16,32 @@ export const planSubscriptions = pgTable(
     status: text("status").notNull(),
     /** De onde veio a assinatura. */
     source: text("source").notNull(),
-    /** Fim do período pago; `null` = sem vencimento (só `manual` e `dev`). */
+    /** Fim do período pago (próxima renovação); `null` = sem vencimento (só `manual` e `dev`). */
     currentPeriodEnd: timestamp("current_period_end", { withTimezone: true, mode: "date" }),
+    /** Período de cobrança: `monthly` ou `annual` (10% de desconto). */
+    billingPeriod: text("billing_period").notNull().default("monthly"),
+    /**
+     * Troca de período pedida e ainda não aplicada: vale a partir da próxima renovação (na loja,
+     * o período em curso já foi pago). `null` = sem troca.
+     */
+    pendingBillingPeriod: text("pending_billing_period"),
+    /** Quando a assinatura atual começou. */
+    startedAt: timestamp("started_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+    /** Quando deixa de valer, se foi cancelada (o acesso vai até aqui); `null` = sem fim marcado. */
+    endsAt: timestamp("ends_at", { withTimezone: true, mode: "date" }),
     ...timestamps,
   },
   (t) => [
     check("plan_subscriptions_plan_check", sql`${t.planId} in ('basic', 'plus', 'pro', 'private')`),
     check("plan_subscriptions_status_check", sql`${t.status} in ('active', 'canceled')`),
+    check(
+      "plan_subscriptions_billing_period_check",
+      sql`${t.billingPeriod} in ('monthly', 'annual')`,
+    ),
+    check(
+      "plan_subscriptions_pending_billing_period_check",
+      sql`${t.pendingBillingPeriod} is null or ${t.pendingBillingPeriod} in ('monthly', 'annual')`,
+    ),
     check(
       "plan_subscriptions_source_check",
       sql`${t.source} in ('app_store', 'google_play', 'manual', 'dev')`,

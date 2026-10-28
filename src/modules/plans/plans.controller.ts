@@ -7,6 +7,7 @@ import {
   type MyPlanResponse,
   type PlanListResponse,
   activatePlanRequestSchema,
+  changeBillingPeriodRequestSchema,
   chooseAssistantsRequestSchema,
   myPlanResponseSchema,
   planListResponseSchema,
@@ -17,6 +18,7 @@ class PlanListDto extends createZodDto(planListResponseSchema) {}
 class MyPlanDto extends createZodDto(myPlanResponseSchema) {}
 class ActivatePlanDto extends createZodDto(activatePlanRequestSchema) {}
 class ChooseAssistantsDto extends createZodDto(chooseAssistantsRequestSchema) {}
+class ChangeBillingPeriodDto extends createZodDto(changeBillingPeriodRequestSchema) {}
 
 @ApiTags("plans")
 @Controller()
@@ -52,7 +54,21 @@ export class PlansController {
   })
   @ZodResponse({ type: MyPlanDto })
   activate(@CurrentUser() userId: string, @Body() body: ActivatePlanDto): Promise<MyPlanResponse> {
-    return this.plans.activate(userId, body.planId);
+    return this.plans.activate(userId, body.planId, body.billingPeriod);
+  }
+
+  @Put("me/plan/billing-period")
+  @ApiOperation({
+    summary: "Troca entre mensal e anual (só no ambiente de teste, por enquanto)",
+    description:
+      "Sem cobrança, vale na hora; com a loja, vale na próxima renovação (`pendingBillingPeriod`). Sem `ALLOW_PLAN_SELF_SERVICE`: 403 `FORBIDDEN`.",
+  })
+  @ZodResponse({ type: MyPlanDto })
+  changeBillingPeriod(
+    @CurrentUser() userId: string,
+    @Body() body: ChangeBillingPeriodDto,
+  ): Promise<MyPlanResponse> {
+    return this.plans.changeBillingPeriod(userId, body.billingPeriod);
   }
 
   @Put("me/plan/assistants")

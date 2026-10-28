@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { and, asc, eq, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 import type { SpecialistId } from "@/shared/ai";
+import type { BillingPeriod } from "@/shared/plans";
 
 const { planAssistants, planSubscriptions, planUsage } = schema;
 
@@ -20,13 +21,42 @@ export class PlansRepository {
     return row ?? null;
   }
 
-  /** Plano ativo sem vencimento (`manual`), trocando o que houver. */
-  async upsertManualSubscription(db: DbExecutor, userId: string, planId: string): Promise<void> {
-    const values = { planId, status: "active", source: "manual", currentPeriodEnd: null };
+  /** Plano ativo sem vencimento (`manual`), trocando o que houver; recomeça a assinatura. */
+  async upsertManualSubscription(
+    db: DbExecutor,
+    userId: string,
+    planId: string,
+    billingPeriod: BillingPeriod,
+  ): Promise<void> {
+    const values = {
+      planId,
+      billingPeriod,
+      pendingBillingPeriod: null,
+      status: "active",
+      source: "manual",
+      currentPeriodEnd: null,
+      startedAt: new Date(),
+      endsAt: null,
+    };
     await db
       .insert(planSubscriptions)
       .values({ userId, ...values })
       .onConflictDoUpdate({ target: planSubscriptions.userId, set: values });
+  }
+
+  /**
+   * Troca o período de cobrança: na hora (`billingPeriod`, assinatura sem cobrança, do ambiente
+   * de teste) ou agendada para a próxima renovação (`pendingBillingPeriod`, assinatura paga).
+   */
+  async setBillingPeriod(
+    db: DbExecutor,
+    userId: string,
+    change: { billingPeriod: BillingPeriod } | { pendingBillingPeriod: BillingPeriod | null },
+  ): Promise<void> {
+    await db
+      .update(planSubscriptions)
+      .set("billingPeriod" in change ? { ...change, pendingBillingPeriod: null } : change)
+      .where(eq(planSubscriptions.userId, userId));
   }
 
   async listAssistants(db: DbExecutor, userId: string): Promise<SpecialistId[]> {

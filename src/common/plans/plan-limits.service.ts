@@ -4,6 +4,7 @@ import { Database } from "@/infra/database";
 import { SPECIALIST_IDS, type SpecialistId } from "@/shared/ai";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
+  type BillingPeriod,
   PLANS,
   type PlanDefinition,
   type PlanId,
@@ -27,6 +28,10 @@ export interface CurrentPlan {
   status: "active" | "canceled";
   source: string;
   currentPeriodEnd: Date | null;
+  billingPeriod: BillingPeriod;
+  pendingBillingPeriod: BillingPeriod | null;
+  startedAt: Date;
+  endsAt: Date | null;
 }
 
 /** Contador do plano por recurso. */
@@ -59,14 +64,11 @@ export class PlanLimitsService {
       status: row.status as CurrentPlan["status"],
       source: row.source,
       currentPeriodEnd: row.currentPeriodEnd,
+      billingPeriod: row.billingPeriod as BillingPeriod,
+      pendingBillingPeriod: row.pendingBillingPeriod as BillingPeriod | null,
+      startedAt: row.startedAt,
+      endsAt: row.endsAt,
     };
-  }
-
-  /** Ativa o plano sem vencimento (`manual`). Quem chama decide se pode (sem pagamento). */
-  async activateManually(userId: string, planId: PlanId): Promise<void> {
-    await this.database.withUser(userId, (tx) =>
-      this.repository.upsertManualSubscription(tx, userId, planId),
-    );
   }
 
   /** Os limites do plano em vigor (sem plano: `SUBSCRIPTION_REQUIRED`). */

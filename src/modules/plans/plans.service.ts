@@ -1,14 +1,22 @@
-import { Injectable } from "@nestjs/common";
+import { Inject, Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
-import { PlanFeature, PlanLimitsService, checkFeature } from "@/common/plans";
+import {
+  BILLING_GATEWAY,
+  type BillingGateway,
+  PlanFeature,
+  PlanLimitsService,
+  checkFeature,
+} from "@/common/plans";
 import { AppConfig } from "@/config";
 import type { SpecialistId } from "@/shared/ai";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   AVAILABLE_PLANS,
+  type BillingPeriod,
   type PlanDefinition,
   type PlanId,
   activeSpecialists,
+  planPricing,
 } from "@/shared/plans";
 import type { MyPlanResponse, Plan, PlanListResponse } from "@/shared/schemas";
 
@@ -18,6 +26,7 @@ export class PlansService {
   constructor(
     private readonly plans: PlanLimitsService,
     private readonly config: AppConfig,
+    @Inject(BILLING_GATEWAY) private readonly billing: BillingGateway,
   ) {}
 
   list(): PlanListResponse {
@@ -36,7 +45,11 @@ export class PlansService {
       plan: toPlan(current.plan),
       subscription: {
         status: current.status,
+        billingPeriod: current.billingPeriod,
+        pendingBillingPeriod: current.pendingBillingPeriod,
+        startedAt: current.startedAt.toISOString(),
         currentPeriodEnd: current.currentPeriodEnd?.toISOString() ?? null,
+        endsAt: current.endsAt?.toISOString() ?? null,
       },
       usage: {
         month: monthKeyInSaoPaulo(now),
@@ -61,12 +74,35 @@ export class PlansService {
    * Ambiente de teste: ativa o plano escolhido sem pagamento. Desligado (403) sem
    * `ALLOW_PLAN_SELF_SERVICE`, como em produção, onde o plano vem da compra pela loja.
    */
-  async activate(userId: string, planId: PlanId): Promise<MyPlanResponse> {
+  async activate(
+    userId: string,
+    planId: PlanId,
+    billingPeriod: BillingPeriod,
+  ): Promise<MyPlanResponse> {
+    this.assertSelfService();
+    await this.billing.subscribe(userId, planId, billingPeriod);
+    return this.mine(userId);
+  }
+
+  /**
+   * Troca entre mensal e anual. Sem plano em vigor: `SUBSCRIPTION_REQUIRED`. Hoje (sem
+   * cobrança) vale na hora; com a loja, o gateway agenda para a próxima renovação.
+   */
+  async changeBillingPeriod(userId: string, billingPeriod: BillingPeriod): Promise<MyPlanResponse> {
+    this.assertSelfService();
+    const current = await this.plans.current(userId);
+    if (!current) throw AppException.subscriptionRequired();
+    if (current.billingPeriod !== billingPeriod || current.pendingBillingPeriod !== null) {
+      await this.billing.changeBillingPeriod(userId, billingPeriod);
+    }
+    return this.mine(userId);
+  }
+
+  /** Assinar e trocar o período por aqui só no ambiente de teste (sem pagamento). */
+  private assertSelfService(): void {
     if (!this.config.get("ALLOW_PLAN_SELF_SERVICE")) {
       throw AppException.forbidden("A assinatura ainda não pode ser feita por aqui.");
     }
-    await this.plans.activateManually(userId, planId);
-    return this.mine(userId);
   }
 
   async chooseAssistants(userId: string, assistants: SpecialistId[]): Promise<MyPlanResponse> {
@@ -80,6 +116,8 @@ function toPlan(plan: PlanDefinition): Plan {
     id: plan.id,
     name: plan.name,
     monthlyPriceCents: plan.monthlyPriceCents,
+    annualPriceCents: plan.annualPriceCents,
+    pricing: planPricing(plan),
     support: plan.support,
     limits: plan.limits,
   };

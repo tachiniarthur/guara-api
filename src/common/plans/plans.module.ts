@@ -1,6 +1,7 @@
 import { Global, Module } from "@nestjs/common";
 import { APP_GUARD } from "@nestjs/core";
 import { ActivePlanGuard } from "./active-plan.guard";
+import { BILLING_GATEWAY, ManualBillingGateway } from "./billing-gateway";
 import { PlanLimitsService } from "./plan-limits.service";
 import { PlansRepository } from "./plans.repository";
 import { PlanFeatureGuard } from "./requires-feature";
@@ -15,8 +16,10 @@ import { PlanFeatureGuard } from "./requires-feature";
     PlanLimitsService,
     PlansRepository,
     PlanFeatureGuard,
+    // Sem gateway de pagamento ainda: a assinatura manual do ambiente de teste.
+    { provide: BILLING_GATEWAY, useClass: ManualBillingGateway },
     { provide: APP_GUARD, useClass: ActivePlanGuard },
   ],
-  exports: [PlanLimitsService, PlanFeatureGuard],
+  exports: [PlanLimitsService, PlanFeatureGuard, BILLING_GATEWAY],
 })
 export class PlansModule {}
