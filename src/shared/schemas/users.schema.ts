@@ -22,3 +22,19 @@ export const updateMeRequestSchema = z
   })
   .refine((body) => Object.keys(body).length > 0, { message: "envie ao menos um campo" });
 export type UpdateMeRequest = z.output<typeof updateMeRequestSchema>;
+
+/** Body de `POST /v1/auth/email-status`. */
+export const emailStatusRequestSchema = z.strictObject({
+  email: z.email().max(254),
+});
+export type EmailStatusRequest = z.output<typeof emailStatusRequestSchema>;
+
+/**
+ * Resposta de `POST /v1/auth/email-status`: se o e-mail já tem conta e por quais meios a pessoa
+ * entra nela ("Criar conta" com um e-mail que já existe avisa em vez de mandar código).
+ */
+export const emailStatusResponseSchema = z.object({
+  exists: z.boolean(),
+  providers: z.array(z.enum(["email", "google", "apple"])),
+});
+export type EmailStatusResponse = z.output<typeof emailStatusResponseSchema>;

@@ -18,6 +18,12 @@ export function configureHttpApp(app: INestApplication): void {
   z.config(z.locales.pt());
 
   app.setGlobalPrefix(API_PREFIX);
+  // Atrás do proxy da hospedagem (Render): o IP do cliente vem do primeiro salto do
+  // X-Forwarded-For (limite de pedidos por IP nas rotas públicas).
+  (app.getHttpAdapter().getInstance() as { set(key: string, value: unknown): void }).set(
+    "trust proxy",
+    1,
+  );
   app.use(helmet());
   app.enableCors({
     origin: config.get("CORS_ORIGINS"),

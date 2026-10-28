@@ -17,6 +17,8 @@ export enum ErrorCode {
   AI_USAGE_LIMIT_REACHED = "AI_USAGE_LIMIT_REACHED",
   /** O usuário não tem plano em vigor (todos os planos são pagos). */
   SUBSCRIPTION_REQUIRED = "SUBSCRIPTION_REQUIRED",
+  /** Pedidos demais em pouco tempo (rotas públicas, ex.: conferir se o e-mail tem conta). */
+  RATE_LIMITED = "RATE_LIMITED",
 }
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -31,6 +33,7 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   [ErrorCode.UPSTREAM_UNAVAILABLE]: 503,
   [ErrorCode.AI_USAGE_LIMIT_REACHED]: 429,
   [ErrorCode.SUBSCRIPTION_REQUIRED]: 402,
+  [ErrorCode.RATE_LIMITED]: 429,
 };
 
 /** Mensagens padrão em pt-BR, mostradas ao usuário quando a exceção não traz uma própria. */
@@ -48,4 +51,5 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.AI_USAGE_LIMIT_REACHED]:
     "Você chegou ao limite de uso dos assistentes por hoje. Ele volta amanhã.",
   [ErrorCode.SUBSCRIPTION_REQUIRED]: "Escolha um plano para continuar usando o Guará.",
+  [ErrorCode.RATE_LIMITED]: "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
 };

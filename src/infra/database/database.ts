@@ -62,6 +62,17 @@ export class Database implements OnApplicationShutdown {
     });
   }
 
+  /**
+   * Transação com o papel `guara_api` e SEM usuário (rotas públicas): o RLS não deixa ler nenhuma
+   * linha de usuário, só chamar as funções liberadas para o papel (ex.: `auth_email_providers`).
+   */
+  async asApi<T>(fn: (tx: Tx) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (tx) => {
+      await tx.execute(sql`set local role guara_api`);
+      return fn(tx);
+    });
+  }
+
   /** `select 1` para o health check. Não lê dado de usuário. Em transação: veja `createClient`. */
   async ping(): Promise<void> {
     await this.db.transaction((tx) => tx.execute(sql`select 1`));

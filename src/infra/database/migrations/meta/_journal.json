@@ -190,6 +190,13 @@
       "when": 1793196187252,
       "tag": "0026_assistant_quero_quero",
       "breakpoints": true
+    },
+    {
+      "idx": 27,
+      "version": "7",
+      "when": 1793214518413,
+      "tag": "0027_auth_email_providers",
+      "breakpoints": true
     }
   ]
 }

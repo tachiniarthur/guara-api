@@ -52,4 +52,8 @@ export class AppException extends HttpException {
   static subscriptionRequired(): AppException {
     return new AppException(ErrorCode.SUBSCRIPTION_REQUIRED);
   }
+
+  static rateLimited(): AppException {
+    return new AppException(ErrorCode.RATE_LIMITED);
+  }
 }
