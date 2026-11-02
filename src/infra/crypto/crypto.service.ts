@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { createCipheriv, createDecipheriv, randomBytes } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHmac, randomBytes } from "node:crypto";
 import { AppConfig } from "@/config";
 
 const ALGORITHM = "aes-256-gcm";
@@ -46,6 +46,16 @@ export class CryptoService {
     return [VERSION, iv, tag, ciphertext]
       .map((part) => (typeof part === "string" ? part : part.toString("base64url")))
       .join(".");
+  }
+
+  /**
+   * Índice cego: HMAC-SHA256 do valor com uma subchave própria de cada `context`. Serve para
+   * achar ou garantir a unicidade de um dado cifrado (ex.: o CPF) sem guardá-lo em claro: o mesmo
+   * valor dá sempre o mesmo hash, mas ele não volta ao valor sem a chave.
+   */
+  blindIndex(value: string, context: string): string {
+    const subkey = createHmac("sha256", this.key).update(`blind-index:${context}`).digest();
+    return createHmac("sha256", subkey).update(value, "utf8").digest("hex");
   }
 
   decrypt(payload: string, aad?: string): string {

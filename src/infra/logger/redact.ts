@@ -18,7 +18,7 @@ export const REDACT_PATHS = [
 
 const EXACT_KEYS = new Set(["description", "content", "authorization", "cookie", "set-cookie"]);
 const PATTERN =
-  /token|secret|password|passwd|api[-_]?key|private[-_]?key|encryption[-_]?key|credential/i;
+  /token|secret|password|passwd|api[-_]?key|private[-_]?key|encryption[-_]?key|credential|cpf/i;
 
 export function isSensitiveKey(key: string): boolean {
   return EXACT_KEYS.has(key.toLowerCase()) || PATTERN.test(key);

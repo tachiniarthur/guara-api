@@ -56,4 +56,12 @@ export class AppException extends HttpException {
   static rateLimited(): AppException {
     return new AppException(ErrorCode.RATE_LIMITED);
   }
+
+  static invalidCredentials(): AppException {
+    return new AppException(ErrorCode.INVALID_CREDENTIALS);
+  }
+
+  static cpfAlreadyRegistered(): AppException {
+    return new AppException(ErrorCode.CPF_ALREADY_REGISTERED);
+  }
 }

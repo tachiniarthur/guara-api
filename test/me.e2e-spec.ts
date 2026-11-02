@@ -48,6 +48,7 @@ describe("/v1/me (e2e)", () => {
         id: userId,
         displayName: null,
         avatarUrl: null,
+        cpfMasked: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
@@ -149,6 +150,85 @@ describe("/v1/me (e2e)", () => {
       const database = app.get(Database);
       await database.withUser(alice, () => Promise.resolve());
       await expect(database.ping()).resolves.toBeUndefined();
+    });
+  });
+
+  describe("PUT /cpf", () => {
+    const CPF_A = "52998224725";
+    const CPF_B = "11144477735";
+
+    const put = async (userId: string, cpf: string, status: number) =>
+      request(app.getHttpServer())
+        .put("/v1/me/cpf")
+        .set("Authorization", await bearer(userId))
+        .send({ cpf })
+        .expect(status);
+
+    it("grava cifrado, devolve só o miolo e é idempotente", async () => {
+      const userId = await users.create();
+      const first = await put(userId, CPF_A, 200);
+      expect(first.body.cpfMasked).toBe("***.982.247-**");
+      expect(JSON.stringify(first.body)).not.toContain(CPF_A);
+      await put(userId, CPF_A, 200);
+
+      const [row] =
+        await users.sql`select cpf_encrypted, cpf_hash from public.profiles where user_id = ${userId}`;
+      expect(row?.cpf_encrypted).toMatch(/^v1\./);
+      expect(row?.cpf_encrypted).not.toContain(CPF_A);
+      expect(row?.cpf_hash).toMatch(/^[0-9a-f]{64}$/);
+
+      const me = await request(app.getHttpServer())
+        .get("/v1/me")
+        .set("Authorization", await bearer(userId))
+        .expect(200);
+      expect(me.body.cpfMasked).toBe("***.982.247-**");
+    });
+
+    it("422 para CPF inválido ou com máscara", async () => {
+      const userId = await users.create();
+      for (const cpf of ["52998224726", "11111111111", "529.982.247-25", "123"]) {
+        const response = await put(userId, cpf, 422);
+        expect(response.body.error.code).toBe("VALIDATION_ERROR");
+      }
+    });
+
+    it("não troca por outro CPF na mesma conta (409)", async () => {
+      const userId = await users.create();
+      await put(userId, "12345678909", 200);
+      const response = await put(userId, CPF_B, 409);
+      expect(response.body.error.code).toBe("CONFLICT");
+    });
+
+    it("um CPF só em uma conta (409 CPF_ALREADY_REGISTERED)", async () => {
+      const first = await users.create();
+      const second = await users.create();
+      await put(first, "39053344705", 200);
+      const response = await put(second, "39053344705", 409);
+      expect(response.body.error.code).toBe("CPF_ALREADY_REGISTERED");
+      const [row] = await users.sql`select cpf_hash from public.profiles where user_id = ${second}`;
+      expect(row?.cpf_hash ?? null).toBeNull();
+    });
+
+    it("o CPF aparece no e-mail-status e no login só pela função restrita", async () => {
+      const userId = await users.create();
+      await put(userId, "16899535009", 200);
+
+      const taken = await request(app.getHttpServer())
+        .post("/v1/auth/email-status")
+        .send({ email: "ninguem@exemplo.com", cpf: "16899535009" })
+        .expect(200);
+      expect(taken.body).toEqual({ exists: false, providers: [], cpfRegistered: true });
+
+      const free = await request(app.getHttpServer())
+        .post("/v1/auth/email-status")
+        .send({ email: "ninguem@exemplo.com", cpf: "45317828791" })
+        .expect(200);
+      expect(free.body.cpfRegistered).toBe(false);
+
+      // O app nunca lê o profiles de outro usuário: só as funções `security definer`.
+      const database = app.get(Database);
+      const direct = await database.asApi((tx) => tx.select().from(schema.profiles));
+      expect(direct).toEqual([]);
     });
   });
 });

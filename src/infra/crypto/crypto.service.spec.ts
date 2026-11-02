@@ -50,6 +50,15 @@ describe("CryptoService", () => {
     expect(() => crypto.decrypt(value)).toThrow(DecryptionError);
   });
 
+  it("índice cego: estável, por contexto e por chave", () => {
+    const hash = crypto.blindIndex("52998224725", "cpf");
+    expect(hash).toMatch(/^[0-9a-f]{64}$/);
+    expect(crypto.blindIndex("52998224725", "cpf")).toBe(hash);
+    expect(crypto.blindIndex("52998224726", "cpf")).not.toBe(hash);
+    expect(crypto.blindIndex("52998224725", "outro")).not.toBe(hash);
+    expect(serviceWith().blindIndex("52998224725", "cpf")).not.toBe(hash);
+  });
+
   it("rejeita chave com tamanho errado", () => {
     expect(() => serviceWith(randomBytes(16).toString("base64"))).toThrow(/32 bytes/);
   });

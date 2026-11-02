@@ -8,6 +8,8 @@ export type ProfileRow = typeof profiles.$inferSelect;
 export interface ProfilePatch {
   displayName?: string | null;
   avatarUrl?: string | null;
+  cpfEncrypted?: string | null;
+  cpfHash?: string | null;
 }
 
 /**

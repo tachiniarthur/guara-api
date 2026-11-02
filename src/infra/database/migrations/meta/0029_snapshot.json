@@ -1,0 +1,5937 @@
+{
+  "id": "e8aac2fd-d74b-4bc1-be95-e610cb54b070",
+  "prevId": "e75ca64a-843d-4021-8724-7080af5d67c6",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "public.unusual_transactions": {
+      "name": "unusual_transactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "transaction_id": {
+          "name": "transaction_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reasons": {
+          "name": "reasons",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "details": {
+          "name": "details",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "notification_id": {
+          "name": "notification_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "resolved_at": {
+          "name": "resolved_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "unusual_transactions_user_id_status_idx": {
+          "name": "unusual_transactions_user_id_status_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "unusual_transactions_notification_id_idx": {
+          "name": "unusual_transactions_notification_id_idx",
+          "columns": [
+            {
+              "expression": "notification_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "unusual_transactions_user_id_users_id_fk": {
+          "name": "unusual_transactions_user_id_users_id_fk",
+          "tableFrom": "unusual_transactions",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "unusual_transactions_transaction_id_transactions_id_fk": {
+          "name": "unusual_transactions_transaction_id_transactions_id_fk",
+          "tableFrom": "unusual_transactions",
+          "tableTo": "transactions",
+          "columnsFrom": [
+            "transaction_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "unusual_transactions_notification_id_notifications_id_fk": {
+          "name": "unusual_transactions_notification_id_notifications_id_fk",
+          "tableFrom": "unusual_transactions",
+          "tableTo": "notifications",
+          "columnsFrom": [
+            "notification_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "unusual_transactions_transaction_id_key": {
+          "name": "unusual_transactions_transaction_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "transaction_id"
+          ]
+        }
+      },
+      "policies": {
+        "unusual_transactions_select_own": {
+          "name": "unusual_transactions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"unusual_transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "unusual_transactions_insert_own": {
+          "name": "unusual_transactions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"unusual_transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "unusual_transactions_update_own": {
+          "name": "unusual_transactions_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"unusual_transactions\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"unusual_transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "unusual_transactions_delete_own": {
+          "name": "unusual_transactions_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"unusual_transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "unusual_transactions_insert_parent_own": {
+          "name": "unusual_transactions_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.transactions p where p.id = \"unusual_transactions\".\"transaction_id\" and p.user_id = (select auth.uid()))"
+        },
+        "unusual_transactions_update_parent_own": {
+          "name": "unusual_transactions_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.transactions p where p.id = \"unusual_transactions\".\"transaction_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "unusual_transactions_reasons_check": {
+          "name": "unusual_transactions_reasons_check",
+          "value": "cardinality(\"unusual_transactions\".\"reasons\") >= 1 and \"unusual_transactions\".\"reasons\" <@ array['amount', 'night', 'new_category', 'duplicate']::text[]"
+        },
+        "unusual_transactions_status_check": {
+          "name": "unusual_transactions_status_check",
+          "value": "\"unusual_transactions\".\"status\" in ('pending', 'recognized', 'not_recognized')"
+        },
+        "unusual_transactions_resolved_check": {
+          "name": "unusual_transactions_resolved_check",
+          "value": "(\"unusual_transactions\".\"status\" = 'pending') = (\"unusual_transactions\".\"resolved_at\" is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.bank_accounts": {
+      "name": "bank_accounts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "connection_id": {
+          "name": "connection_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_account_id": {
+          "name": "provider_account_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "institution_name": {
+          "name": "institution_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "masked_number": {
+          "name": "masked_number",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'BRL'"
+        },
+        "balance_cents": {
+          "name": "balance_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "credit_limit_cents": {
+          "name": "credit_limit_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "balance_updated_at": {
+          "name": "balance_updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "bank_accounts_user_id_idx": {
+          "name": "bank_accounts_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bank_accounts_user_id_users_id_fk": {
+          "name": "bank_accounts_user_id_users_id_fk",
+          "tableFrom": "bank_accounts",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "bank_accounts_connection_id_bank_connections_id_fk": {
+          "name": "bank_accounts_connection_id_bank_connections_id_fk",
+          "tableFrom": "bank_accounts",
+          "tableTo": "bank_connections",
+          "columnsFrom": [
+            "connection_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "bank_accounts_connection_provider_account_key": {
+          "name": "bank_accounts_connection_provider_account_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "connection_id",
+            "provider_account_id"
+          ]
+        }
+      },
+      "policies": {
+        "bank_accounts_select_own": {
+          "name": "bank_accounts_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"bank_accounts\".\"user_id\" = (select auth.uid())"
+        },
+        "bank_accounts_insert_own": {
+          "name": "bank_accounts_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"bank_accounts\".\"user_id\" = (select auth.uid())"
+        },
+        "bank_accounts_update_own": {
+          "name": "bank_accounts_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"bank_accounts\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"bank_accounts\".\"user_id\" = (select auth.uid())"
+        },
+        "bank_accounts_delete_own": {
+          "name": "bank_accounts_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"bank_accounts\".\"user_id\" = (select auth.uid())"
+        },
+        "bank_accounts_insert_parent_own": {
+          "name": "bank_accounts_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.bank_connections p where p.id = \"bank_accounts\".\"connection_id\" and p.user_id = (select auth.uid()))"
+        },
+        "bank_accounts_update_parent_own": {
+          "name": "bank_accounts_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.bank_connections p where p.id = \"bank_accounts\".\"connection_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "bank_accounts_type_check": {
+          "name": "bank_accounts_type_check",
+          "value": "\"bank_accounts\".\"type\" in ('checking', 'savings', 'credit_card')"
+        },
+        "bank_accounts_credit_limit_check": {
+          "name": "bank_accounts_credit_limit_check",
+          "value": "\"bank_accounts\".\"credit_limit_cents\" is null or (\"bank_accounts\".\"type\" = 'credit_card' and \"bank_accounts\".\"credit_limit_cents\" >= 0)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.bank_connections": {
+      "name": "bank_connections",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_item_id": {
+          "name": "provider_item_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "institution_name": {
+          "name": "institution_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "consent_expires_at": {
+          "name": "consent_expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "last_synced_at": {
+          "name": "last_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "bank_connections_user_id_idx": {
+          "name": "bank_connections_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "bank_connections_user_id_users_id_fk": {
+          "name": "bank_connections_user_id_users_id_fk",
+          "tableFrom": "bank_connections",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "bank_connections_provider_item_key": {
+          "name": "bank_connections_provider_item_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "provider",
+            "provider_item_id"
+          ]
+        }
+      },
+      "policies": {
+        "bank_connections_select_own": {
+          "name": "bank_connections_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"bank_connections\".\"user_id\" = (select auth.uid())"
+        },
+        "bank_connections_insert_own": {
+          "name": "bank_connections_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"bank_connections\".\"user_id\" = (select auth.uid())"
+        },
+        "bank_connections_update_own": {
+          "name": "bank_connections_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"bank_connections\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"bank_connections\".\"user_id\" = (select auth.uid())"
+        },
+        "bank_connections_delete_own": {
+          "name": "bank_connections_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"bank_connections\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "bank_connections_provider_check": {
+          "name": "bank_connections_provider_check",
+          "value": "\"bank_connections\".\"provider\" in ('malvo', 'dev_seed')"
+        },
+        "bank_connections_status_check": {
+          "name": "bank_connections_status_check",
+          "value": "\"bank_connections\".\"status\" in ('active', 'expiring', 'expired', 'revoked', 'error')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.transactions": {
+      "name": "transactions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider_transaction_id": {
+          "name": "provider_transaction_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_on": {
+          "name": "occurred_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occurred_at": {
+          "name": "occurred_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "description": {
+          "name": "description",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "merchant_name": {
+          "name": "merchant_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "merchant_key": {
+          "name": "merchant_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category_source": {
+          "name": "category_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_category": {
+          "name": "provider_category",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "note": {
+          "name": "note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "transactions_user_id_occurred_on_idx": {
+          "name": "transactions_user_id_occurred_on_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_on",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_user_id_category_id_occurred_on_idx": {
+          "name": "transactions_user_id_category_id_occurred_on_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_user_id_merchant_key_idx": {
+          "name": "transactions_user_id_merchant_key_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "merchant_key",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_account_id_idx": {
+          "name": "transactions_account_id_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "transactions_category_id_idx": {
+          "name": "transactions_category_id_idx",
+          "columns": [
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "transactions_user_id_users_id_fk": {
+          "name": "transactions_user_id_users_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "transactions_account_id_bank_accounts_id_fk": {
+          "name": "transactions_account_id_bank_accounts_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "bank_accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "transactions_category_id_categories_id_fk": {
+          "name": "transactions_category_id_categories_id_fk",
+          "tableFrom": "transactions",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "transactions_account_provider_transaction_key": {
+          "name": "transactions_account_provider_transaction_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "account_id",
+            "provider_transaction_id"
+          ]
+        }
+      },
+      "policies": {
+        "transactions_select_own": {
+          "name": "transactions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "transactions_insert_own": {
+          "name": "transactions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "transactions_update_own": {
+          "name": "transactions_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"transactions\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "transactions_delete_own": {
+          "name": "transactions_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"transactions\".\"user_id\" = (select auth.uid())"
+        },
+        "transactions_insert_parent_own": {
+          "name": "transactions_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.bank_accounts p where p.id = \"transactions\".\"account_id\" and p.user_id = (select auth.uid()))"
+        },
+        "transactions_update_parent_own": {
+          "name": "transactions_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.bank_accounts p where p.id = \"transactions\".\"account_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "transactions_amount_check": {
+          "name": "transactions_amount_check",
+          "value": "\"transactions\".\"amount_cents\" > 0"
+        },
+        "transactions_direction_check": {
+          "name": "transactions_direction_check",
+          "value": "\"transactions\".\"direction\" in ('debit', 'credit')"
+        },
+        "transactions_kind_check": {
+          "name": "transactions_kind_check",
+          "value": "\"transactions\".\"kind\" in ('purchase', 'transfer_own', 'card_bill_payment', 'refund', 'fee', 'income', 'other')"
+        },
+        "transactions_category_source_check": {
+          "name": "transactions_category_source_check",
+          "value": "\"transactions\".\"category_source\" in ('rule', 'provider', 'keyword', 'manual')"
+        },
+        "transactions_note_check": {
+          "name": "transactions_note_check",
+          "value": "\"transactions\".\"note\" is null or char_length(\"transactions\".\"note\") between 1 and 500"
+        },
+        "transactions_category_pair_check": {
+          "name": "transactions_category_pair_check",
+          "value": "(\"transactions\".\"category_id\" is null) = (\"transactions\".\"category_source\" is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.budget_notices": {
+      "name": "budget_notices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "budget_id": {
+          "name": "budget_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "band": {
+          "name": "band",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "notification_id": {
+          "name": "notification_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "budget_notices_user_id_month_idx": {
+          "name": "budget_notices_user_id_month_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "month",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "budget_notices_notification_id_idx": {
+          "name": "budget_notices_notification_id_idx",
+          "columns": [
+            {
+              "expression": "notification_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "budget_notices_user_id_users_id_fk": {
+          "name": "budget_notices_user_id_users_id_fk",
+          "tableFrom": "budget_notices",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "budget_notices_budget_id_budgets_id_fk": {
+          "name": "budget_notices_budget_id_budgets_id_fk",
+          "tableFrom": "budget_notices",
+          "tableTo": "budgets",
+          "columnsFrom": [
+            "budget_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "budget_notices_notification_id_notifications_id_fk": {
+          "name": "budget_notices_notification_id_notifications_id_fk",
+          "tableFrom": "budget_notices",
+          "tableTo": "notifications",
+          "columnsFrom": [
+            "notification_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "budget_notices_budget_month_band_key": {
+          "name": "budget_notices_budget_month_band_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "budget_id",
+            "month",
+            "band"
+          ]
+        }
+      },
+      "policies": {
+        "budget_notices_select_own": {
+          "name": "budget_notices_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"budget_notices\".\"user_id\" = (select auth.uid())"
+        },
+        "budget_notices_insert_own": {
+          "name": "budget_notices_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"budget_notices\".\"user_id\" = (select auth.uid())"
+        },
+        "budget_notices_update_own": {
+          "name": "budget_notices_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"budget_notices\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"budget_notices\".\"user_id\" = (select auth.uid())"
+        },
+        "budget_notices_delete_own": {
+          "name": "budget_notices_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"budget_notices\".\"user_id\" = (select auth.uid())"
+        },
+        "budget_notices_insert_parent_own": {
+          "name": "budget_notices_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.budgets p where p.id = \"budget_notices\".\"budget_id\" and p.user_id = (select auth.uid()))"
+        },
+        "budget_notices_update_parent_own": {
+          "name": "budget_notices_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.budgets p where p.id = \"budget_notices\".\"budget_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "budget_notices_band_check": {
+          "name": "budget_notices_band_check",
+          "value": "\"budget_notices\".\"band\" in (80, 100)"
+        },
+        "budget_notices_month_check": {
+          "name": "budget_notices_month_check",
+          "value": "extract(day from \"budget_notices\".\"month\") = 1"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.budgets": {
+      "name": "budgets",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "limit_cents": {
+          "name": "limit_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "budgets_category_id_idx": {
+          "name": "budgets_category_id_idx",
+          "columns": [
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "budgets_user_id_users_id_fk": {
+          "name": "budgets_user_id_users_id_fk",
+          "tableFrom": "budgets",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "budgets_category_id_categories_id_fk": {
+          "name": "budgets_category_id_categories_id_fk",
+          "tableFrom": "budgets",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "budgets_user_category_key": {
+          "name": "budgets_user_category_key",
+          "nullsNotDistinct": true,
+          "columns": [
+            "user_id",
+            "category_id"
+          ]
+        }
+      },
+      "policies": {
+        "budgets_select_own": {
+          "name": "budgets_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"budgets\".\"user_id\" = (select auth.uid())"
+        },
+        "budgets_insert_own": {
+          "name": "budgets_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"budgets\".\"user_id\" = (select auth.uid())"
+        },
+        "budgets_update_own": {
+          "name": "budgets_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"budgets\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"budgets\".\"user_id\" = (select auth.uid())"
+        },
+        "budgets_delete_own": {
+          "name": "budgets_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"budgets\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "budgets_limit_check": {
+          "name": "budgets_limit_check",
+          "value": "\"budgets\".\"limit_cents\" > 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.categories": {
+      "name": "categories",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "parent_id": {
+          "name": "parent_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sort_order": {
+          "name": "sort_order",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "categories_parent_id_idx": {
+          "name": "categories_parent_id_idx",
+          "columns": [
+            {
+              "expression": "parent_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "categories_parent_id_categories_id_fk": {
+          "name": "categories_parent_id_categories_id_fk",
+          "tableFrom": "categories",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "parent_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "categories_select_all": {
+          "name": "categories_select_all",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "categories_id_check": {
+          "name": "categories_id_check",
+          "value": "\"categories\".\"id\" ~ '^[a-z][a-z_]*$'"
+        },
+        "categories_kind_check": {
+          "name": "categories_kind_check",
+          "value": "\"categories\".\"kind\" in ('expense', 'income', 'transfer')"
+        },
+        "categories_parent_check": {
+          "name": "categories_parent_check",
+          "value": "\"categories\".\"parent_id\" is null or \"categories\".\"parent_id\" <> \"categories\".\"id\""
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.category_rules": {
+      "name": "category_rules",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "match_type": {
+          "name": "match_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "pattern": {
+          "name": "pattern",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "min_amount_cents": {
+          "name": "min_amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "max_amount_cents": {
+          "name": "max_amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "category_rules_user_id_idx": {
+          "name": "category_rules_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "category_rules_category_id_idx": {
+          "name": "category_rules_category_id_idx",
+          "columns": [
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "category_rules_user_id_users_id_fk": {
+          "name": "category_rules_user_id_users_id_fk",
+          "tableFrom": "category_rules",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "category_rules_category_id_categories_id_fk": {
+          "name": "category_rules_category_id_categories_id_fk",
+          "tableFrom": "category_rules",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "category_rules_user_match_key": {
+          "name": "category_rules_user_match_key",
+          "nullsNotDistinct": true,
+          "columns": [
+            "user_id",
+            "match_type",
+            "pattern",
+            "account_id"
+          ]
+        }
+      },
+      "policies": {
+        "category_rules_select_own": {
+          "name": "category_rules_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"category_rules\".\"user_id\" = (select auth.uid())"
+        },
+        "category_rules_insert_own": {
+          "name": "category_rules_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"category_rules\".\"user_id\" = (select auth.uid())"
+        },
+        "category_rules_update_own": {
+          "name": "category_rules_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"category_rules\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"category_rules\".\"user_id\" = (select auth.uid())"
+        },
+        "category_rules_delete_own": {
+          "name": "category_rules_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"category_rules\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "category_rules_match_type_check": {
+          "name": "category_rules_match_type_check",
+          "value": "\"category_rules\".\"match_type\" in ('merchant', 'description')"
+        },
+        "category_rules_pattern_check": {
+          "name": "category_rules_pattern_check",
+          "value": "char_length(\"category_rules\".\"pattern\") between 2 and 120"
+        },
+        "category_rules_amount_check": {
+          "name": "category_rules_amount_check",
+          "value": "(\"category_rules\".\"min_amount_cents\" is null or \"category_rules\".\"min_amount_cents\" >= 0) and (\"category_rules\".\"max_amount_cents\" is null or \"category_rules\".\"max_amount_cents\" >= 0) and (\"category_rules\".\"min_amount_cents\" is null or \"category_rules\".\"max_amount_cents\" is null or \"category_rules\".\"min_amount_cents\" <= \"category_rules\".\"max_amount_cents\")"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.ai_usage": {
+      "name": "ai_usage",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "message_id": {
+          "name": "message_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "assistant": {
+          "name": "assistant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input_tokens": {
+          "name": "input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "output_tokens": {
+          "name": "output_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_creation_input_tokens": {
+          "name": "cache_creation_input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cache_read_input_tokens": {
+          "name": "cache_read_input_tokens",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "estimated": {
+          "name": "estimated",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "cost_usd": {
+          "name": "cost_usd",
+          "type": "numeric(14, 8)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "ai_usage_user_id_day_idx": {
+          "name": "ai_usage_user_id_day_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "day",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_usage_conversation_id_idx": {
+          "name": "ai_usage_conversation_id_idx",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "ai_usage_message_id_idx": {
+          "name": "ai_usage_message_id_idx",
+          "columns": [
+            {
+              "expression": "message_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "ai_usage_user_id_users_id_fk": {
+          "name": "ai_usage_user_id_users_id_fk",
+          "tableFrom": "ai_usage",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "ai_usage_conversation_id_conversations_id_fk": {
+          "name": "ai_usage_conversation_id_conversations_id_fk",
+          "tableFrom": "ai_usage",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "ai_usage_message_id_chat_messages_id_fk": {
+          "name": "ai_usage_message_id_chat_messages_id_fk",
+          "tableFrom": "ai_usage",
+          "tableTo": "chat_messages",
+          "columnsFrom": [
+            "message_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "ai_usage_select_own": {
+          "name": "ai_usage_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"ai_usage\".\"user_id\" = (select auth.uid())"
+        },
+        "ai_usage_insert_own": {
+          "name": "ai_usage_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"ai_usage\".\"user_id\" = (select auth.uid())"
+        },
+        "ai_usage_update_own": {
+          "name": "ai_usage_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"ai_usage\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"ai_usage\".\"user_id\" = (select auth.uid())"
+        },
+        "ai_usage_delete_own": {
+          "name": "ai_usage_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"ai_usage\".\"user_id\" = (select auth.uid())"
+        },
+        "ai_usage_insert_conversation_own": {
+          "name": "ai_usage_insert_conversation_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"ai_usage\".\"conversation_id\" is null or exists (select 1 from public.conversations p where p.id = \"ai_usage\".\"conversation_id\" and p.user_id = (select auth.uid()))"
+        },
+        "ai_usage_update_conversation_own": {
+          "name": "ai_usage_update_conversation_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"ai_usage\".\"conversation_id\" is null or exists (select 1 from public.conversations p where p.id = \"ai_usage\".\"conversation_id\" and p.user_id = (select auth.uid()))"
+        },
+        "ai_usage_insert_message_own": {
+          "name": "ai_usage_insert_message_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"ai_usage\".\"message_id\" is null or exists (select 1 from public.chat_messages p where p.id = \"ai_usage\".\"message_id\" and p.user_id = (select auth.uid()))"
+        },
+        "ai_usage_update_message_own": {
+          "name": "ai_usage_update_message_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"ai_usage\".\"message_id\" is null or exists (select 1 from public.chat_messages p where p.id = \"ai_usage\".\"message_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.chat_messages": {
+      "name": "chat_messages",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "role": {
+          "name": "role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "assistant": {
+          "name": "assistant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "called_by": {
+          "name": "called_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "blocks": {
+          "name": "blocks",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "content_text": {
+          "name": "content_text",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "search": {
+          "name": "search",
+          "type": "tsvector",
+          "primaryKey": false,
+          "notNull": false,
+          "generated": {
+            "as": "to_tsvector('portuguese', \"chat_messages\".\"content_text\")",
+            "type": "stored"
+          }
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "chat_messages_conversation_id_created_at_idx": {
+          "name": "chat_messages_conversation_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "chat_messages_search_idx": {
+          "name": "chat_messages_search_idx",
+          "columns": [
+            {
+              "expression": "search",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "chat_messages_user_id_users_id_fk": {
+          "name": "chat_messages_user_id_users_id_fk",
+          "tableFrom": "chat_messages",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "chat_messages_conversation_id_conversations_id_fk": {
+          "name": "chat_messages_conversation_id_conversations_id_fk",
+          "tableFrom": "chat_messages",
+          "tableTo": "conversations",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "chat_messages_select_own": {
+          "name": "chat_messages_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"chat_messages\".\"user_id\" = (select auth.uid())"
+        },
+        "chat_messages_insert_own": {
+          "name": "chat_messages_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"chat_messages\".\"user_id\" = (select auth.uid())"
+        },
+        "chat_messages_update_own": {
+          "name": "chat_messages_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"chat_messages\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"chat_messages\".\"user_id\" = (select auth.uid())"
+        },
+        "chat_messages_delete_own": {
+          "name": "chat_messages_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"chat_messages\".\"user_id\" = (select auth.uid())"
+        },
+        "chat_messages_insert_parent_own": {
+          "name": "chat_messages_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.conversations p where p.id = \"chat_messages\".\"conversation_id\" and p.user_id = (select auth.uid()))"
+        },
+        "chat_messages_update_parent_own": {
+          "name": "chat_messages_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.conversations p where p.id = \"chat_messages\".\"conversation_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "chat_messages_role_check": {
+          "name": "chat_messages_role_check",
+          "value": "\"chat_messages\".\"role\" in ('user', 'assistant')"
+        },
+        "chat_messages_status_check": {
+          "name": "chat_messages_status_check",
+          "value": "\"chat_messages\".\"status\" in ('complete', 'interrupted', 'truncated', 'limit_reached', 'refused', 'unavailable', 'error')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.conversations": {
+      "name": "conversations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_message_at": {
+          "name": "last_message_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "conversations_user_id_last_message_at_idx": {
+          "name": "conversations_user_id_last_message_at_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "last_message_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "conversations_user_id_users_id_fk": {
+          "name": "conversations_user_id_users_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "conversations_select_own": {
+          "name": "conversations_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"conversations\".\"user_id\" = (select auth.uid())"
+        },
+        "conversations_insert_own": {
+          "name": "conversations_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"conversations\".\"user_id\" = (select auth.uid())"
+        },
+        "conversations_update_own": {
+          "name": "conversations_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"conversations\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"conversations\".\"user_id\" = (select auth.uid())"
+        },
+        "conversations_delete_own": {
+          "name": "conversations_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"conversations\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.belongings": {
+      "name": "belongings",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value_cents": {
+          "name": "value_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value_date": {
+          "name": "value_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "value_source": {
+          "name": "value_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "debt_cents": {
+          "name": "debt_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fipe_vehicle_type": {
+          "name": "fipe_vehicle_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fipe_code": {
+          "name": "fipe_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fipe_year_code": {
+          "name": "fipe_year_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "fipe_reference": {
+          "name": "fipe_reference",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "belongings_user_id_idx": {
+          "name": "belongings_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "belongings_user_id_users_id_fk": {
+          "name": "belongings_user_id_users_id_fk",
+          "tableFrom": "belongings",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "belongings_select_own": {
+          "name": "belongings_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"belongings\".\"user_id\" = (select auth.uid())"
+        },
+        "belongings_insert_own": {
+          "name": "belongings_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"belongings\".\"user_id\" = (select auth.uid())"
+        },
+        "belongings_update_own": {
+          "name": "belongings_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"belongings\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"belongings\".\"user_id\" = (select auth.uid())"
+        },
+        "belongings_delete_own": {
+          "name": "belongings_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"belongings\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "belongings_kind_check": {
+          "name": "belongings_kind_check",
+          "value": "\"belongings\".\"kind\" in ('real_estate', 'vehicle')"
+        },
+        "belongings_value_source_check": {
+          "name": "belongings_value_source_check",
+          "value": "\"belongings\".\"value_source\" in ('manual', 'fipe')"
+        },
+        "belongings_value_check": {
+          "name": "belongings_value_check",
+          "value": "\"belongings\".\"value_cents\" >= 0"
+        },
+        "belongings_debt_check": {
+          "name": "belongings_debt_check",
+          "value": "\"belongings\".\"debt_cents\" >= 0"
+        },
+        "belongings_fipe_check": {
+          "name": "belongings_fipe_check",
+          "value": "(\"belongings\".\"value_source\" = 'fipe') = (\"belongings\".\"fipe_code\" is not null and \"belongings\".\"fipe_year_code\" is not null and \"belongings\".\"fipe_vehicle_type\" is not null)"
+        },
+        "belongings_fipe_kind_check": {
+          "name": "belongings_fipe_kind_check",
+          "value": "\"belongings\".\"value_source\" = 'manual' or \"belongings\".\"kind\" = 'vehicle'"
+        },
+        "belongings_fipe_vehicle_type_check": {
+          "name": "belongings_fipe_vehicle_type_check",
+          "value": "\"belongings\".\"fipe_vehicle_type\" in ('cars', 'motorcycles', 'trucks')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.investment_movements": {
+      "name": "investment_movements",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position_id": {
+          "name": "position_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "amount_cents": {
+          "name": "amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric(28, 8)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "occurred_on": {
+          "name": "occurred_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "investment_movements_user_id_occurred_on_idx": {
+          "name": "investment_movements_user_id_occurred_on_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "occurred_on",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "investment_movements_position_id_idx": {
+          "name": "investment_movements_position_id_idx",
+          "columns": [
+            {
+              "expression": "position_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "investment_movements_user_id_users_id_fk": {
+          "name": "investment_movements_user_id_users_id_fk",
+          "tableFrom": "investment_movements",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "investment_movements_position_id_investment_positions_id_fk": {
+          "name": "investment_movements_position_id_investment_positions_id_fk",
+          "tableFrom": "investment_movements",
+          "tableTo": "investment_positions",
+          "columnsFrom": [
+            "position_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "investment_movements_select_own": {
+          "name": "investment_movements_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investment_movements\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_movements_insert_own": {
+          "name": "investment_movements_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"investment_movements\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_movements_update_own": {
+          "name": "investment_movements_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investment_movements\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"investment_movements\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_movements_delete_own": {
+          "name": "investment_movements_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investment_movements\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_movements_insert_parent_own": {
+          "name": "investment_movements_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.investment_positions p where p.id = \"investment_movements\".\"position_id\" and p.user_id = (select auth.uid()))"
+        },
+        "investment_movements_update_parent_own": {
+          "name": "investment_movements_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.investment_positions p where p.id = \"investment_movements\".\"position_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "investment_movements_kind_check": {
+          "name": "investment_movements_kind_check",
+          "value": "\"investment_movements\".\"kind\" in ('contribution', 'redemption')"
+        },
+        "investment_movements_amount_check": {
+          "name": "investment_movements_amount_check",
+          "value": "\"investment_movements\".\"amount_cents\" > 0"
+        },
+        "investment_movements_quantity_check": {
+          "name": "investment_movements_quantity_check",
+          "value": "\"investment_movements\".\"quantity\" > 0"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.investment_positions": {
+      "name": "investment_positions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "asset_class": {
+          "name": "asset_class",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "instrument_type": {
+          "name": "instrument_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "risk": {
+          "name": "risk",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "quantity": {
+          "name": "quantity",
+          "type": "numeric(28, 8)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "average_price_cents": {
+          "name": "average_price_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "manual_value_cents": {
+          "name": "manual_value_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "manual_value_date": {
+          "name": "manual_value_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "country": {
+          "name": "country",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'manual'"
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "investment_positions_user_id_idx": {
+          "name": "investment_positions_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "investment_positions_symbol_idx": {
+          "name": "investment_positions_symbol_idx",
+          "columns": [
+            {
+              "expression": "symbol",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"investment_positions\".\"symbol\" is not null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "investment_positions_user_id_users_id_fk": {
+          "name": "investment_positions_user_id_users_id_fk",
+          "tableFrom": "investment_positions",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "investment_positions_user_id_source_external_id_key": {
+          "name": "investment_positions_user_id_source_external_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "source",
+            "external_id"
+          ]
+        }
+      },
+      "policies": {
+        "investment_positions_select_own": {
+          "name": "investment_positions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investment_positions\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_positions_insert_own": {
+          "name": "investment_positions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"investment_positions\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_positions_update_own": {
+          "name": "investment_positions_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investment_positions\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"investment_positions\".\"user_id\" = (select auth.uid())"
+        },
+        "investment_positions_delete_own": {
+          "name": "investment_positions_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investment_positions\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "investment_positions_asset_class_check": {
+          "name": "investment_positions_asset_class_check",
+          "value": "\"investment_positions\".\"asset_class\" in ('fixed_income', 'equities', 'real_estate', 'alternatives')"
+        },
+        "investment_positions_instrument_type_check": {
+          "name": "investment_positions_instrument_type_check",
+          "value": "\"investment_positions\".\"instrument_type\" in ('stock', 'unit', 'fii', 'etf', 'bdr', 'crypto', 'fund', 'cdb', 'lci_lca', 'treasury', 'debenture', 'savings', 'pension', 'other')"
+        },
+        "investment_positions_risk_check": {
+          "name": "investment_positions_risk_check",
+          "value": "\"investment_positions\".\"risk\" in ('low', 'medium', 'high')"
+        },
+        "investment_positions_source_check": {
+          "name": "investment_positions_source_check",
+          "value": "\"investment_positions\".\"source\" in ('manual', 'malvo')"
+        },
+        "investment_positions_external_id_check": {
+          "name": "investment_positions_external_id_check",
+          "value": "(\"investment_positions\".\"source\" = 'manual') = (\"investment_positions\".\"external_id\" is null)"
+        },
+        "investment_positions_quantity_check": {
+          "name": "investment_positions_quantity_check",
+          "value": "\"investment_positions\".\"quantity\" >= 0"
+        },
+        "investment_positions_average_price_check": {
+          "name": "investment_positions_average_price_check",
+          "value": "\"investment_positions\".\"average_price_cents\" >= 0"
+        },
+        "investment_positions_manual_value_check": {
+          "name": "investment_positions_manual_value_check",
+          "value": "(\"investment_positions\".\"manual_value_cents\" is null) = (\"investment_positions\".\"manual_value_date\" is null) and (\"investment_positions\".\"manual_value_cents\" is null or \"investment_positions\".\"manual_value_cents\" >= 0)"
+        },
+        "investment_positions_country_check": {
+          "name": "investment_positions_country_check",
+          "value": "\"investment_positions\".\"country\" ~ '^[A-Z]{2}$'"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.portfolio_snapshots": {
+      "name": "portfolio_snapshots",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "snapshot_date": {
+          "name": "snapshot_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "invested_value_cents": {
+          "name": "invested_value_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "cost_cents": {
+          "name": "cost_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "unvalued_positions": {
+          "name": "unvalued_positions",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "belongings_net_cents": {
+          "name": "belongings_net_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "total_cents": {
+          "name": "total_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "portfolio_snapshots_user_id_users_id_fk": {
+          "name": "portfolio_snapshots_user_id_users_id_fk",
+          "tableFrom": "portfolio_snapshots",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "portfolio_snapshots_user_id_snapshot_date_key": {
+          "name": "portfolio_snapshots_user_id_snapshot_date_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "snapshot_date"
+          ]
+        }
+      },
+      "policies": {
+        "portfolio_snapshots_select_own": {
+          "name": "portfolio_snapshots_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"portfolio_snapshots\".\"user_id\" = (select auth.uid())"
+        },
+        "portfolio_snapshots_insert_own": {
+          "name": "portfolio_snapshots_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"portfolio_snapshots\".\"user_id\" = (select auth.uid())"
+        },
+        "portfolio_snapshots_update_own": {
+          "name": "portfolio_snapshots_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"portfolio_snapshots\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"portfolio_snapshots\".\"user_id\" = (select auth.uid())"
+        },
+        "portfolio_snapshots_delete_own": {
+          "name": "portfolio_snapshots_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"portfolio_snapshots\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.investor_profile_assessments": {
+      "name": "investor_profile_assessments",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "questionnaire_version": {
+          "name": "questionnaire_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "answers": {
+          "name": "answers",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "score": {
+          "name": "score",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "profile": {
+          "name": "profile",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_fixed_income_pct": {
+          "name": "target_fixed_income_pct",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_equities_pct": {
+          "name": "target_equities_pct",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_real_estate_pct": {
+          "name": "target_real_estate_pct",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_alternatives_pct": {
+          "name": "target_alternatives_pct",
+          "type": "numeric(5, 2)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "investor_profile_assessments_user_id_created_at_idx": {
+          "name": "investor_profile_assessments_user_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "investor_profile_assessments_user_id_users_id_fk": {
+          "name": "investor_profile_assessments_user_id_users_id_fk",
+          "tableFrom": "investor_profile_assessments",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "investor_profile_assessments_select_own": {
+          "name": "investor_profile_assessments_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investor_profile_assessments\".\"user_id\" = (select auth.uid())"
+        },
+        "investor_profile_assessments_insert_own": {
+          "name": "investor_profile_assessments_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"investor_profile_assessments\".\"user_id\" = (select auth.uid())"
+        },
+        "investor_profile_assessments_update_own": {
+          "name": "investor_profile_assessments_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investor_profile_assessments\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"investor_profile_assessments\".\"user_id\" = (select auth.uid())"
+        },
+        "investor_profile_assessments_delete_own": {
+          "name": "investor_profile_assessments_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"investor_profile_assessments\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "investor_profile_assessments_profile_check": {
+          "name": "investor_profile_assessments_profile_check",
+          "value": "\"investor_profile_assessments\".\"profile\" in ('conservative', 'moderate', 'aggressive')"
+        },
+        "investor_profile_assessments_target_sum_check": {
+          "name": "investor_profile_assessments_target_sum_check",
+          "value": "\"investor_profile_assessments\".\"target_fixed_income_pct\" + \"investor_profile_assessments\".\"target_equities_pct\" + \"investor_profile_assessments\".\"target_real_estate_pct\" + \"investor_profile_assessments\".\"target_alternatives_pct\" = 100"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.asset_catalog": {
+      "name": "asset_catalog",
+      "schema": "",
+      "columns": {
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "long_name": {
+          "name": "long_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "asset_type": {
+          "name": "asset_type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "sector": {
+          "name": "sector",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "logo_url": {
+          "name": "logo_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'BRL'"
+        },
+        "is_active": {
+          "name": "is_active",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "last_synced_at": {
+          "name": "last_synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "asset_catalog_asset_type_idx": {
+          "name": "asset_catalog_asset_type_idx",
+          "columns": [
+            {
+              "expression": "asset_type",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "asset_catalog_select_all": {
+          "name": "asset_catalog_select_all",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "asset_catalog_asset_type_check": {
+          "name": "asset_catalog_asset_type_check",
+          "value": "\"asset_catalog\".\"asset_type\" in ('stock', 'unit', 'fii', 'etf', 'bdr', 'fund', 'index', 'crypto')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.reference_rates": {
+      "name": "reference_rates",
+      "schema": "",
+      "columns": {
+        "series": {
+          "name": "series",
+          "type": "text",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "value_pct": {
+          "name": "value_pct",
+          "type": "numeric(12, 6)",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reference_date": {
+          "name": "reference_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "synced_at": {
+          "name": "synced_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "reference_rates_select_all": {
+          "name": "reference_rates_select_all",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "reference_rates_series_check": {
+          "name": "reference_rates_series_check",
+          "value": "\"reference_rates\".\"series\" in ('cdi', 'selic_target', 'ipca_12m')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.notification_deliveries": {
+      "name": "notification_deliveries",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "notification_id": {
+          "name": "notification_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "channel": {
+          "name": "channel",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'pending'"
+        },
+        "skip_reason": {
+          "name": "skip_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "provider_ref": {
+          "name": "provider_ref",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "attempts": {
+          "name": "attempts",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sent_at": {
+          "name": "sent_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "receipts_checked_at": {
+          "name": "receipts_checked_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "notification_deliveries_user_id_idx": {
+          "name": "notification_deliveries_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "notification_deliveries_notification_id_notifications_id_fk": {
+          "name": "notification_deliveries_notification_id_notifications_id_fk",
+          "tableFrom": "notification_deliveries",
+          "tableTo": "notifications",
+          "columnsFrom": [
+            "notification_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "notification_deliveries_user_id_users_id_fk": {
+          "name": "notification_deliveries_user_id_users_id_fk",
+          "tableFrom": "notification_deliveries",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "notification_deliveries_notification_id_channel_key": {
+          "name": "notification_deliveries_notification_id_channel_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "notification_id",
+            "channel"
+          ]
+        }
+      },
+      "policies": {
+        "notification_deliveries_select_own": {
+          "name": "notification_deliveries_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notification_deliveries\".\"user_id\" = (select auth.uid())"
+        },
+        "notification_deliveries_insert_own": {
+          "name": "notification_deliveries_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"notification_deliveries\".\"user_id\" = (select auth.uid())"
+        },
+        "notification_deliveries_update_own": {
+          "name": "notification_deliveries_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notification_deliveries\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"notification_deliveries\".\"user_id\" = (select auth.uid())"
+        },
+        "notification_deliveries_delete_own": {
+          "name": "notification_deliveries_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notification_deliveries\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "notification_deliveries_channel_check": {
+          "name": "notification_deliveries_channel_check",
+          "value": "\"notification_deliveries\".\"channel\" in ('push', 'email')"
+        },
+        "notification_deliveries_status_check": {
+          "name": "notification_deliveries_status_check",
+          "value": "\"notification_deliveries\".\"status\" in ('pending', 'sent', 'failed', 'skipped')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.notification_settings": {
+      "name": "notification_settings",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "push_enabled": {
+          "name": "push_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "email_enabled": {
+          "name": "email_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "budget_alerts_enabled": {
+          "name": "budget_alerts_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "price_alerts_enabled": {
+          "name": "price_alerts_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "unusual_spending_alerts_enabled": {
+          "name": "unusual_spending_alerts_enabled",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "notification_settings_user_id_users_id_fk": {
+          "name": "notification_settings_user_id_users_id_fk",
+          "tableFrom": "notification_settings",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "notification_settings_select_own": {
+          "name": "notification_settings_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notification_settings\".\"user_id\" = (select auth.uid())"
+        },
+        "notification_settings_insert_own": {
+          "name": "notification_settings_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"notification_settings\".\"user_id\" = (select auth.uid())"
+        },
+        "notification_settings_update_own": {
+          "name": "notification_settings_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notification_settings\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"notification_settings\".\"user_id\" = (select auth.uid())"
+        },
+        "notification_settings_delete_own": {
+          "name": "notification_settings_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notification_settings\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.notifications": {
+      "name": "notifications",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "data": {
+          "name": "data",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "dedupe_key": {
+          "name": "dedupe_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "read_at": {
+          "name": "read_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "notifications_user_id_created_at_id_idx": {
+          "name": "notifications_user_id_created_at_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "notifications_unread_idx": {
+          "name": "notifications_unread_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"notifications\".\"read_at\" is null",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "notifications_user_id_users_id_fk": {
+          "name": "notifications_user_id_users_id_fk",
+          "tableFrom": "notifications",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "notifications_user_id_dedupe_key_key": {
+          "name": "notifications_user_id_dedupe_key_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "dedupe_key"
+          ]
+        }
+      },
+      "policies": {
+        "notifications_select_own": {
+          "name": "notifications_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notifications\".\"user_id\" = (select auth.uid())"
+        },
+        "notifications_insert_own": {
+          "name": "notifications_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"notifications\".\"user_id\" = (select auth.uid())"
+        },
+        "notifications_update_own": {
+          "name": "notifications_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notifications\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"notifications\".\"user_id\" = (select auth.uid())"
+        },
+        "notifications_delete_own": {
+          "name": "notifications_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"notifications\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "notifications_type_check": {
+          "name": "notifications_type_check",
+          "value": "\"notifications\".\"type\" in ('price_alert_triggered', 'test', 'budget_threshold_reached', 'budget_exceeded', 'unusual_transaction', 'report_ready', 'consent_expiring', 'consent_expired')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.user_devices": {
+      "name": "user_devices",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "expo_push_token": {
+          "name": "expo_push_token",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "platform": {
+          "name": "platform",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_seen_at": {
+          "name": "last_seen_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "user_devices_user_id_users_id_fk": {
+          "name": "user_devices_user_id_users_id_fk",
+          "tableFrom": "user_devices",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "user_devices_user_id_expo_push_token_key": {
+          "name": "user_devices_user_id_expo_push_token_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "expo_push_token"
+          ]
+        }
+      },
+      "policies": {
+        "user_devices_select_own": {
+          "name": "user_devices_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"user_devices\".\"user_id\" = (select auth.uid())"
+        },
+        "user_devices_insert_own": {
+          "name": "user_devices_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"user_devices\".\"user_id\" = (select auth.uid())"
+        },
+        "user_devices_update_own": {
+          "name": "user_devices_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"user_devices\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"user_devices\".\"user_id\" = (select auth.uid())"
+        },
+        "user_devices_delete_own": {
+          "name": "user_devices_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"user_devices\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "user_devices_platform_check": {
+          "name": "user_devices_platform_check",
+          "value": "\"user_devices\".\"platform\" in ('ios', 'android', 'web')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.onboarding_steps": {
+      "name": "onboarding_steps",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step": {
+          "name": "step",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "onboarding_steps_user_id_users_id_fk": {
+          "name": "onboarding_steps_user_id_users_id_fk",
+          "tableFrom": "onboarding_steps",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "onboarding_steps_pkey": {
+          "name": "onboarding_steps_pkey",
+          "columns": [
+            "user_id",
+            "step"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {
+        "onboarding_steps_select_own": {
+          "name": "onboarding_steps_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"onboarding_steps\".\"user_id\" = (select auth.uid())"
+        },
+        "onboarding_steps_insert_own": {
+          "name": "onboarding_steps_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"onboarding_steps\".\"user_id\" = (select auth.uid())"
+        },
+        "onboarding_steps_update_own": {
+          "name": "onboarding_steps_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"onboarding_steps\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"onboarding_steps\".\"user_id\" = (select auth.uid())"
+        },
+        "onboarding_steps_delete_own": {
+          "name": "onboarding_steps_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"onboarding_steps\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "onboarding_steps_step_check": {
+          "name": "onboarding_steps_step_check",
+          "value": "\"onboarding_steps\".\"step\" in ('bank_connection', 'investor_profile', 'assistants_and_channels')"
+        },
+        "onboarding_steps_status_check": {
+          "name": "onboarding_steps_status_check",
+          "value": "\"onboarding_steps\".\"status\" in ('completed', 'skipped')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.plan_assistants": {
+      "name": "plan_assistants",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "assistant": {
+          "name": "assistant",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "plan_assistants_user_id_users_id_fk": {
+          "name": "plan_assistants_user_id_users_id_fk",
+          "tableFrom": "plan_assistants",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "plan_assistants_pkey": {
+          "name": "plan_assistants_pkey",
+          "columns": [
+            "user_id",
+            "assistant"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {
+        "plan_assistants_select_own": {
+          "name": "plan_assistants_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_assistants\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_assistants_insert_own": {
+          "name": "plan_assistants_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"plan_assistants\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_assistants_update_own": {
+          "name": "plan_assistants_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_assistants\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"plan_assistants\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_assistants_delete_own": {
+          "name": "plan_assistants_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_assistants\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "plan_assistants_assistant_check": {
+          "name": "plan_assistants_assistant_check",
+          "value": "\"plan_assistants\".\"assistant\" in ('capivara', 'pacu', 'caramelo', 'onca', 'tamandua', 'quero_quero')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.plan_subscriptions": {
+      "name": "plan_subscriptions",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "plan_id": {
+          "name": "plan_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "current_period_end": {
+          "name": "current_period_end",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "billing_period": {
+          "name": "billing_period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'monthly'"
+        },
+        "pending_billing_period": {
+          "name": "pending_billing_period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "started_at": {
+          "name": "started_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "ends_at": {
+          "name": "ends_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "plan_subscriptions_user_id_users_id_fk": {
+          "name": "plan_subscriptions_user_id_users_id_fk",
+          "tableFrom": "plan_subscriptions",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "plan_subscriptions_select_own": {
+          "name": "plan_subscriptions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_subscriptions\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_subscriptions_insert_own": {
+          "name": "plan_subscriptions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"plan_subscriptions\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_subscriptions_update_own": {
+          "name": "plan_subscriptions_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_subscriptions\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"plan_subscriptions\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_subscriptions_delete_own": {
+          "name": "plan_subscriptions_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_subscriptions\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "plan_subscriptions_plan_check": {
+          "name": "plan_subscriptions_plan_check",
+          "value": "\"plan_subscriptions\".\"plan_id\" in ('basic', 'plus', 'pro', 'private')"
+        },
+        "plan_subscriptions_status_check": {
+          "name": "plan_subscriptions_status_check",
+          "value": "\"plan_subscriptions\".\"status\" in ('active', 'canceled')"
+        },
+        "plan_subscriptions_billing_period_check": {
+          "name": "plan_subscriptions_billing_period_check",
+          "value": "\"plan_subscriptions\".\"billing_period\" in ('monthly', 'annual')"
+        },
+        "plan_subscriptions_pending_billing_period_check": {
+          "name": "plan_subscriptions_pending_billing_period_check",
+          "value": "\"plan_subscriptions\".\"pending_billing_period\" is null or \"plan_subscriptions\".\"pending_billing_period\" in ('monthly', 'annual')"
+        },
+        "plan_subscriptions_source_check": {
+          "name": "plan_subscriptions_source_check",
+          "value": "\"plan_subscriptions\".\"source\" in ('app_store', 'google_play', 'manual', 'dev')"
+        },
+        "plan_subscriptions_period_check": {
+          "name": "plan_subscriptions_period_check",
+          "value": "\"plan_subscriptions\".\"current_period_end\" is not null or (\"plan_subscriptions\".\"status\" = 'active' and \"plan_subscriptions\".\"source\" in ('manual', 'dev'))"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.plan_usage": {
+      "name": "plan_usage",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "month": {
+          "name": "month",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "counter": {
+          "name": "counter",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "used": {
+          "name": "used",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {},
+      "foreignKeys": {
+        "plan_usage_user_id_users_id_fk": {
+          "name": "plan_usage_user_id_users_id_fk",
+          "tableFrom": "plan_usage",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "plan_usage_pkey": {
+          "name": "plan_usage_pkey",
+          "columns": [
+            "user_id",
+            "month",
+            "counter"
+          ]
+        }
+      },
+      "uniqueConstraints": {},
+      "policies": {
+        "plan_usage_select_own": {
+          "name": "plan_usage_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_usage\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_usage_insert_own": {
+          "name": "plan_usage_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"plan_usage\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_usage_update_own": {
+          "name": "plan_usage_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_usage\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"plan_usage\".\"user_id\" = (select auth.uid())"
+        },
+        "plan_usage_delete_own": {
+          "name": "plan_usage_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"plan_usage\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "plan_usage_counter_check": {
+          "name": "plan_usage_counter_check",
+          "value": "\"plan_usage\".\"counter\" in ('ai_questions', 'simulation_runs')"
+        },
+        "plan_usage_used_check": {
+          "name": "plan_usage_used_check",
+          "value": "\"plan_usage\".\"used\" >= 0"
+        },
+        "plan_usage_month_check": {
+          "name": "plan_usage_month_check",
+          "value": "extract(day from \"plan_usage\".\"month\") = 1"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.price_alerts": {
+      "name": "price_alerts",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "symbol": {
+          "name": "symbol",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "direction": {
+          "name": "direction",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_price_cents": {
+          "name": "target_price_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "triggered_at": {
+          "name": "triggered_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "triggered_price_cents": {
+          "name": "triggered_price_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "price_alerts_user_id_created_at_idx": {
+          "name": "price_alerts_user_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            },
+            {
+              "expression": "id",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "price_alerts_active_symbol_idx": {
+          "name": "price_alerts_active_symbol_idx",
+          "columns": [
+            {
+              "expression": "symbol",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"price_alerts\".\"status\" = 'active'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "price_alerts_user_id_users_id_fk": {
+          "name": "price_alerts_user_id_users_id_fk",
+          "tableFrom": "price_alerts",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "price_alerts_select_own": {
+          "name": "price_alerts_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"price_alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "price_alerts_insert_own": {
+          "name": "price_alerts_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"price_alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "price_alerts_update_own": {
+          "name": "price_alerts_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"price_alerts\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"price_alerts\".\"user_id\" = (select auth.uid())"
+        },
+        "price_alerts_delete_own": {
+          "name": "price_alerts_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"price_alerts\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "price_alerts_direction_check": {
+          "name": "price_alerts_direction_check",
+          "value": "\"price_alerts\".\"direction\" in ('buy', 'sell')"
+        },
+        "price_alerts_status_check": {
+          "name": "price_alerts_status_check",
+          "value": "\"price_alerts\".\"status\" in ('active', 'triggered')"
+        },
+        "price_alerts_target_check": {
+          "name": "price_alerts_target_check",
+          "value": "\"price_alerts\".\"target_price_cents\" > 0"
+        },
+        "price_alerts_triggered_check": {
+          "name": "price_alerts_triggered_check",
+          "value": "(\"price_alerts\".\"status\" = 'triggered') = (\"price_alerts\".\"triggered_at\" is not null and \"price_alerts\".\"triggered_price_cents\" is not null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.report_exports": {
+      "name": "report_exports",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "type": {
+          "name": "type",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "format": {
+          "name": "format",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "params": {
+          "name": "params",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'::jsonb"
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'queued'"
+        },
+        "storage_path": {
+          "name": "storage_path",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "file_name": {
+          "name": "file_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "size_bytes": {
+          "name": "size_bytes",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error": {
+          "name": "error",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "ready_at": {
+          "name": "ready_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "expires_at": {
+          "name": "expires_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "report_exports_user_id_created_at_idx": {
+          "name": "report_exports_user_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "report_exports_expires_at_idx": {
+          "name": "report_exports_expires_at_idx",
+          "columns": [
+            {
+              "expression": "expires_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "where": "\"report_exports\".\"status\" = 'ready'",
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "report_exports_user_id_users_id_fk": {
+          "name": "report_exports_user_id_users_id_fk",
+          "tableFrom": "report_exports",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "report_exports_select_own": {
+          "name": "report_exports_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"report_exports\".\"user_id\" = (select auth.uid())"
+        },
+        "report_exports_insert_own": {
+          "name": "report_exports_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"report_exports\".\"user_id\" = (select auth.uid())"
+        },
+        "report_exports_update_own": {
+          "name": "report_exports_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"report_exports\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"report_exports\".\"user_id\" = (select auth.uid())"
+        },
+        "report_exports_delete_own": {
+          "name": "report_exports_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"report_exports\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "report_exports_type_check": {
+          "name": "report_exports_type_check",
+          "value": "\"report_exports\".\"type\" in ('transactions', 'monthly_spending', 'portfolio', 'full_export')"
+        },
+        "report_exports_format_check": {
+          "name": "report_exports_format_check",
+          "value": "\"report_exports\".\"format\" in ('csv', 'pdf', 'json')"
+        },
+        "report_exports_type_format_check": {
+          "name": "report_exports_type_format_check",
+          "value": "(\"report_exports\".\"type\" = 'transactions' and \"report_exports\".\"format\" = 'csv')\n        or (\"report_exports\".\"type\" in ('monthly_spending', 'portfolio') and \"report_exports\".\"format\" in ('csv', 'pdf'))\n        or (\"report_exports\".\"type\" = 'full_export' and \"report_exports\".\"format\" = 'json')"
+        },
+        "report_exports_status_check": {
+          "name": "report_exports_status_check",
+          "value": "\"report_exports\".\"status\" in ('queued', 'processing', 'ready', 'failed', 'expired')"
+        },
+        "report_exports_ready_check": {
+          "name": "report_exports_ready_check",
+          "value": "(\"report_exports\".\"status\" = 'ready') = (\"report_exports\".\"storage_path\" is not null)\n        and (\"report_exports\".\"status\" <> 'ready' or (\"report_exports\".\"size_bytes\" is not null and \"report_exports\".\"expires_at\" is not null and \"report_exports\".\"ready_at\" is not null))"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.goal_positions": {
+      "name": "goal_positions",
+      "schema": "",
+      "columns": {
+        "goal_id": {
+          "name": "goal_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "position_id": {
+          "name": "position_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "goal_positions_user_id_idx": {
+          "name": "goal_positions_user_id_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "goal_positions_goal_id_goals_id_fk": {
+          "name": "goal_positions_goal_id_goals_id_fk",
+          "tableFrom": "goal_positions",
+          "tableTo": "goals",
+          "columnsFrom": [
+            "goal_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "goal_positions_position_id_investment_positions_id_fk": {
+          "name": "goal_positions_position_id_investment_positions_id_fk",
+          "tableFrom": "goal_positions",
+          "tableTo": "investment_positions",
+          "columnsFrom": [
+            "position_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "goal_positions_user_id_users_id_fk": {
+          "name": "goal_positions_user_id_users_id_fk",
+          "tableFrom": "goal_positions",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {
+        "goal_positions_goal_id_position_id_pk": {
+          "name": "goal_positions_goal_id_position_id_pk",
+          "columns": [
+            "goal_id",
+            "position_id"
+          ]
+        }
+      },
+      "uniqueConstraints": {
+        "goal_positions_position_id_key": {
+          "name": "goal_positions_position_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "position_id"
+          ]
+        }
+      },
+      "policies": {
+        "goal_positions_select_own": {
+          "name": "goal_positions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"goal_positions\".\"user_id\" = (select auth.uid())"
+        },
+        "goal_positions_insert_own": {
+          "name": "goal_positions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"goal_positions\".\"user_id\" = (select auth.uid())"
+        },
+        "goal_positions_update_own": {
+          "name": "goal_positions_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"goal_positions\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"goal_positions\".\"user_id\" = (select auth.uid())"
+        },
+        "goal_positions_delete_own": {
+          "name": "goal_positions_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"goal_positions\".\"user_id\" = (select auth.uid())"
+        },
+        "goal_positions_insert_goal_own": {
+          "name": "goal_positions_insert_goal_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.goals p where p.id = \"goal_positions\".\"goal_id\" and p.user_id = (select auth.uid()))"
+        },
+        "goal_positions_update_goal_own": {
+          "name": "goal_positions_update_goal_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.goals p where p.id = \"goal_positions\".\"goal_id\" and p.user_id = (select auth.uid()))"
+        },
+        "goal_positions_insert_position_own": {
+          "name": "goal_positions_insert_position_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.investment_positions p where p.id = \"goal_positions\".\"position_id\" and p.user_id = (select auth.uid()))"
+        },
+        "goal_positions_update_position_own": {
+          "name": "goal_positions_update_position_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "exists (select 1 from public.investment_positions p where p.id = \"goal_positions\".\"position_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    },
+    "public.goals": {
+      "name": "goals",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_cents": {
+          "name": "target_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "target_date": {
+          "name": "target_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "simulation_id": {
+          "name": "simulation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "progress_source": {
+          "name": "progress_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'manual'"
+        },
+        "current_amount_cents": {
+          "name": "current_amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "current_amount_date": {
+          "name": "current_amount_date",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "target_conversion": {
+          "name": "target_conversion",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "goals_user_id_target_date_idx": {
+          "name": "goals_user_id_target_date_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "target_date",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "goals_simulation_id_idx": {
+          "name": "goals_simulation_id_idx",
+          "columns": [
+            {
+              "expression": "simulation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "goals_user_id_users_id_fk": {
+          "name": "goals_user_id_users_id_fk",
+          "tableFrom": "goals",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "goals_simulation_id_simulations_id_fk": {
+          "name": "goals_simulation_id_simulations_id_fk",
+          "tableFrom": "goals",
+          "tableTo": "simulations",
+          "columnsFrom": [
+            "simulation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "goals_select_own": {
+          "name": "goals_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"goals\".\"user_id\" = (select auth.uid())"
+        },
+        "goals_insert_own": {
+          "name": "goals_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"goals\".\"user_id\" = (select auth.uid())"
+        },
+        "goals_update_own": {
+          "name": "goals_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"goals\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"goals\".\"user_id\" = (select auth.uid())"
+        },
+        "goals_delete_own": {
+          "name": "goals_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"goals\".\"user_id\" = (select auth.uid())"
+        },
+        "goals_insert_parent_own": {
+          "name": "goals_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"goals\".\"simulation_id\" is null or exists (select 1 from public.simulations p where p.id = \"goals\".\"simulation_id\" and p.user_id = (select auth.uid()))"
+        },
+        "goals_update_parent_own": {
+          "name": "goals_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"goals\".\"simulation_id\" is null or exists (select 1 from public.simulations p where p.id = \"goals\".\"simulation_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "goals_target_check": {
+          "name": "goals_target_check",
+          "value": "\"goals\".\"target_cents\" > 0"
+        },
+        "goals_progress_source_check": {
+          "name": "goals_progress_source_check",
+          "value": "\"goals\".\"progress_source\" in ('manual', 'positions')"
+        },
+        "goals_current_amount_check": {
+          "name": "goals_current_amount_check",
+          "value": "\"goals\".\"current_amount_cents\" >= 0"
+        },
+        "goals_current_amount_date_check": {
+          "name": "goals_current_amount_date_check",
+          "value": "(\"goals\".\"current_amount_cents\" is null) = (\"goals\".\"current_amount_date\" is null)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.simulations": {
+      "name": "simulations",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "input": {
+          "name": "input",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "assumptions": {
+          "name": "assumptions",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "simulations_user_id_created_at_idx": {
+          "name": "simulations_user_id_created_at_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": false,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "simulations_user_id_users_id_fk": {
+          "name": "simulations_user_id_users_id_fk",
+          "tableFrom": "simulations",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "simulations_select_own": {
+          "name": "simulations_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"simulations\".\"user_id\" = (select auth.uid())"
+        },
+        "simulations_insert_own": {
+          "name": "simulations_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"simulations\".\"user_id\" = (select auth.uid())"
+        },
+        "simulations_update_own": {
+          "name": "simulations_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"simulations\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"simulations\".\"user_id\" = (select auth.uid())"
+        },
+        "simulations_delete_own": {
+          "name": "simulations_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"simulations\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {
+        "simulations_kind_check": {
+          "name": "simulations_kind_check",
+          "value": "\"simulations\".\"kind\" in ('retirement', 'goal', 'spending_cut')"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.subscriptions": {
+      "name": "subscriptions",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "merchant_key": {
+          "name": "merchant_key",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "name": {
+          "name": "name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "custom_name": {
+          "name": "custom_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "category_id": {
+          "name": "category_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "account_id": {
+          "name": "account_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "period": {
+          "name": "period",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "average_amount_cents": {
+          "name": "average_amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_amount_cents": {
+          "name": "last_amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "last_charge_on": {
+          "name": "last_charge_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "next_charge_on": {
+          "name": "next_charge_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "previous_amount_cents": {
+          "name": "previous_amount_cents",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "price_changed_on": {
+          "name": "price_changed_on",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'active'"
+        },
+        "source": {
+          "name": "source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed": {
+          "name": "confirmed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "subscriptions_user_id_status_idx": {
+          "name": "subscriptions_user_id_status_idx",
+          "columns": [
+            {
+              "expression": "user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "subscriptions_category_id_idx": {
+          "name": "subscriptions_category_id_idx",
+          "columns": [
+            {
+              "expression": "category_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "subscriptions_account_id_idx": {
+          "name": "subscriptions_account_id_idx",
+          "columns": [
+            {
+              "expression": "account_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "subscriptions_user_id_users_id_fk": {
+          "name": "subscriptions_user_id_users_id_fk",
+          "tableFrom": "subscriptions",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "subscriptions_category_id_categories_id_fk": {
+          "name": "subscriptions_category_id_categories_id_fk",
+          "tableFrom": "subscriptions",
+          "tableTo": "categories",
+          "columnsFrom": [
+            "category_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "subscriptions_account_id_bank_accounts_id_fk": {
+          "name": "subscriptions_account_id_bank_accounts_id_fk",
+          "tableFrom": "subscriptions",
+          "tableTo": "bank_accounts",
+          "columnsFrom": [
+            "account_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "subscriptions_user_merchant_key": {
+          "name": "subscriptions_user_merchant_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "user_id",
+            "merchant_key"
+          ]
+        }
+      },
+      "policies": {
+        "subscriptions_select_own": {
+          "name": "subscriptions_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"subscriptions\".\"user_id\" = (select auth.uid())"
+        },
+        "subscriptions_insert_own": {
+          "name": "subscriptions_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"subscriptions\".\"user_id\" = (select auth.uid())"
+        },
+        "subscriptions_update_own": {
+          "name": "subscriptions_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"subscriptions\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"subscriptions\".\"user_id\" = (select auth.uid())"
+        },
+        "subscriptions_delete_own": {
+          "name": "subscriptions_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"subscriptions\".\"user_id\" = (select auth.uid())"
+        },
+        "subscriptions_insert_parent_own": {
+          "name": "subscriptions_insert_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"subscriptions\".\"account_id\" is null or exists (select 1 from public.bank_accounts p where p.id = \"subscriptions\".\"account_id\" and p.user_id = (select auth.uid()))"
+        },
+        "subscriptions_update_parent_own": {
+          "name": "subscriptions_update_parent_own",
+          "as": "RESTRICTIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"subscriptions\".\"account_id\" is null or exists (select 1 from public.bank_accounts p where p.id = \"subscriptions\".\"account_id\" and p.user_id = (select auth.uid()))"
+        }
+      },
+      "checkConstraints": {
+        "subscriptions_period_check": {
+          "name": "subscriptions_period_check",
+          "value": "\"subscriptions\".\"period\" in ('monthly', 'yearly')"
+        },
+        "subscriptions_status_check": {
+          "name": "subscriptions_status_check",
+          "value": "\"subscriptions\".\"status\" in ('active', 'ignored', 'stopped')"
+        },
+        "subscriptions_source_check": {
+          "name": "subscriptions_source_check",
+          "value": "\"subscriptions\".\"source\" in ('detected', 'manual')"
+        },
+        "subscriptions_amount_check": {
+          "name": "subscriptions_amount_check",
+          "value": "\"subscriptions\".\"average_amount_cents\" > 0 and \"subscriptions\".\"last_amount_cents\" > 0"
+        },
+        "subscriptions_price_change_check": {
+          "name": "subscriptions_price_change_check",
+          "value": "(\"subscriptions\".\"previous_amount_cents\" is null) = (\"subscriptions\".\"price_changed_on\" is null)"
+        },
+        "subscriptions_name_check": {
+          "name": "subscriptions_name_check",
+          "value": "char_length(\"subscriptions\".\"name\") between 1 and 80 and (\"subscriptions\".\"custom_name\" is null or char_length(\"subscriptions\".\"custom_name\") between 1 and 80)"
+        }
+      },
+      "isRLSEnabled": true
+    },
+    "public.profiles": {
+      "name": "profiles",
+      "schema": "",
+      "columns": {
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true
+        },
+        "display_name": {
+          "name": "display_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "avatar_url": {
+          "name": "avatar_url",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cpf_encrypted": {
+          "name": "cpf_encrypted",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "cpf_hash": {
+          "name": "cpf_hash",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "profiles_cpf_hash_key": {
+          "name": "profiles_cpf_hash_key",
+          "columns": [
+            {
+              "expression": "cpf_hash",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "profiles_user_id_users_id_fk": {
+          "name": "profiles_user_id_users_id_fk",
+          "tableFrom": "profiles",
+          "tableTo": "users",
+          "schemaTo": "auth",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "profiles_select_own": {
+          "name": "profiles_select_own",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"profiles\".\"user_id\" = (select auth.uid())"
+        },
+        "profiles_insert_own": {
+          "name": "profiles_insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "guara_api"
+          ],
+          "withCheck": "\"profiles\".\"user_id\" = (select auth.uid())"
+        },
+        "profiles_update_own": {
+          "name": "profiles_update_own",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"profiles\".\"user_id\" = (select auth.uid())",
+          "withCheck": "\"profiles\".\"user_id\" = (select auth.uid())"
+        },
+        "profiles_delete_own": {
+          "name": "profiles_delete_own",
+          "as": "PERMISSIVE",
+          "for": "DELETE",
+          "to": [
+            "guara_api"
+          ],
+          "using": "\"profiles\".\"user_id\" = (select auth.uid())"
+        }
+      },
+      "checkConstraints": {},
+      "isRLSEnabled": true
+    }
+  },
+  "enums": {},
+  "schemas": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

@@ -19,6 +19,10 @@ export enum ErrorCode {
   SUBSCRIPTION_REQUIRED = "SUBSCRIPTION_REQUIRED",
   /** Pedidos demais em pouco tempo (rotas públicas, ex.: conferir se o e-mail tem conta). */
   RATE_LIMITED = "RATE_LIMITED",
+  /** E-mail, CPF ou senha errados no login (401 sem derrubar a sessão: não há sessão ainda). */
+  INVALID_CREDENTIALS = "INVALID_CREDENTIALS",
+  /** O CPF já está em outra conta. */
+  CPF_ALREADY_REGISTERED = "CPF_ALREADY_REGISTERED",
 }
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -34,6 +38,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   [ErrorCode.AI_USAGE_LIMIT_REACHED]: 429,
   [ErrorCode.SUBSCRIPTION_REQUIRED]: 402,
   [ErrorCode.RATE_LIMITED]: 429,
+  [ErrorCode.INVALID_CREDENTIALS]: 401,
+  [ErrorCode.CPF_ALREADY_REGISTERED]: 409,
 };
 
 /** Mensagens padrão em pt-BR, mostradas ao usuário quando a exceção não traz uma própria. */
@@ -52,4 +58,6 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
     "Você chegou ao limite de uso dos assistentes por hoje. Ele volta amanhã.",
   [ErrorCode.SUBSCRIPTION_REQUIRED]: "Escolha um plano para continuar usando o Guará.",
   [ErrorCode.RATE_LIMITED]: "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
+  [ErrorCode.INVALID_CREDENTIALS]: "E-mail, CPF ou senha incorretos.",
+  [ErrorCode.CPF_ALREADY_REGISTERED]: "Esse CPF já tem uma conta no Guará.",
 };
