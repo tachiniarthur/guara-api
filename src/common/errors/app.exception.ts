@@ -64,4 +64,12 @@ export class AppException extends HttpException {
   static cpfAlreadyRegistered(): AppException {
     return new AppException(ErrorCode.CPF_ALREADY_REGISTERED);
   }
+
+  static cpfMismatch(): AppException {
+    return new AppException(ErrorCode.CPF_MISMATCH);
+  }
+
+  static cpfRequired(): AppException {
+    return new AppException(ErrorCode.CPF_REQUIRED);
+  }
 }

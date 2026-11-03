@@ -1,4 +1,4 @@
-import { pgTable, text, uniqueIndex } from "drizzle-orm/pg-core";
+import { pgTable, text, timestamp, uniqueIndex } from "drizzle-orm/pg-core";
 import { ownerPolicies, timestamps, userIdColumn } from "./_shared";
 
 /** Perfil do usuário (1:1 com auth.users). Criado na primeira chamada de `GET /v1/me`. */
@@ -12,6 +12,8 @@ export const profiles = pgTable(
     cpfEncrypted: text("cpf_encrypted"),
     /** Índice cego (HMAC) do CPF: garante um CPF por conta e permite entrar com ele. */
     cpfHash: text("cpf_hash"),
+    /** Quando um banco conectado pelo Open Finance confirmou que o CPF é do titular. */
+    cpfVerifiedAt: timestamp("cpf_verified_at", { withTimezone: true, mode: "date" }),
     ...timestamps,
   },
   (t) => [

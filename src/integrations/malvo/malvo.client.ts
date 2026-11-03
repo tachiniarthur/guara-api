@@ -38,6 +38,12 @@ export interface MalvoTransaction {
   category: string | null;
 }
 
+/** Titular do item (dados cadastrais do Open Finance). Dado sensível: nunca logar. */
+export interface MalvoIdentity {
+  /** CPF (ou CNPJ) do titular como o banco devolve, com ou sem máscara; `null` se não veio. */
+  document: string | null;
+}
+
 export interface MalvoPage<T> {
   data: T[];
   nextCursor: string | null;
@@ -47,6 +53,8 @@ export abstract class MalvoClient {
   abstract createConnectSession(userId: string): Promise<MalvoConnectSession>;
   abstract getItem(itemId: string): Promise<MalvoItem>;
   abstract deleteItem(itemId: string): Promise<void>;
+  /** Quem é o titular do item (exige a permissão de dados cadastrais no consentimento). */
+  abstract getItemIdentity(itemId: string): Promise<MalvoIdentity>;
   abstract listAccounts(itemId: string): Promise<MalvoAccount[]>;
   abstract listTransactions(
     accountId: string,
@@ -66,6 +74,9 @@ export class NotImplementedMalvoClient implements MalvoClient {
   }
   deleteItem(): Promise<void> {
     throw new NotImplementedError("malvo", "deleteItem");
+  }
+  getItemIdentity(): Promise<MalvoIdentity> {
+    throw new NotImplementedError("malvo", "getItemIdentity");
   }
   listAccounts(): Promise<MalvoAccount[]> {
     throw new NotImplementedError("malvo", "listAccounts");

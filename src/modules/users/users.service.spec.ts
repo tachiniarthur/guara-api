@@ -17,6 +17,7 @@ function profile(overrides: Partial<ProfileRow> = {}): ProfileRow {
     avatarUrl: null,
     cpfEncrypted: null,
     cpfHash: null,
+    cpfVerifiedAt: null,
     createdAt: new Date("2026-10-19T12:00:00.000Z"),
     updatedAt: new Date("2026-10-19T12:00:00.000Z"),
     ...overrides,

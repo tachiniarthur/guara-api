@@ -23,6 +23,10 @@ export enum ErrorCode {
   INVALID_CREDENTIALS = "INVALID_CREDENTIALS",
   /** O CPF já está em outra conta. */
   CPF_ALREADY_REGISTERED = "CPF_ALREADY_REGISTERED",
+  /** O banco conectado está em outro CPF (ou num CNPJ): a conexão é desfeita. */
+  CPF_MISMATCH = "CPF_MISMATCH",
+  /** A conta ainda não tem CPF: ele vem antes de conectar um banco. */
+  CPF_REQUIRED = "CPF_REQUIRED",
 }
 
 export const ERROR_STATUS: Record<ErrorCode, number> = {
@@ -40,6 +44,8 @@ export const ERROR_STATUS: Record<ErrorCode, number> = {
   [ErrorCode.RATE_LIMITED]: 429,
   [ErrorCode.INVALID_CREDENTIALS]: 401,
   [ErrorCode.CPF_ALREADY_REGISTERED]: 409,
+  [ErrorCode.CPF_MISMATCH]: 409,
+  [ErrorCode.CPF_REQUIRED]: 409,
 };
 
 /** Mensagens padrão em pt-BR, mostradas ao usuário quando a exceção não traz uma própria. */
@@ -60,4 +66,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.RATE_LIMITED]: "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
   [ErrorCode.INVALID_CREDENTIALS]: "E-mail, CPF ou senha incorretos.",
   [ErrorCode.CPF_ALREADY_REGISTERED]: "Esse CPF já tem uma conta no Guará.",
+  [ErrorCode.CPF_MISMATCH]:
+    "Esse banco está em outro CPF. Conecte um banco em que você é o titular, com o CPF da sua conta.",
+  [ErrorCode.CPF_REQUIRED]: "Informe seu CPF antes de conectar um banco.",
 };
