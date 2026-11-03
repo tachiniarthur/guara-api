@@ -11,6 +11,7 @@ export const QueueName = {
   REPORTS: "reports",
   CONNECTIONS: "connections",
   BELONGINGS: "belongings",
+  ACCOUNTS: "accounts",
 } as const;
 export type QueueName = (typeof QueueName)[keyof typeof QueueName];
 
@@ -94,4 +95,9 @@ export const ConnectionsJob = {
 export const BelongingsJob = {
   /** Atualiza o valor dos veículos da FIPE com a tabela do mês. */
   REFRESH_FIPE_VALUES: "refresh-fipe-values",
+} as const;
+
+export const AccountsJob = {
+  /** Apaga os cadastros que nunca confirmaram o e-mail (código de 6 dígitos) há mais de 7 dias. */
+  CLEANUP_UNCONFIRMED: "cleanup-unconfirmed-users",
 } as const;
