@@ -222,7 +222,13 @@ describe("/v1/me (e2e)", () => {
 
       // Criada só com o código no e-mail: tem conta, mas não tem senha.
       expect((await status()).body).toMatchObject({ exists: true, hasPassword: false });
+      // O Supabase grava uma senha aleatória nessas contas: sem a marca, continua "sem senha".
       await users.sql`update auth.users set encrypted_password = 'hash-de-teste' where id = ${userId}`;
+      expect((await status()).body).toMatchObject({ exists: true, hasPassword: false });
+      await users.sql`
+        update auth.users set raw_user_meta_data = ${users.sql.json({ password_set: true })}
+        where id = ${userId}
+      `;
       expect((await status()).body).toMatchObject({ exists: true, hasPassword: true });
     });
 

@@ -12,7 +12,7 @@ const KNOWN = new Set(["email", "google", "apple"]);
 
 /**
  * Se um e-mail (e, opcionalmente, um CPF) já tem conta, por quais meios e se ela tem senha. Usa
- * `auth_email_providers` (migração 0027), `auth_email_has_password` (0030) e `cpf_registered`
+ * `auth_email_providers` (migração 0027), `auth_email_has_password` (0030 e 0031) e `cpf_registered`
  * (0029), as únicas funções liberadas para a API olhar todas as contas. Limite simples por IP.
  */
 @Injectable()

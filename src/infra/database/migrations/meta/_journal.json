@@ -218,6 +218,13 @@
       "when": 1793715779933,
       "tag": "0030_auth_email_has_password",
       "breakpoints": true
+    },
+    {
+      "idx": 31,
+      "version": "7",
+      "when": 1793716288730,
+      "tag": "0031_auth_email_password_set",
+      "breakpoints": true
     }
   ]
 }

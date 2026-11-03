@@ -51,7 +51,7 @@ export const emailStatusResponseSchema = z.object({
   hasPassword: z
     .boolean()
     .describe(
-      "A conta do e-mail tem senha (contas criadas só com o código no e-mail, ou com Google e Apple, não têm)",
+      "A pessoa escolheu uma senha para a conta (marca `password_set` do app e do site; contas criadas só com o código no e-mail, ou com Google e Apple, não têm)",
     ),
   cpfRegistered: z.boolean().describe("O CPF enviado já tem conta (false se nenhum foi enviado)"),
 });
