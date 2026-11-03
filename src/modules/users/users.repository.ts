@@ -10,6 +10,7 @@ export interface ProfilePatch {
   avatarUrl?: string | null;
   cpfEncrypted?: string | null;
   cpfHash?: string | null;
+  phone?: string | null;
 }
 
 /**

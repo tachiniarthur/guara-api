@@ -67,6 +67,7 @@ export class UsersService {
       const updated = await this.users.updateProfile(tx, userId, {
         displayName: input.displayName,
         avatarUrl: input.avatarUrl,
+        phone: input.phone,
       });
       if (!updated) throw AppException.notFound();
       return this.toMe(updated);
@@ -81,6 +82,7 @@ export class UsersService {
       cpfMasked: row.cpfEncrypted
         ? maskCpf(this.crypto.decrypt(row.cpfEncrypted, cpfAad(row.userId)))
         : null,
+      phone: row.phone,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),
     };

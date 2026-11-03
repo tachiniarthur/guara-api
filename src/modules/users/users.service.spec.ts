@@ -18,6 +18,7 @@ function profile(overrides: Partial<ProfileRow> = {}): ProfileRow {
     cpfEncrypted: null,
     cpfHash: null,
     cpfVerifiedAt: null,
+    phone: null,
     createdAt: new Date("2026-10-19T12:00:00.000Z"),
     updatedAt: new Date("2026-10-19T12:00:00.000Z"),
     ...overrides,
@@ -48,6 +49,7 @@ describe("UsersService", () => {
         displayName: "Ana",
         avatarUrl: null,
         cpfMasked: null,
+        phone: null,
         createdAt: "2026-10-19T12:00:00.000Z",
         updatedAt: "2026-10-19T12:00:00.000Z",
       });
@@ -86,8 +88,24 @@ describe("UsersService", () => {
       expect(repository.updateProfile).toHaveBeenCalledWith(TX, USER_ID, {
         displayName: "Bia",
         avatarUrl: undefined,
+        phone: undefined,
       });
       expect(me.displayName).toBe("Bia");
+    });
+
+    it("grava o celular", async () => {
+      const { service, repository } = setup();
+      repository.findProfile.mockResolvedValue(profile());
+      repository.updateProfile.mockResolvedValue(profile({ phone: "+5511987654321" }));
+
+      const me = await service.updateMe(USER_ID, { phone: "+5511987654321" });
+
+      expect(repository.updateProfile).toHaveBeenCalledWith(TX, USER_ID, {
+        displayName: undefined,
+        avatarUrl: undefined,
+        phone: "+5511987654321",
+      });
+      expect(me.phone).toBe("+5511987654321");
     });
 
     it("cria o perfil antes de atualizar se ainda não existir", async () => {

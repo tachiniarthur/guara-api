@@ -73,13 +73,18 @@ describe("/v1/me (e2e)", () => {
       const updated = await request(app.getHttpServer())
         .patch("/v1/me")
         .set("Authorization", authorization)
-        .send({ displayName: "  Ana Souza ", avatarUrl: "https://cdn.guara.app/a.png" })
+        .send({
+          displayName: "  Ana Souza ",
+          avatarUrl: "https://cdn.guara.app/a.png",
+          phone: "+5511987654321",
+        })
         .expect(200);
 
       expect(updated.body).toMatchObject({
         id: userId,
         displayName: "Ana Souza",
         avatarUrl: "https://cdn.guara.app/a.png",
+        phone: "+5511987654321",
       });
       const updatedAt = Date.parse(updated.body.updatedAt as string);
       expect(updatedAt).toBeGreaterThan(Date.parse(created.body.updatedAt as string));
@@ -97,12 +102,12 @@ describe("/v1/me (e2e)", () => {
       const response = await request(app.getHttpServer())
         .patch("/v1/me")
         .set("Authorization", await bearer(userId))
-        .send({ displayName: "", avatarUrl: "http://inseguro.com/a.png" })
+        .send({ displayName: "", avatarUrl: "http://inseguro.com/a.png", phone: "11987654321" })
         .expect(422);
 
       expect(response.body.error.code).toBe("VALIDATION_ERROR");
       const paths = (response.body.error.details.issues as { path: string }[]).map((i) => i.path);
-      expect(paths).toEqual(expect.arrayContaining(["displayName", "avatarUrl"]));
+      expect(paths).toEqual(expect.arrayContaining(["displayName", "avatarUrl", "phone"]));
     });
 
     it("não aceita userId nem campos desconhecidos no body", async () => {

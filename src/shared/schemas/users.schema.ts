@@ -1,11 +1,17 @@
 import { z } from "zod";
 import { isValidCpf } from "../cpf";
+import { isValidBrMobile } from "../phone";
 
 /** CPF no fio: 11 dígitos, sem máscara, com os dígitos verificadores certos. */
 export const cpfSchema = z
   .string()
   .regex(/^\d{11}$/, "CPF: informe os 11 dígitos")
   .refine(isValidCpf, "CPF inválido");
+
+/** Celular no fio: E.164 brasileiro (+5511987654321). */
+export const phoneSchema = z
+  .string()
+  .refine(isValidBrMobile, "Celular: informe +55, o DDD e os 9 dígitos");
 
 /** Resposta de `GET /v1/me` e `PATCH /v1/me`. Campos ausentes vêm como `null`, nunca "". */
 export const meResponseSchema = z.object({
@@ -16,6 +22,7 @@ export const meResponseSchema = z.object({
     .string()
     .nullable()
     .describe("CPF só com o miolo (***.456.789-**); null = não informado"),
+  phone: phoneSchema.nullable().describe("Celular em E.164 (+5511987654321); null = não informado"),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -25,6 +32,7 @@ export type MeResponse = z.output<typeof meResponseSchema>;
 export const updateMeRequestSchema = z
   .strictObject({
     displayName: z.string().trim().min(1).max(80).nullable().optional(),
+    phone: phoneSchema.nullable().optional(),
     avatarUrl: z
       .url({ protocol: /^https$/ })
       .max(2048)

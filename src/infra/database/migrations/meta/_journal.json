@@ -239,6 +239,13 @@
       "when": 1793725719862,
       "tag": "0033_stale_unconfirmed_users",
       "breakpoints": true
+    },
+    {
+      "idx": 34,
+      "version": "7",
+      "when": 1793731593754,
+      "tag": "0034_profile_phone",
+      "breakpoints": true
     }
   ]
 }

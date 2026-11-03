@@ -14,6 +14,8 @@ export const profiles = pgTable(
     cpfHash: text("cpf_hash"),
     /** Quando um banco conectado pelo Open Finance confirmou que o CPF é do titular. */
     cpfVerifiedAt: timestamp("cpf_verified_at", { withTimezone: true, mode: "date" }),
+    /** Celular com DDD em E.164 (+5511987654321), informado ao criar a conta. */
+    phone: text("phone"),
     ...timestamps,
   },
   (t) => [
