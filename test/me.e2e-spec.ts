@@ -209,6 +209,23 @@ describe("/v1/me (e2e)", () => {
       expect(row?.cpf_hash ?? null).toBeNull();
     });
 
+    it("o e-mail-status diz se a conta tem senha", async () => {
+      const userId = await users.create({ plan: null });
+      const email = `e2e-${userId}@guara.test`;
+      await users.sql`update auth.users set email_confirmed_at = now() where id = ${userId}`;
+      await users.sql`
+        insert into auth.identities (provider_id, user_id, identity_data, provider, created_at, updated_at)
+        values (${userId}, ${userId}, ${users.sql.json({ sub: userId, email })}, 'email', now(), now())
+      `;
+      const status = () =>
+        request(app.getHttpServer()).post("/v1/auth/email-status").send({ email }).expect(200);
+
+      // Criada só com o código no e-mail: tem conta, mas não tem senha.
+      expect((await status()).body).toMatchObject({ exists: true, hasPassword: false });
+      await users.sql`update auth.users set encrypted_password = 'hash-de-teste' where id = ${userId}`;
+      expect((await status()).body).toMatchObject({ exists: true, hasPassword: true });
+    });
+
     it("o CPF aparece no e-mail-status e no login só pela função restrita", async () => {
       const userId = await users.create();
       await put(userId, "16899535009", 200);
@@ -217,7 +234,12 @@ describe("/v1/me (e2e)", () => {
         .post("/v1/auth/email-status")
         .send({ email: "ninguem@exemplo.com", cpf: "16899535009" })
         .expect(200);
-      expect(taken.body).toEqual({ exists: false, providers: [], cpfRegistered: true });
+      expect(taken.body).toEqual({
+        exists: false,
+        providers: [],
+        hasPassword: false,
+        cpfRegistered: true,
+      });
 
       const free = await request(app.getHttpServer())
         .post("/v1/auth/email-status")

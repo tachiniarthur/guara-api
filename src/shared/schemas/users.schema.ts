@@ -48,6 +48,11 @@ export type EmailStatusRequest = z.output<typeof emailStatusRequestSchema>;
 export const emailStatusResponseSchema = z.object({
   exists: z.boolean(),
   providers: z.array(z.enum(["email", "google", "apple"])),
+  hasPassword: z
+    .boolean()
+    .describe(
+      "A conta do e-mail tem senha (contas criadas só com o código no e-mail, ou com Google e Apple, não têm)",
+    ),
   cpfRegistered: z.boolean().describe("O CPF enviado já tem conta (false se nenhum foi enviado)"),
 });
 export type EmailStatusResponse = z.output<typeof emailStatusResponseSchema>;
