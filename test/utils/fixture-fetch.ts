@@ -11,29 +11,19 @@ export interface RecordedRequest {
   body: unknown;
 }
 
-/** Séries do SGS com fixture (código → arquivo). */
-const SGS_FIXTURES: Record<string, string> = {
-  "12": "bcb/sgs-12-cdi.json",
-  "4389": "bcb/sgs-4389-cdi-annualized.json",
-  "432": "bcb/sgs-432-selic-target.json",
-  "13522": "bcb/sgs-13522-ipca-12-months.json",
-};
-
-/** Tabela FIPE falsa (Parallelum v2): caminho depois de `/api/v2` → fixture. */
-const FIPE_FIXTURES: Record<string, string> = {
-  "/cars/brands": "fipe/brands-cars.json",
-  "/cars/brands/59/models": "fipe/models-vw.json",
-  "/cars/brands/59/models/5940/years": "fipe/years-amarok.json",
-  "/cars/brands/59/models/5940/years/2014-3": "fipe/price-amarok-2014.json",
-  "/cars/005340-6/years/2014-3": "fipe/price-amarok-2014.json",
+/** Séries de macroeconomia da Brapi com fixture (`symbols` → arquivo). */
+const MACRO_FIXTURES: Record<string, string> = {
+  cdi: "brapi/macro-cdi.json",
+  selic: "brapi/macro-selic.json",
+  ipca12m: "brapi/macro-ipca12m.json",
 };
 
 type QuotePayload = { results: Array<{ symbol: string }> };
 type TickersPayload = { results: unknown[] };
 
 /**
- * `fetch` falso que responde com os fixtures de `test/fixtures`, como se fosse a Brapi, o SGS,
- * o Expo Push, o Resend e a FIPE. Registra as chamadas e pode simular a fonte fora do ar.
+ * `fetch` falso que responde com os fixtures de `test/fixtures`, como se fosse a Brapi,
+ * o Expo Push e o Resend. Registra as chamadas e pode simular a fonte fora do ar.
  */
 export function fixtureFetch() {
   const calls: URL[] = [];
@@ -81,16 +71,7 @@ export function fixtureFetch() {
   const route = (url: URL, body: unknown): Response => {
     const path = url.pathname.replace(/^\/api/, "");
     const symbols = url.searchParams.get("symbols") ?? "";
-    if (url.host === "api.bcb.gov.br") {
-      const series = /bcdata\.sgs\.(\d+)\//.exec(url.pathname)?.[1];
-      const file = series && SGS_FIXTURES[series];
-      return file ? jsonResponse(fixture(file)) : jsonResponse([], 404);
-    }
     if (url.host === "exp.host") return expo(url.pathname, body);
-    if (url.host === "fipe.parallelum.com.br") {
-      const file = FIPE_FIXTURES[url.pathname.replace(/^\/api\/v2/, "")];
-      return file ? jsonResponse(fixture(file)) : jsonResponse({ error: "not found" }, 404);
-    }
     if (url.host === "api.resend.com") return jsonResponse(fixture("resend/send-ok.json"));
     switch (path) {
       case "/v2/stocks/quote": {
@@ -105,6 +86,10 @@ export function fixtureFetch() {
         return jsonResponse(fixture("brapi/dividends-petr4.json"));
       case "/v2/stocks/balance-sheet":
         return jsonResponse(fixture("brapi/balance-sheet-petr4.json"));
+      case "/v2/macro": {
+        const file = MACRO_FIXTURES[symbols];
+        return file ? jsonResponse(fixture(file)) : jsonResponse({ error: true }, 404);
+      }
       case "/v2/tickers": {
         if (url.searchParams.get("page") === "2")
           return jsonResponse(fixture("brapi/tickers-page-2.json"));

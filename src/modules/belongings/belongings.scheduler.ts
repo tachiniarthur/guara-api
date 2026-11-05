@@ -1,33 +1,30 @@
 import { InjectQueue } from "@nestjs/bullmq";
-import { Injectable, type OnApplicationBootstrap } from "@nestjs/common";
+import { Injectable, Logger, type OnApplicationBootstrap } from "@nestjs/common";
 import type { Queue } from "bullmq";
-import { AppConfig } from "@/config";
-import { BelongingsJob, QueueName } from "@/infra/queue";
-import { APP_TIME_ZONE } from "@/shared/dates";
+import { QueueName } from "@/infra/queue";
 
 /**
- * Valores da FIPE todo dia 3, às 6h de São Paulo: a FIPE publica a tabela do mês nos primeiros
- * dias. PROVISÓRIO (dia e hora).
+ * Agendamento que existia até 05/11/2026: atualizava todo mês o valor dos veículos pela tabela
+ * FIPE. O Guará não usa mais a FIPE (o valor é sempre o que a pessoa informa), mas o agendamento
+ * fica gravado no Redis: sem esta limpeza ele continuaria criando jobs que ninguém processa.
  */
-const FIPE_REFRESH_CRON = "0 6 3 * *";
+export const RETIRED_FIPE_SCHEDULER = "refresh-fipe-values";
 
 /**
- * Agenda o job mensal da fila `belongings` na subida do worker (desligado com
- * `SCHEDULER_ENABLED=false`). `upsertJobScheduler` é idempotente.
+ * Na subida do worker, apaga o agendamento antigo da FIPE e os jobs que ele deixou na fila
+ * `belongings`. Idempotente: sem nada para apagar, não faz nada. Pode sair quando todos os
+ * ambientes já tiverem subido com esta versão.
  */
 @Injectable()
 export class BelongingsScheduler implements OnApplicationBootstrap {
-  constructor(
-    @InjectQueue(QueueName.BELONGINGS) private readonly queue: Queue,
-    private readonly config: AppConfig,
-  ) {}
+  private readonly logger = new Logger(BelongingsScheduler.name);
+
+  constructor(@InjectQueue(QueueName.BELONGINGS) private readonly queue: Queue) {}
 
   async onApplicationBootstrap(): Promise<void> {
-    if (!this.config.get("SCHEDULER_ENABLED")) return;
-    await this.queue.upsertJobScheduler(
-      BelongingsJob.REFRESH_FIPE_VALUES,
-      { pattern: FIPE_REFRESH_CRON, tz: APP_TIME_ZONE },
-      { name: BelongingsJob.REFRESH_FIPE_VALUES },
-    );
+    const removed = await this.queue.removeJobScheduler(RETIRED_FIPE_SCHEDULER);
+    if (!removed) return;
+    await this.queue.drain(true);
+    this.logger.log("agendamento antigo da tabela FIPE removido");
   }
 }

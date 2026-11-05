@@ -28,7 +28,7 @@ export const MarketJob = {
   REFRESH_QUOTES: "refresh-quotes",
   /** Sincroniza `asset_catalog` com a lista de tickers da Brapi. */
   SYNC_ASSET_CATALOG: "sync-asset-catalog",
-  /** Atualiza `reference_rates` (CDI, Selic, IPCA) pelo SGS do Banco Central. */
+  /** Atualiza `reference_rates` (CDI, Selic, IPCA) pela Brapi (`/v2/macro`, plano Startup ou Pro). */
   SYNC_REFERENCE_RATES: "sync-reference-rates",
 } as const;
 
@@ -90,11 +90,6 @@ export interface GenerateReportJobData {
 export const ConnectionsJob = {
   /** Marca as conexões com consentimento vencendo ou vencido e avisa o usuário (E11). */
   CHECK_CONSENTS: "check-consent-expiry",
-} as const;
-
-export const BelongingsJob = {
-  /** Atualiza o valor dos veículos da FIPE com a tabela do mês. */
-  REFRESH_FIPE_VALUES: "refresh-fipe-values",
 } as const;
 
 export const AccountsJob = {

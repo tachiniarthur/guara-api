@@ -5,7 +5,7 @@ import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { createSpendingRig } from "./utils/spending";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
-/** Premissas fixas: o teste não depende das taxas do BCB salvas no banco. */
+/** Premissas fixas: o teste não depende das taxas de referência salvas no banco. */
 const ASSUMPTIONS = { annualReturnPct: "10.00", annualInflationPct: "4.00" };
 
 describe("simulador com gastos reais (e2e)", () => {

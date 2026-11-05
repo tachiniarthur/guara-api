@@ -1,7 +1,10 @@
 # E15: Integração FIPE
 
+> **Removida em 05/11/2026.** O Guará não usa mais a tabela FIPE nem o SGS do Banco Central: o valor
+> dos bens é sempre o que a pessoa informa, e CDI, Selic e IPCA vêm da Brapi (`/v2/macro`).
+
 - **Responsável:** Gabriel
-- **Status:** em revisão (PR aberto)
+- **Status:** removida em 05/11/2026 (decisão de produto)
 - **Tamanho:** M
 - **Branch:** `feat/api-fipe`
 - **Depende de:** Nenhuma (token gratuito da Parallelum)

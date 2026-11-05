@@ -6,7 +6,8 @@ import { type FetchFn, HTTP_FETCH, UpstreamError, getJson, isUpstreamError } fro
 
 /**
  * Brapi (https://brapi.dev, API v2, conferida em 2026-10): cotações, histórico, catálogo de
- * tickers da B3, proventos e balanço. Autenticação por `Authorization: Bearer <token>`; sem
+ * tickers da B3, proventos, balanço e séries de macroeconomia (CDI, Selic, IPCA; desde 05/11/2026
+ * no lugar do SGS do Banco Central). Autenticação por `Authorization: Bearer <token>`; sem
  * token só funcionam os tickers de teste (PETR4, MGLU3, VALE3, ITUB4) e a lista de tickers.
  *
  * Preços chegam em reais como `number` e viram centavos inteiros aqui (via texto, sem float).
@@ -31,6 +32,8 @@ export interface BrapiCapabilities {
   dividends: boolean;
   balanceSheet: boolean;
   crypto: boolean;
+  /** Séries de macroeconomia (`/v2/macro`): CDI, Selic, IPCA. Só a partir do Startup. */
+  macro: boolean;
 }
 
 export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
@@ -42,6 +45,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
     dividends: false,
     balanceSheet: false,
     crypto: false,
+    macro: false,
   },
   startup: {
     maxSymbolsPerRequest: 10,
@@ -51,6 +55,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
     dividends: true,
     balanceSheet: true,
     crypto: true,
+    macro: true,
   },
   pro: {
     maxSymbolsPerRequest: 20,
@@ -60,6 +65,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
     dividends: true,
     balanceSheet: true,
     crypto: true,
+    macro: true,
   },
 };
 
@@ -135,6 +141,19 @@ export interface BrapiBalanceSheet {
   cashCents: number | null;
 }
 
+/**
+ * Séries de macroeconomia usadas (`/v2/macro`): `cdi` em % ao dia ("0.050788"), `selic` (meta do
+ * Copom) em % ao ano e `ipca12m` (IPCA acumulado em 12 meses) em %.
+ */
+export type BrapiMacroSeries = "cdi" | "selic" | "ipca12m";
+
+export interface BrapiRatePoint {
+  /** "YYYY-MM-DD". */
+  date: string;
+  /** Valor como a Brapi publica, string decimal. */
+  value: string;
+}
+
 export abstract class BrapiClient {
   abstract readonly plan: BrapiPlan;
   abstract readonly capabilities: BrapiCapabilities;
@@ -149,6 +168,12 @@ export abstract class BrapiClient {
   abstract getCryptoHistory(coin: string, range: BrapiHistoryRange): Promise<BrapiHistoryPoint[]>;
   abstract getDividends(symbol: string): Promise<BrapiDividends>;
   abstract getLatestBalanceSheet(symbol: string): Promise<BrapiBalanceSheet | null>;
+  /** Pontos da série entre as datas (inclusive), "YYYY-MM-DD", em ordem cronológica. */
+  abstract getMacroSeries(
+    series: BrapiMacroSeries,
+    from: string,
+    to: string,
+  ): Promise<BrapiRatePoint[]>;
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -239,6 +264,13 @@ const SUBTYPE_TO_ASSET: Record<string, BrapiAssetType> = {
   fip: "fund",
   fidc: "fund",
 };
+
+interface MacroPayload {
+  results?: Array<{
+    series?: { slug?: string } | null;
+    observations?: Array<{ date?: string | null; value?: number | null }> | null;
+  }> | null;
+}
 
 const CATALOG_PAGE_SIZE = 2000;
 const SERVICE = "brapi";
@@ -539,6 +571,31 @@ export class HttpBrapiClient extends BrapiClient {
       if (isUpstreamError(error, "not_found", "bad_request")) return null;
       throw error;
     }
+  }
+
+  async getMacroSeries(
+    series: BrapiMacroSeries,
+    from: string,
+    to: string,
+  ): Promise<BrapiRatePoint[]> {
+    if (!this.capabilities.macro) throw this.notInPlan("macro");
+    // Sem `limit` a Brapi devolve só 20 pontos: pede um por dia do intervalo, com folga.
+    const days = Math.ceil(
+      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000,
+    );
+    const body = await this.get<MacroPayload>("/v2/macro", {
+      symbols: series,
+      startDate: from,
+      endDate: to,
+      sortOrder: "asc",
+      limit: String(Math.max(days + 2, 1)),
+    });
+    const result = (body.results ?? []).find((item) => item.series?.slug === series);
+    return (result?.observations ?? []).flatMap((point) => {
+      const date = point.date ? /^(\d{4}-\d{2}-\d{2})/.exec(point.date)?.[1] : undefined;
+      const value = toDecimalText(point.value);
+      return date && value !== null && date >= from && date <= to ? [{ date, value }] : [];
+    });
   }
 
   private notInPlan(feature: string): UpstreamError {

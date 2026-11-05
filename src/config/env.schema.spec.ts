@@ -21,7 +21,6 @@ describe("parseEnv", () => {
     expect(env.DATABASE_POOL_MODE).toBe("session");
     expect(env.BRAPI_PLAN).toBe("free");
     expect(env.BRAPI_BASE_URL).toBe("https://brapi.dev/api");
-    expect(env.BCB_SGS_BASE_URL).toBe("https://api.bcb.gov.br/dados/serie");
     expect(env.SCHEDULER_ENABLED).toBe(true);
   });
 

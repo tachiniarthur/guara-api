@@ -42,8 +42,8 @@ const SimulationRunDto = named("SimulationRunDto", createZodDto(simulationRunSch
 const SavedSimulationDto = named("SavedSimulationDto", createZodDto(savedSimulationSchema));
 
 const ESTIMATE_NOTE =
-  "Estimativa a partir das premissas (padrão: CDI anualizado e IPCA de 12 meses salvos do " +
-  "Banco Central), com valores nominais e de hoje. Sem taxa salva e sem valor informado, 422.";
+  "Estimativa a partir das premissas (padrão: CDI ao ano e IPCA de 12 meses, as taxas de " +
+  "referência salvas), com valores nominais e de hoje. Sem taxa salva e sem valor informado, 422.";
 
 @ApiTags("simulations")
 @Controller("simulations")
@@ -52,7 +52,7 @@ export class SimulationsController {
 
   @Get("defaults")
   @ApiOperation({
-    summary: "Premissas padrão, taxas do Banco Central e valor investido da carteira",
+    summary: "Premissas padrão, taxas de referência e valor investido da carteira",
     description: "Taxa que nunca foi salva vem null; `stale` indica valor antigo.",
   })
   @ZodResponse({ type: SimulationDefaultsDto })

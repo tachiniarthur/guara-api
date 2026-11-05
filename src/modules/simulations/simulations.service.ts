@@ -192,7 +192,7 @@ function compute(run: ResolvedRun, stored: StoredAssumptions): SimulationRun {
 
 /**
  * Simulador: aposentadoria, objetivo com valor e prazo e cortar um gasto. Premissas padrão
- * das taxas do Banco Central (salvas pelo worker) e da regra de prazo de `RETURN_BY_HORIZON`,
+ * das taxas de referência (salvas pelo worker) e da regra de prazo de `RETURN_BY_HORIZON`,
  * editáveis. Valores nominais e de hoje lado a lado, sempre como estimativa.
  */
 @Injectable()
@@ -316,7 +316,7 @@ export class SimulationsService {
   }
 
   /**
-   * Taxas salvas do Banco Central, para as metas resolverem as premissas padrão de cada uma
+   * Taxas de referência salvas, para as metas resolverem as premissas padrão de cada uma
    * pelo prazo (`defaultAssumptionsFor`) com uma leitura só.
    */
   async referenceRates(userId: string): Promise<Rates> {

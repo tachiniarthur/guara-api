@@ -1,7 +1,7 @@
 # guara-api
 
 API do Guará em NestJS. É o único back-end: o front web (Next.js) e o mobile (Expo) só falam
-com ela, e nenhum serviço externo (Malvo, Brapi, Claude, FIPE, Expo Push, Resend) é chamado
+com ela, e nenhum serviço externo (Malvo, Brapi, Claude, Expo Push, Resend) é chamado
 direto pelos fronts.
 
 Roda em dois processos a partir do mesmo código:

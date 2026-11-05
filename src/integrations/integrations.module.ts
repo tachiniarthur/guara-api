@@ -1,10 +1,8 @@
 import { Global, Module } from "@nestjs/common";
 import { AppConfig } from "@/config";
 import { AnthropicClient, SdkAnthropicClient } from "./anthropic/anthropic.client";
-import { BcbSgsClient, HttpBcbSgsClient } from "./bcb/bcb-sgs.client";
 import { BrapiClient, HttpBrapiClient } from "./brapi/brapi.client";
 import { EmailClient, HttpEmailClient } from "./email/email.client";
-import { FipeClient, HttpFipeClient } from "./fipe/fipe.client";
 import { type FetchFn, HTTP_FETCH, refuseFetch } from "./http";
 import { MalvoClient, NotImplementedMalvoClient } from "./malvo/malvo.client";
 import { HttpPushClient, PushClient } from "./push/push.client";
@@ -30,9 +28,7 @@ import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-a
     },
     { provide: MalvoClient, useClass: NotImplementedMalvoClient },
     { provide: BrapiClient, useClass: HttpBrapiClient },
-    { provide: BcbSgsClient, useClass: HttpBcbSgsClient },
     { provide: AnthropicClient, useClass: SdkAnthropicClient },
-    { provide: FipeClient, useClass: HttpFipeClient },
     { provide: PushClient, useClass: HttpPushClient },
     { provide: EmailClient, useClass: HttpEmailClient },
     { provide: StorageClient, useClass: SupabaseStorageClient },
@@ -42,9 +38,7 @@ import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-a
     HTTP_FETCH,
     MalvoClient,
     BrapiClient,
-    BcbSgsClient,
     AnthropicClient,
-    FipeClient,
     PushClient,
     EmailClient,
     StorageClient,

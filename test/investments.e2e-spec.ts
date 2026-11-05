@@ -70,7 +70,11 @@ describe("investimentos e bens (e2e)", () => {
   let auth: TestAuth;
   let worker: INestApplicationContext;
 
+  // CDI, Selic e IPCA vêm do `/v2/macro` da Brapi, que só existe a partir do plano Startup.
+  const originalPlan = process.env.BRAPI_PLAN;
+
   beforeAll(async () => {
+    process.env.BRAPI_PLAN = "startup";
     freezeClock(NOW);
     for (const asset of CATALOG) {
       const rows = await users.sql`
@@ -91,6 +95,8 @@ describe("investimentos e bens (e2e)", () => {
   });
 
   afterAll(async () => {
+    if (originalPlan === undefined) delete process.env.BRAPI_PLAN;
+    else process.env.BRAPI_PLAN = originalPlan;
     jest.useRealTimers();
     await app?.close();
     await worker?.close();
@@ -550,7 +556,6 @@ describe("investimentos e bens (e2e)", () => {
     expect(created.body).toMatchObject({
       kind: "vehicle",
       valueDate: "2026-10-20",
-      valueSource: "manual",
       debtCents: null,
       netCents: 1_000_000,
     });

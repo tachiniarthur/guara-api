@@ -253,6 +253,13 @@
       "when": 1793901491465,
       "tag": "0035_open_finance_data",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1793903365223,
+      "tag": "0036_drop_fipe",
+      "breakpoints": true
     }
   ]
 }

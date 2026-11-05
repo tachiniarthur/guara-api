@@ -1,26 +1,14 @@
 import { Module } from "@nestjs/common";
 import { BelongingsTotals } from "./belongings-totals.service";
-import { BelongingsProcessor } from "./belongings.processor";
 import { BelongingsRepository } from "./belongings.repository";
 import { BelongingsScheduler } from "./belongings.scheduler";
-import { FipeCache } from "./fipe-cache";
-import { FipeRefreshService } from "./fipe-refresh.service";
-import { FipeService } from "./fipe.service";
 
 /**
- * Bens no worker: os totais, para a foto diária do patrimônio, e o job mensal que atualiza o
- * valor dos veículos pela tabela FIPE.
+ * Bens no worker: os totais, para a foto diária do patrimônio, e a limpeza do antigo job mensal
+ * da tabela FIPE (removida em 05/11/2026).
  */
 @Module({
-  providers: [
-    BelongingsRepository,
-    BelongingsTotals,
-    FipeCache,
-    FipeService,
-    FipeRefreshService,
-    BelongingsProcessor,
-    BelongingsScheduler,
-  ],
+  providers: [BelongingsRepository, BelongingsTotals, BelongingsScheduler],
   exports: [BelongingsTotals],
 })
 export class BelongingsWorkerModule {}

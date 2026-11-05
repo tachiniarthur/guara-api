@@ -67,11 +67,6 @@ export const envSchema = z
     // Plano contratado: define lote de tickers, histórico máximo e recursos pagos (proventos,
     // balanço, cripto). Recurso fora do plano vira null sem chamar a Brapi.
     BRAPI_PLAN: z.enum(["free", "startup", "pro"]).default("free"),
-    // Séries temporais do Banco Central (CDI). Pública, sem chave.
-    BCB_SGS_BASE_URL: z.url().default("https://api.bcb.gov.br/dados/serie"),
-    // Tabela FIPE (Parallelum v2). Sem token: 500 requisições por dia; com o token gratuito: 1.000.
-    FIPE_TOKEN: optionalString,
-    FIPE_BASE_URL: z.url().default("https://fipe.parallelum.com.br/api/v2"),
     // Agenda dos jobs recorrentes no worker. Desligada nos testes.
     SCHEDULER_ENABLED: booleanFlag.default(true),
     // Sobe o worker no mesmo processo da API. Só para ambiente de teste com uma máquina só

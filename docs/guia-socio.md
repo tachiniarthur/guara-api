@@ -16,7 +16,7 @@ gastos, orçamento, investimentos, metas, simulador e uma equipe de assistentes 
 front web (Next.js) e um mobile (Expo).
 
 A **guara-api** é o único back-end. Os fronts só falam com ela (e com o Supabase Auth para o
-login). Nenhum serviço externo (Malvo, Brapi, Anthropic, FIPE, Expo Push, Resend) é chamado
+login). Nenhum serviço externo (Malvo, Brapi, Anthropic, Expo Push, Resend) é chamado
 pelos fronts.
 
 Arquitetura em poucas linhas:
@@ -36,17 +36,17 @@ Detalhes em [`docs/architecture.md`](architecture.md).
 
 ## 2. O que já foi feito
 
-| Fase                    | O quê                                                                                                                                   | Onde olhar                                                                   |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| Base                    | Bootstrap, auth por JWKS, erros, paginação, filas, cache, idempotência, logger                                                          | `src/common`, `src/infra`, `src/config`                                      |
-| 1. Perfil e conta       | `/v1/me`, aparelhos, preferências de notificação, onboarding, perfil de investidor (questionário provisório)                            | `modules/users`, `onboarding`, `investor-profile`, `notifications`           |
-| 2. Mercado              | Brapi (catálogo, cotação, histórico, página do ativo com métricas), CDI/Selic/IPCA pelo SGS do BCB, cache por pregão                    | `modules/market`, `integrations/brapi`, `integrations/bcb`, `shared/finance` |
-| 3. Notificações         | Inbox, `notify()`, entrega por push (Expo) e e-mail (Resend) num job, idempotência, textos num lugar só                                 | `modules/notifications`, `shared/notifications/templates.ts`                 |
-| 4. Investimentos e bens | Posições manuais, aportes e resgates, resumo, evolução × CDI, alocação × alvo, foto diária; imóveis e veículos com valor manual         | `modules/investments`, `modules/belongings`, `shared/portfolio`              |
-| 5. Alertas de preço     | Alertas de compra/venda, checagem depois de cada atualização de cotação, disparo + notificação                                          | `modules/price-alerts`, `shared/price-alerts`                                |
-| Correção                | Banco só pela API (papel `guara_api`, Data API fechada, teste de saúde do schema)                                                       | migração `0009_api_role`, `test/schema-health.e2e-spec.ts`                   |
-| 6. Simulador e metas    | Aposentadoria, objetivo e cortar um gasto; premissas pelas taxas do BCB e por prazo; metas com progresso manual ou por posições         | `modules/simulations`, `modules/goals`, `shared/simulations`                 |
-| 7. Chat e assistentes   | Conversas por SSE, Capivara (encaminha) + Pacu, Caramelo e Onça com tools, travas de custo, uso e custo por chamada, busca em português | `modules/chat`, `modules/ai`, `integrations/anthropic`, `shared/ai`          |
+| Fase                    | O quê                                                                                                                                   | Onde olhar                                                          |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Base                    | Bootstrap, auth por JWKS, erros, paginação, filas, cache, idempotência, logger                                                          | `src/common`, `src/infra`, `src/config`                             |
+| 1. Perfil e conta       | `/v1/me`, aparelhos, preferências de notificação, onboarding, perfil de investidor (questionário provisório)                            | `modules/users`, `onboarding`, `investor-profile`, `notifications`  |
+| 2. Mercado              | Brapi (catálogo, cotação, histórico, página do ativo com métricas), CDI/Selic/IPCA pela Brapi (`/v2/macro`), cache por pregão           | `modules/market`, `integrations/brapi`, `shared/finance`            |
+| 3. Notificações         | Inbox, `notify()`, entrega por push (Expo) e e-mail (Resend) num job, idempotência, textos num lugar só                                 | `modules/notifications`, `shared/notifications/templates.ts`        |
+| 4. Investimentos e bens | Posições manuais, aportes e resgates, resumo, evolução × CDI, alocação × alvo, foto diária; imóveis e veículos com valor manual         | `modules/investments`, `modules/belongings`, `shared/portfolio`     |
+| 5. Alertas de preço     | Alertas de compra/venda, checagem depois de cada atualização de cotação, disparo + notificação                                          | `modules/price-alerts`, `shared/price-alerts`                       |
+| Correção                | Banco só pela API (papel `guara_api`, Data API fechada, teste de saúde do schema)                                                       | migração `0009_api_role`, `test/schema-health.e2e-spec.ts`          |
+| 6. Simulador e metas    | Aposentadoria, objetivo e cortar um gasto; premissas pelas taxas de referência e por prazo; metas com progresso manual ou por posições  | `modules/simulations`, `modules/goals`, `shared/simulations`        |
+| 7. Chat e assistentes   | Conversas por SSE, Capivara (encaminha) + Pacu, Caramelo e Onça com tools, travas de custo, uso e custo por chamada, busca em português | `modules/chat`, `modules/ai`, `integrations/anthropic`, `shared/ai` |
 
 O registro completo de cada fase (o que foi entregue, decisões e provisórios) está em
 [`docs/progress/fases/`](progress/fases/).
@@ -71,7 +71,6 @@ O registro completo de cada fase (o que foi entregue, decisões e provisórios) 
      limite de gasto mensal**. Só é usada no teste manual (`pnpm test:ai-manual`), que precisa
      de autorização do Tachini; os testes normais usam o client falso.
    - **Brapi**: token gratuito em brapi.dev (o `.env.example` explica o `BRAPI_PLAN`).
-   - **FIPE (Parallelum)**: token gratuito, só quando chegar na E15.
 4. **Segredos nunca vão para o git** (nem em PR, issue, log ou print). Os que são do projeto
    (chaves de produção, senha do banco, service role) ficam no gerenciador de senhas
    compartilhado, num cofre do Guará. Peça acesso ao Tachini. O repositório é privado, mas
@@ -616,6 +615,9 @@ Malvo. O Storage entra por um client em src/integrations com fake nos testes. Si
 ### E15
 
 **Integração FIPE** (M, `feat/api-fipe`)
+
+> **Removida em 05/11/2026.** O Guará não usa mais a tabela FIPE nem o SGS do Banco Central: o valor
+> dos bens é sempre o que a pessoa informa, e CDI, Selic e IPCA vêm da Brapi (`/v2/macro`).
 
 - **Objetivo**: veículo com valor pela tabela FIPE em vez de só valor informado.
 - **Escopo e regras**:

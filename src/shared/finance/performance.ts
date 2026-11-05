@@ -14,7 +14,7 @@ export interface PricePoint {
   price: string;
 }
 
-/** Taxa diária em % (série 12 do SGS). */
+/** Taxa diária em % (CDI da Brapi, série `cdi`). */
 export interface DailyRatePoint {
   date: string;
   value: string;

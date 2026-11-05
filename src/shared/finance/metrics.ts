@@ -51,7 +51,7 @@ export function annualizeReturn(totalReturn: DecimalInput, tradingDays: number):
 }
 
 /**
- * Acumula taxas diárias em porcentagem (como a série 12 do SGS, "0.050788" = 0,050788% ao dia):
+ * Acumula taxas diárias em porcentagem (como o CDI da Brapi, "0.050788" = 0,050788% ao dia):
  * Π(1 + r/100) − 1.
  */
 export function accumulateDailyRates(dailyRatesPercent: DecimalInput[]): Decimal {

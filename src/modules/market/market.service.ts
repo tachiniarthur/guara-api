@@ -122,7 +122,7 @@ export class MarketService {
   }
 
   /**
-   * Último valor salvo de cada taxa de referência do Banco Central (o worker sincroniza todo
+   * Último valor salvo de cada taxa de referência (o worker sincroniza todo
    * dia). Taxa que nunca foi sincronizada não aparece no mapa. Exportado para o simulador.
    */
   async referenceRates(

@@ -1,13 +1,11 @@
 import { Injectable } from "@nestjs/common";
 import {
-  BcbSgsClient,
   type BrapiBalanceSheet,
   BrapiClient,
   type BrapiDividends,
   type BrapiHistoryPoint,
   type BrapiHistoryRange,
-  SGS_SERIES,
-  type SgsPoint,
+  type BrapiRatePoint,
 } from "@/integrations";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type { AssetType } from "@/shared/schemas";
@@ -16,7 +14,7 @@ import { marketDataTtlSeconds } from "./market-ttl";
 
 const DIVIDENDS_TTL_SECONDS = 12 * 60 * 60;
 const BALANCE_SHEET_TTL_SECONDS = 24 * 60 * 60;
-/** O BCB publica o CDI do dia útil anterior pela manhã. */
+/** O CDI do dia útil anterior sai pela manhã (Brapi, série `cdi`, a mesma do Banco Central). */
 const CDI_TTL_SECONDS = 6 * 60 * 60;
 /** Janela de CDI guardada: cobre o maior período da página do ativo (1 ano) com folga. */
 const CDI_WINDOW_DAYS = 400;
@@ -29,7 +27,6 @@ const CDI_WINDOW_DAYS = 400;
 export class MarketDataService {
   constructor(
     private readonly brapi: BrapiClient,
-    private readonly sgs: BcbSgsClient,
     private readonly cache: MarketCache,
   ) {}
 
@@ -67,11 +64,14 @@ export class MarketDataService {
     );
   }
 
-  /** CDI diário (% ao dia) dos últimos ~400 dias, em ordem cronológica. */
-  cdiDaily(now = new Date()): Promise<{ value: SgsPoint[]; stale: boolean }> {
+  /**
+   * CDI diário (% ao dia) dos últimos ~400 dias, em ordem cronológica. Sem o módulo de macro no
+   * plano da Brapi (gratuito), sobe `UpstreamError` de plano: quem chama mostra o CDI como "—".
+   */
+  cdiDaily(now = new Date()): Promise<{ value: BrapiRatePoint[]; stale: boolean }> {
     const today = dayKeyInSaoPaulo(now);
     return this.cache.remember("cdi:daily", CDI_TTL_SECONDS, () =>
-      this.sgs.getSeries(SGS_SERIES.CDI_DAILY, addDaysToDayKey(today, -CDI_WINDOW_DAYS), today),
+      this.brapi.getMacroSeries("cdi", addDaysToDayKey(today, -CDI_WINDOW_DAYS), today),
     );
   }
 
@@ -79,14 +79,14 @@ export class MarketDataService {
    * CDI diário desde `from` (inclusive). Dentro da janela padrão, reaproveita o cache dela;
    * antes disso, guarda a série inteira por chave de data inicial.
    */
-  async cdiDailySince(from: string, now = new Date()): Promise<SgsPoint[]> {
+  async cdiDailySince(from: string, now = new Date()): Promise<BrapiRatePoint[]> {
     const today = dayKeyInSaoPaulo(now);
     if (from >= addDaysToDayKey(today, -CDI_WINDOW_DAYS)) {
       const { value } = await this.cdiDaily(now);
       return value.filter((point) => point.date >= from);
     }
     const { value } = await this.cache.remember(`cdi:daily:since:${from}`, CDI_TTL_SECONDS, () =>
-      this.sgs.getSeries(SGS_SERIES.CDI_DAILY, from, today),
+      this.brapi.getMacroSeries("cdi", from, today),
     );
     return value;
   }

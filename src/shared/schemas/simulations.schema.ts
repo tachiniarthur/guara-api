@@ -135,7 +135,7 @@ const cents = z.number().int();
 
 export const referenceRateSchema = z.object({
   pct: z.string().nullable().describe("% ao ano; null se nunca houve valor"),
-  referenceDate: z.iso.date().nullable().describe("Data do dado no Banco Central"),
+  referenceDate: z.iso.date().nullable().describe("Data do dado na fonte"),
   syncedAt: z.iso.datetime().nullable(),
   stale: z
     .boolean()
@@ -144,9 +144,9 @@ export const referenceRateSchema = z.object({
 });
 
 export const referenceRatesSchema = z.object({
-  cdi: referenceRateSchema.describe("CDI anualizado (SGS 4389)"),
-  selicTarget: referenceRateSchema.describe("Meta da Selic (SGS 432)"),
-  ipca12m: referenceRateSchema.describe("IPCA acumulado em 12 meses (SGS 13522)"),
+  cdi: referenceRateSchema.describe("CDI ao ano (252 dias úteis), do CDI diário da Brapi"),
+  selicTarget: referenceRateSchema.describe("Meta da Selic (Brapi, série selic)"),
+  ipca12m: referenceRateSchema.describe("IPCA acumulado em 12 meses (Brapi, série ipca12m)"),
 });
 
 export const resolvedAssumptionsSchema = z.object({
@@ -160,7 +160,7 @@ export const resolvedAssumptionsSchema = z.object({
         "real de longo prazo somada à inflação (prazo maior)",
     ),
   annualInflationSource: z.enum(["user", "ipca_12m"]),
-  /** Data da taxa do Banco Central usada (null quando o valor não veio do CDI ou do IPCA). */
+  /** Data da taxa de referência usada (null quando o valor não veio do CDI ou do IPCA). */
   annualReturnReferenceDate: z.iso.date().nullable(),
   annualInflationReferenceDate: z.iso.date().nullable(),
   horizonMonths: z

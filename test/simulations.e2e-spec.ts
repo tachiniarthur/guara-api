@@ -11,7 +11,7 @@ import { WorkerModule } from "@/worker.module";
 import { fixtureFetch } from "./utils/fixture-fetch";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
-/** Quinta, 10h em São Paulo. Nas fixtures do BCB: CDI 13,65% (20/10), Selic 13,75%, IPCA 4,58%. */
+/** Quinta, 10h em São Paulo. Nas fixtures da Brapi: CDI 13,65% ao ano (19/10), Selic 13,75%, IPCA 4,58%. */
 const NOW = new Date("2026-10-22T13:00:00Z");
 const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 
@@ -63,7 +63,11 @@ describe("simulador e metas (e2e)", () => {
   let worker: INestApplicationContext;
   let jobs: MarketJobsService;
 
+  // CDI, Selic e IPCA vêm do `/v2/macro` da Brapi, que só existe a partir do plano Startup.
+  const originalPlan = process.env.BRAPI_PLAN;
+
   beforeAll(async () => {
+    process.env.BRAPI_PLAN = "startup";
     freezeClock(NOW);
     // As taxas são globais: guarda as da base local e começa sem nenhuma.
     savedRates = await users.sql`select * from public.reference_rates`;
@@ -87,6 +91,8 @@ describe("simulador e metas (e2e)", () => {
   });
 
   afterAll(async () => {
+    if (originalPlan === undefined) delete process.env.BRAPI_PLAN;
+    else process.env.BRAPI_PLAN = originalPlan;
     jest.useRealTimers();
     await app?.close();
     await worker?.close();
@@ -191,7 +197,7 @@ describe("simulador e metas (e2e)", () => {
       expect(issuePaths(longMissing.body)).toEqual(["assumptions.annualInflationPct"]);
     });
 
-    it("sincroniza do Banco Central; com a fonte fora do ar, fica o último valor e a data", async () => {
+    it("sincroniza da Brapi; com a fonte fora do ar, fica o último valor e a data", async () => {
       const userId = await users.create();
       const api = await as(userId);
       await expect(jobs.syncReferenceRates(new Date())).resolves.toEqual({
@@ -213,7 +219,7 @@ describe("simulador e metas (e2e)", () => {
       expect(fresh.body.referenceRates).toEqual({
         cdi: {
           pct: "13.65",
-          referenceDate: "2026-10-20",
+          referenceDate: "2026-10-19",
           syncedAt: expect.any(String),
           stale: false,
         },
@@ -226,7 +232,7 @@ describe("simulador e metas (e2e)", () => {
       });
       const syncedAt = fresh.body.referenceRates.cdi.syncedAt as string;
 
-      // Três dias depois, o BCB fora do ar: o job falha e nada é apagado.
+      // Três dias depois, a Brapi fora do ar: o job falha e nada é apagado.
       jest.setSystemTime(NOW.getTime() + THREE_DAYS);
       fake.setDown(true);
       try {
@@ -239,7 +245,7 @@ describe("simulador e metas (e2e)", () => {
         expect(stale.body.assumptions.annualReturnPct).toBe("13.65");
         expect(stale.body.referenceRates.cdi).toEqual({
           pct: "13.65",
-          referenceDate: "2026-10-20",
+          referenceDate: "2026-10-19",
           syncedAt,
           stale: true,
         });
@@ -250,10 +256,10 @@ describe("simulador e metas (e2e)", () => {
           annualInflationPct: "4.58",
           annualReturnSource: "cdi",
           annualInflationSource: "ipca_12m",
-          annualReturnReferenceDate: "2026-10-20",
+          annualReturnReferenceDate: "2026-10-19",
           annualInflationReferenceDate: "2026-09-01",
         });
-        // O usuário troca só uma premissa; a outra continua a do BCB.
+        // O usuário troca só uma premissa; a outra continua a taxa de referência.
         const mixed = await later
           .post("/v1/simulations/run", { ...goalRun, assumptions: { annualReturnPct: "11.5" } })
           .expect(200);
@@ -353,7 +359,7 @@ describe("simulador e metas (e2e)", () => {
       expect(goal.body.assumptions).toMatchObject({
         annualReturnPct: "13.65",
         annualReturnSource: "cdi",
-        annualReturnReferenceDate: "2026-10-20",
+        annualReturnReferenceDate: "2026-10-19",
         horizonMonths: 60,
         longTermRealReturnPct: null,
         annualReturnReason:

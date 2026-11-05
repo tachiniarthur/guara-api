@@ -3,9 +3,7 @@ import { ConfigModule } from "@/config";
 import {
   AnthropicClient,
   AnthropicNotConfiguredError,
-  BcbSgsClient,
   BrapiClient,
-  FipeClient,
   HTTP_FETCH,
   type FetchFn,
   IntegrationsModule,
@@ -49,14 +47,8 @@ describe("IntegrationsModule", () => {
       kind: "unavailable",
     });
     await expect(
-      moduleRef.get(BcbSgsClient).getSeries(12, "2026-10-01", "2026-10-20"),
-    ).rejects.toMatchObject({ kind: "unavailable" });
-    await expect(
       moduleRef.get(PushClient).send([{ to: "ExponentPushToken[x]", title: "t", body: "b" }]),
     ).rejects.toMatchObject({ kind: "unavailable" });
-    await expect(moduleRef.get(FipeClient).listBrands("cars")).rejects.toMatchObject({
-      kind: "unavailable",
-    });
   });
 
   it("os clients ainda não implementados não fazem chamada real", async () => {

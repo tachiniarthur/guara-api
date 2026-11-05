@@ -99,7 +99,7 @@ export class MarketRepository {
     return rows.length;
   }
 
-  /** Taxas de referência do Banco Central (CDI, Selic, IPCA), o último valor salvo de cada. */
+  /** Taxas de referência (CDI, Selic, IPCA), o último valor salvo de cada. */
   async listReferenceRates(db: DbExecutor): Promise<ReferenceRate[]> {
     const rows = await db.select().from(referenceRates);
     return rows.map((row) => ({

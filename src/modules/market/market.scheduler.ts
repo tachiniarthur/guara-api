@@ -9,7 +9,7 @@ import { QuotesService } from "./quotes.service";
 
 /** Catálogo todo dia às 7h de São Paulo, antes do pregão. */
 const CATALOG_CRON = "0 7 * * *";
-/** Taxas de referência às 9h30: o BCB publica o CDI do dia útil anterior pela manhã. */
+/** Taxas de referência às 9h30: o CDI do dia útil anterior sai pela manhã. */
 const REFERENCE_RATES_CRON = "30 9 * * *";
 
 /**

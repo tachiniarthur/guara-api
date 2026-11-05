@@ -34,7 +34,7 @@ sua etapa em [`etapas/`](etapas/).
 | ---- | ---------------------------------- | -------------------------------------------------------------------- |
 | —    | Plano aprovado e ajustes pedidos   | [`fases/plano-aprovado.md`](fases/plano-aprovado.md)                 |
 | 1    | Perfil e conta                     | [`fases/1-perfil-e-conta.md`](fases/1-perfil-e-conta.md)             |
-| 2    | Mercado (Brapi e BCB)              | [`fases/2-mercado.md`](fases/2-mercado.md)                           |
+| 2    | Mercado (Brapi)                    | [`fases/2-mercado.md`](fases/2-mercado.md)                           |
 | 3    | Notificações                       | [`fases/3-notificacoes.md`](fases/3-notificacoes.md)                 |
 | 4    | Investimentos e bens               | [`fases/4-investimentos-e-bens.md`](fases/4-investimentos-e-bens.md) |
 | 5    | Alertas de preço                   | [`fases/5-alertas-de-preco.md`](fases/5-alertas-de-preco.md)         |
@@ -63,7 +63,7 @@ P = 1, M = 2, G = 3; cada pessoa tem 20.
 | E12   | Tools do Tamanduá e do Quero-quero           | M    | Gabriel     | [E12](etapas/E12-tools-tamandua-quero-quero.md) |
 | E13   | Painel (tela inicial)                        | M    | Gabriel     | [E13](etapas/E13-painel.md)                     |
 | E14   | Relatórios e exportação                      | G    | Gabriel     | [E14](etapas/E14-relatorios-exportacao.md)      |
-| E15   | Integração FIPE                              | M    | Gabriel     | [E15](etapas/E15-fipe.md)                       |
+| E15   | Integração FIPE (removida em 05/11/2026)     | M    | Gabriel     | [E15](etapas/E15-fipe.md)                       |
 | E16   | Simulador "cortar um gasto" com gastos reais | P    | Gabriel     | [E16](etapas/E16-simulador-com-gastos.md)       |
 | E17   | Exclusão de conta (LGPD)                     | M    | Tachini     | [E17](etapas/E17-exclusao-de-conta.md)          |
 | E18   | Planos e limites (billing)                   | G    | Tachini     | [E18](etapas/E18-planos-e-limites.md)           |

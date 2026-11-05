@@ -43,17 +43,17 @@ export const assetCatalog = pgTable(
 export type AssetCatalogEntry = typeof assetCatalog.$inferSelect;
 
 /**
- * Último valor conhecido das taxas de referência do Banco Central (tabela global): CDI
- * anualizado, meta da Selic e IPCA de 12 meses, em % ao ano. O worker atualiza uma vez por
- * dia pelo SGS; se a fonte cair, a linha fica com o último valor e a data dele. São as
- * premissas padrão do simulador.
+ * Último valor conhecido das taxas de referência (tabela global): CDI ao ano, meta da Selic e
+ * IPCA de 12 meses, em %. O worker atualiza uma vez por dia pela Brapi (`/v2/macro`, só nos
+ * planos Startup e Pro); se a fonte cair ou o plano não tiver macro, a linha fica com o último
+ * valor e a data dele. São as premissas padrão do simulador.
  */
 export const referenceRates = pgTable(
   "reference_rates",
   {
     series: text("series").primaryKey(),
     valuePct: numeric("value_pct", { precision: 12, scale: 6 }).notNull(),
-    /** Data do dado no SGS (para o IPCA, o mês de referência). */
+    /** Data do dado na fonte (para o IPCA, o mês de referência). */
     referenceDate: date("reference_date", { mode: "string" }).notNull(),
     /** Última sincronização que deu certo. */
     syncedAt: timestamp("synced_at", { withTimezone: true, mode: "date" }).notNull(),

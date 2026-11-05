@@ -1,7 +1,8 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ServiceDatabase } from "@/infra/database";
-import { BcbSgsClient, BrapiClient, SGS_SERIES, isUpstreamError } from "@/integrations";
+import { BrapiClient, type BrapiMacroSeries, isUpstreamError } from "@/integrations";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { dec } from "@/shared/finance";
 import type { AssetType } from "@/shared/schemas";
 import { REFERENCE_RATE_STALE_HOURS, type ReferenceRateSeries } from "@/shared/simulations";
 import { isQuoteWindow } from "./market-ttl";
@@ -15,14 +16,30 @@ import { QuotesService } from "./quotes.service";
  */
 const MIN_CATALOG_RATIO = 0.5;
 
+interface ReferenceRateSource {
+  series: BrapiMacroSeries;
+  /** Quantos dias para trás buscar o último valor. */
+  days: number;
+  /** Converte o valor da série no que a tabela guarda (% ao ano). */
+  toAnnualPct?: (value: string) => string;
+}
+
 /**
- * Série do SGS de cada taxa de referência e quantos dias para trás buscar o último valor: o
- * CDI e a Selic saem todo dia útil; o IPCA de 12 meses sai uma vez por mês, com atraso.
+ * CDI ao ano a partir do CDI diário (% ao dia), pela convenção de 252 dias úteis:
+ * (1 + 0,050788%)^252 − 1 = 13,65%. Duas casas, como a série anual do Banco Central.
  */
-const REFERENCE_RATE_SOURCES: Record<ReferenceRateSeries, { code: number; days: number }> = {
-  cdi: { code: SGS_SERIES.CDI_ANNUALIZED, days: 30 },
-  selic_target: { code: SGS_SERIES.SELIC_TARGET, days: 30 },
-  ipca_12m: { code: SGS_SERIES.IPCA_12_MONTHS, days: 120 },
+export function annualizeDailyRate(dailyPct: string): string {
+  return dec(1).plus(dec(dailyPct).dividedBy(100)).pow(252).minus(1).times(100).toFixed(2);
+}
+
+/**
+ * Série da Brapi (`/v2/macro`) de cada taxa de referência: o CDI e a Selic saem todo dia útil; o
+ * IPCA de 12 meses sai uma vez por mês, com atraso. Até 05/11/2026 vinham do SGS do Banco Central.
+ */
+const REFERENCE_RATE_SOURCES: Record<ReferenceRateSeries, ReferenceRateSource> = {
+  cdi: { series: "cdi", days: 30, toAnnualPct: annualizeDailyRate },
+  selic_target: { series: "selic", days: 30 },
+  ipca_12m: { series: "ipca12m", days: 120 },
 };
 
 export interface ReferenceRatesSyncResult {
@@ -51,7 +68,6 @@ export class MarketJobsService {
     private readonly serviceDb: ServiceDatabase,
     private readonly repository: MarketRepository,
     private readonly brapi: BrapiClient,
-    private readonly sgs: BcbSgsClient,
     private readonly quotes: QuotesService,
     private readonly registry: QuotedSymbolsRegistry,
   ) {}
@@ -103,18 +119,24 @@ export class MarketJobsService {
   }
 
   /**
-   * Busca no SGS o último valor de cada taxa de referência e grava. Uma série que falha não
+   * Busca na Brapi o último valor de cada taxa de referência e grava. Uma série que falha não
    * para as outras e não apaga o valor salvo; se todas falharem, o job falha (e tenta de novo).
+   * Sem o módulo de macro no plano (gratuito), não busca nada: ficam os valores já salvos.
    */
   async syncReferenceRates(now = new Date()): Promise<ReferenceRatesSyncResult> {
     const today = dayKeyInSaoPaulo(now);
+    const all = Object.keys(REFERENCE_RATE_SOURCES) as ReferenceRateSeries[];
+    if (!this.brapi.capabilities.macro) {
+      this.logger.log({ plan: this.brapi.plan }, "plano da Brapi sem macro: taxas não atualizadas");
+      return { updated: [], failed: all };
+    }
     const result: ReferenceRatesSyncResult = { updated: [], failed: [] };
     for (const [series, source] of Object.entries(REFERENCE_RATE_SOURCES) as Array<
-      [ReferenceRateSeries, { code: number; days: number }]
+      [ReferenceRateSeries, ReferenceRateSource]
     >) {
       try {
-        const points = await this.sgs.getSeries(
-          source.code,
+        const points = await this.brapi.getMacroSeries(
+          source.series,
           addDaysToDayKey(today, -source.days),
           today,
         );
@@ -127,7 +149,7 @@ export class MarketJobsService {
         await this.serviceDb.db.transaction((tx) =>
           this.repository.upsertReferenceRate(tx, {
             series,
-            valuePct: last.value,
+            valuePct: source.toAnnualPct ? source.toAnnualPct(last.value) : last.value,
             referenceDate: last.date,
             syncedAt: now,
           }),
@@ -148,8 +170,12 @@ export class MarketJobsService {
     return result;
   }
 
-  /** Falta alguma taxa ou a última sincronização já passou de um dia. */
+  /**
+   * Falta alguma taxa ou a última sincronização já passou de um dia. Sem macro no plano da Brapi,
+   * nunca (não há de onde buscar).
+   */
   async referenceRatesNeedSync(now = new Date()): Promise<boolean> {
+    if (!this.brapi.capabilities.macro) return false;
     const rates = await this.serviceDb.db.transaction((tx) =>
       this.repository.listReferenceRates(tx),
     );

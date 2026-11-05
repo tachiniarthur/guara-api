@@ -4,7 +4,7 @@
 
 O Guará é um app de finanças pessoais para o Brasil: contas via Open Finance, gastos, tetos de
 gasto, investimentos, alertas de preço, simulador, metas e assistentes de IA. A `guara-api` é o
-único back-end. Web (Next.js) e mobile (Expo) só falam com ela; Malvo, Brapi, Claude, FIPE,
+único back-end. Web (Next.js) e mobile (Expo) só falam com ela; Malvo, Brapi, Claude,
 Expo Push e Resend são chamados apenas daqui.
 
 Stack: NestJS 11 + TypeScript strict (CommonJS), Supabase (Postgres, Auth, Storage), Drizzle ORM
@@ -133,8 +133,8 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Fila de exemplo: `system`, job `ping`.
 - Fila `market`: `sync-asset-catalog` (todo dia às 7h de SP), `refresh-quotes` (no intervalo
   de atualização do plano da Brapi) e `sync-reference-rates` (CDI, Selic meta e IPCA 12 meses
-  do SGS para `reference_rates`, às 9h30 de SP e na subida se faltar taxa ou ela tiver mais de
-  24 h). Jobs recorrentes são agendados na subida do worker com
+  da Brapi, `/v2/macro`, para `reference_rates`, às 9h30 de SP e na subida se faltar taxa ou ela
+  tiver mais de 24 h; só nos planos Startup e Pro, que têm o módulo de macro). Jobs recorrentes são agendados na subida do worker com
   `upsertJobScheduler` (idempotente) e desligados com `SCHEDULER_ENABLED=false`.
 - Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
   `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
@@ -143,8 +143,8 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
   pelo sync depois de gravar lançamentos (e pelo seed de desenvolvimento); os detectores de
   gastos (assinaturas, tetos, fora do padrão) rodam todos no `SpendingProcessor`, o único
   consumidor dela (um job só chega a um processor da fila).
-- Fila `belongings`: `refresh-fipe-values` (dia 3 de cada mês, às 6h de SP; valor dos veículos
-  pela tabela FIPE do mês).
+- Fila `belongings`: sem jobs. Na subida, o worker apaga o agendamento antigo da tabela FIPE
+  (`refresh-fipe-values`), removida em 05/11/2026.
 - Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
   `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
@@ -214,8 +214,8 @@ abaixo). O andamento fase a fase está em
 | `dashboard`        | agregados da tela inicial                                 |
 | `reports`          | relatórios                                                |
 | `investments`      | carteira de investimentos                                 |
-| `belongings`       | bens (veículos via FIPE, imóveis etc.)                    |
-| `market`           | cotações e dados de mercado (Brapi; CDI pelo SGS do BCB)  |
+| `belongings`       | bens (imóveis e veículos, valor informado pela pessoa)    |
+| `market`           | cotações e dados de mercado (Brapi, inclusive o CDI)      |
 | `price-alerts`     | alertas de preço                                          |
 | `simulations`      | simulador                                                 |
 | `goals`            | metas                                                     |

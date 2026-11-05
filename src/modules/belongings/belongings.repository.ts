@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, eq, gt, sql } from "drizzle-orm";
+import { and, asc, eq, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
 const { belongings } = schema;
@@ -9,17 +9,6 @@ export type NewBelonging = Omit<
   typeof belongings.$inferInsert,
   "id" | "userId" | "createdAt" | "updatedAt"
 >;
-
-/** Veículo com valor pela FIPE, como o job mensal precisa. */
-export interface FipeVehicleRow {
-  id: string;
-  userId: string;
-  vehicleType: string;
-  fipeCode: string;
-  yearCode: string;
-  valueCents: number;
-  fipeReference: string | null;
-}
 
 /** SQL dos bens. Todo método filtra por `userId` explicitamente, além do RLS. */
 @Injectable()
@@ -87,60 +76,5 @@ export class BelongingsRepository {
       valueCents: Number(row?.value ?? 0),
       debtCents: Number(row?.debt ?? 0),
     };
-  }
-
-  /**
-   * Worker (conexão de serviço): uma página dos veículos com valor pela FIPE, de todos os
-   * usuários, em ordem de id. A atualização de cada um filtra pelo `user_id` dele.
-   */
-  async fipeVehiclesPage(
-    db: DbExecutor,
-    afterId: string | null,
-    limit: number,
-  ): Promise<FipeVehicleRow[]> {
-    const rows = await db
-      .select({
-        id: belongings.id,
-        userId: belongings.userId,
-        vehicleType: belongings.fipeVehicleType,
-        fipeCode: belongings.fipeCode,
-        yearCode: belongings.fipeYearCode,
-        valueCents: belongings.valueCents,
-        fipeReference: belongings.fipeReference,
-      })
-      .from(belongings)
-      .where(
-        and(eq(belongings.valueSource, "fipe"), afterId ? gt(belongings.id, afterId) : undefined),
-      )
-      .orderBy(asc(belongings.id))
-      .limit(limit);
-    // A constraint garante as três colunas quando o valor é da FIPE.
-    return rows.map((row) => ({
-      ...row,
-      vehicleType: row.vehicleType!,
-      fipeCode: row.fipeCode!,
-      yearCode: row.yearCode!,
-    }));
-  }
-
-  /** Worker: grava o valor novo da FIPE, só se o bem ainda estiver na FIPE. */
-  async setFipeValue(
-    db: DbExecutor,
-    userId: string,
-    id: string,
-    value: { valueCents: number; valueDate: string; fipeReference: string },
-  ): Promise<boolean> {
-    const rows = await db
-      .update(belongings)
-      .set(value)
-      .where(
-        and(
-          eq(belongings.userId, userId),
-          eq(belongings.id, id),
-          eq(belongings.valueSource, "fipe"),
-        ),
-      )
-      .returning({ id: belongings.id });
-    return rows.length > 0;
   }
 }

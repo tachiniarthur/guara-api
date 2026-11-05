@@ -1,0 +1,36 @@
+{
+  "results": [
+    {
+      "series": {
+        "slug": "cdi",
+        "name": "CDI",
+        "description": "CDI",
+        "unit": "percentPerDay",
+        "frequency": "daily",
+        "category": "interestRate",
+        "startDate": "1986-03-06"
+      },
+      "observations": [
+        {
+          "date": "2026-10-14",
+          "value": 0.050788
+        },
+        {
+          "date": "2026-10-15",
+          "value": 0.050788
+        },
+        {
+          "date": "2026-10-16",
+          "value": 0.050788
+        },
+        {
+          "date": "2026-10-19",
+          "value": 0.050788
+        }
+      ]
+    }
+  ],
+  "warnings": [],
+  "requestedAt": "2026-10-22T13:00:00.000Z",
+  "took": 9
+}

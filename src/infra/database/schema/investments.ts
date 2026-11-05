@@ -181,8 +181,8 @@ export const portfolioSnapshots = pgTable(
 ).enableRLS();
 
 /**
- * Bens: imóveis (valor e saldo devedor informados) e veículos (valor pela tabela FIPE, ou
- * informado quando o veículo não está na tabela). Entram no patrimônio total, nunca na
+ * Bens: imóveis e veículos, sempre pelo valor que a pessoa informa (sem tabela de preços, decisão
+ * de 05/11/2026), com o saldo devedor quando financiados. Entram no patrimônio total, nunca na
  * alocação do perfil.
  */
 export const belongings = pgTable(
@@ -194,29 +194,14 @@ export const belongings = pgTable(
     name: text("name").notNull(),
     valueCents: cents("value_cents").notNull(),
     valueDate: day("value_date").notNull(),
-    valueSource: text("value_source").notNull(),
     debtCents: cents("debt_cents"),
-    fipeVehicleType: text("fipe_vehicle_type"),
-    fipeCode: text("fipe_code"),
-    fipeYearCode: text("fipe_year_code"),
-    fipeReference: text("fipe_reference"),
     ...timestamps,
   },
   (t) => [
     index("belongings_user_id_idx").on(t.userId),
     check("belongings_kind_check", sql`${t.kind} in ('real_estate', 'vehicle')`),
-    check("belongings_value_source_check", sql`${t.valueSource} in ('manual', 'fipe')`),
     check("belongings_value_check", sql`${t.valueCents} >= 0`),
     check("belongings_debt_check", sql`${t.debtCents} >= 0`),
-    check(
-      "belongings_fipe_check",
-      sql`(${t.valueSource} = 'fipe') = (${t.fipeCode} is not null and ${t.fipeYearCode} is not null and ${t.fipeVehicleType} is not null)`,
-    ),
-    check("belongings_fipe_kind_check", sql`${t.valueSource} = 'manual' or ${t.kind} = 'vehicle'`),
-    check(
-      "belongings_fipe_vehicle_type_check",
-      sql`${t.fipeVehicleType} in ('cars', 'motorcycles', 'trucks')`,
-    ),
     ...ownerPolicies("belongings", t.userId),
   ],
 ).enableRLS();
