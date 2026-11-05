@@ -68,6 +68,20 @@ export class LoginService {
     return rows[0]?.email ?? null;
   }
 
+  /**
+   * O gateway do Supabase responde 401 com `sb-error-code: UNAUTHORIZED_INVALID_API_KEY` (e a
+   * mensagem "Invalid API key") quando a chave não vale para o projeto; o Auth em si nunca vê o pedido.
+   */
+  private async rejectedApiKey(response: Response): Promise<boolean> {
+    if (response.status !== 401 && response.status !== 403) return false;
+    if (response.headers.get("sb-error-code")?.includes("API_KEY")) return true;
+    const body = (await response
+      .clone()
+      .json()
+      .catch(() => null)) as { message?: unknown } | null;
+    return body?.message === "Invalid API key";
+  }
+
   private async passwordGrant(email: string, password: string): Promise<LoginResponse> {
     const base = this.config.get("SUPABASE_URL").replace(/\/$/, "");
     const key = this.config.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -87,6 +101,15 @@ export class LoginService {
     if (response.status === 429) throw AppException.rateLimited();
     if (response.status >= 500) {
       this.logger.error({ status: response.status }, "Supabase Auth falhou no login");
+      throw AppException.upstreamUnavailable("Não conseguimos entrar agora. Tente de novo.");
+    }
+    // Chave da API recusada pelo gateway do Supabase (secret key errada no deploy): é erro de
+    // configuração, não de senha. Sem isto, todo login virava "senha incorreta" e escondia o motivo.
+    if (await this.rejectedApiKey(response)) {
+      this.logger.error(
+        { status: response.status },
+        "Supabase recusou a SUPABASE_SERVICE_ROLE_KEY no login (chave inválida ou de outro projeto)",
+      );
       throw AppException.upstreamUnavailable("Não conseguimos entrar agora. Tente de novo.");
     }
     // 400/401/422: senha errada, e-mail sem conta ou não confirmado. Tudo vira a mesma resposta.

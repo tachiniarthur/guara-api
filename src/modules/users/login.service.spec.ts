@@ -84,6 +84,26 @@ describe("LoginService", () => {
     }
   });
 
+  it("chave da API recusada pelo gateway vira UPSTREAM_UNAVAILABLE, não senha errada", async () => {
+    const { service } = setup();
+    fetchMock.mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: "Invalid API key" }), {
+        status: 401,
+        headers: {
+          "content-type": "application/json",
+          "sb-error-code": "UNAUTHORIZED_INVALID_API_KEY",
+        },
+      }),
+    );
+    await expect(
+      service.login({ identifier: "ana@exemplo.com", password: "x" }, "7.7.7.7"),
+    ).rejects.toMatchObject({ code: ErrorCode.UPSTREAM_UNAVAILABLE });
+    fetchMock.mockResolvedValueOnce(reply(401, { message: "Invalid API key" }));
+    await expect(
+      service.login({ identifier: "ana@exemplo.com", password: "x" }, "7.7.7.8"),
+    ).rejects.toMatchObject({ code: ErrorCode.UPSTREAM_UNAVAILABLE });
+  });
+
   it("Supabase fora do ar vira UPSTREAM_UNAVAILABLE, não credencial errada", async () => {
     const { service } = setup();
     fetchMock.mockResolvedValueOnce(reply(503));
