@@ -23,11 +23,14 @@ const cents = (name: string) => bigint(name, { mode: "number" });
 const day = (name: string) => date(name, { mode: "string" });
 
 /**
- * Posições de investimento. Por enquanto só cadastro manual; `source`/`external_id` deixam o
- * modelo pronto para o Open Finance (Malvo), cuja regra de duplicidade fica para depois.
+ * Posições de investimento: cadastro manual ou Open Finance (`source = 'malvo'`).
  *
- * Valor atual: com `symbol`, a cotação do catálogo; sem cotação, `manual_value_cents` com a
- * data informada pelo usuário. Instrumentos, classes e riscos válidos em `shared/portfolio`.
+ * Valor atual: com `symbol`, a cotação do catálogo; sem cotação, o valor de mercado que a
+ * instituição informou (`market_value_cents`, Open Finance) ou `manual_value_cents` com a data
+ * informada pelo usuário. Instrumentos, classes e riscos válidos em `shared/portfolio`.
+ *
+ * Renda fixa do Open Finance vem sem quantidade: entra como 1 unidade ao custo aplicado
+ * (`quantity = 1`, `average_price_cents = cost_cents`), e o valor vem de `market_value_cents`.
  */
 export const investmentPositions = pgTable(
   "investment_positions",
@@ -43,6 +46,25 @@ export const investmentPositions = pgTable(
     averagePriceCents: cents("average_price_cents").notNull(),
     manualValueCents: cents("manual_value_cents"),
     manualValueDate: day("manual_value_date"),
+    /** Valor de mercado (saldo líquido) informado pela instituição e o dia dele. */
+    marketValueCents: cents("market_value_cents"),
+    marketValueOn: day("market_value_on"),
+    /** Custo total aplicado, exato (o preço médio em centavos arredonda cotas com muitas casas). */
+    costCents: cents("cost_cents"),
+    /** Valor da cota ou unidade como veio, com até 10 casas (fundos e cripto abaixo de 1 centavo). */
+    unitPrice: numeric("unit_price", { precision: 28, scale: 10 }),
+    /** Renda fixa: taxa em % (110 = 110% do CDI) sobre `rate_index`, ou taxa prefixada ao ano. */
+    ratePct: numeric("rate_pct", { precision: 12, scale: 6 }),
+    rateIndex: text("rate_index"),
+    fixedAnnualRatePct: numeric("fixed_annual_rate_pct", { precision: 12, scale: 6 }),
+    issuer: text("issuer"),
+    issuedOn: day("issued_on"),
+    purchasedOn: day("purchased_on"),
+    /** Vencimento (renda fixa). */
+    maturesOn: day("matures_on"),
+    /** Tipo e subtipo como o Malvo mandou (`FIXED_INCOME`/`CDB`). */
+    providerType: text("provider_type"),
+    providerSubtype: text("provider_subtype"),
     country: text("country"),
     source: text("source").notNull().default("manual"),
     externalId: text("external_id"),
@@ -79,12 +101,25 @@ export const investmentPositions = pgTable(
       sql`(${t.manualValueCents} is null) = (${t.manualValueDate} is null) and (${t.manualValueCents} is null or ${t.manualValueCents} >= 0)`,
     ),
     check("investment_positions_country_check", sql`${t.country} ~ '^[A-Z]{2}$'`),
+    check(
+      "investment_positions_market_value_check",
+      sql`(${t.marketValueCents} is null) = (${t.marketValueOn} is null) and (${t.marketValueCents} is null or ${t.marketValueCents} >= 0)`,
+    ),
+    check(
+      "investment_positions_cost_check",
+      sql`(${t.costCents} is null or ${t.costCents} >= 0) and (${t.unitPrice} is null or ${t.unitPrice} >= 0)`,
+    ),
+    check(
+      "investment_positions_rate_index_check",
+      sql`${t.rateIndex} in ('cdi', 'selic', 'ipca', 'igpm', 'prefixed', 'other')`,
+    ),
     ...ownerPolicies("investment_positions", t.userId),
   ],
 ).enableRLS();
 
 /**
- * Aportes e resgates de uma posição (evento: só inserção). O aporte do ano é a soma dos
+ * Movimentações de uma posição (evento: só inserção): aporte, resgate e, do Open Finance,
+ * amortização, juros creditados, imposto retido e portabilidade. O aporte do ano é a soma dos
  * aportes; corrigir a posição pelo PATCH não grava evento.
  */
 export const investmentMovements = pgTable(
@@ -99,12 +134,18 @@ export const investmentMovements = pgTable(
     amountCents: cents("amount_cents").notNull(),
     quantity: numeric("quantity", { precision: 28, scale: 8 }),
     occurredOn: day("occurred_on").notNull(),
+    /** Id da movimentação no provedor (só Open Finance): o sync não duplica. */
+    externalId: text("external_id"),
     ...createdAtOnly,
   },
   (t) => [
     index("investment_movements_user_id_occurred_on_idx").on(t.userId, t.occurredOn),
     index("investment_movements_position_id_idx").on(t.positionId),
-    check("investment_movements_kind_check", sql`${t.kind} in ('contribution', 'redemption')`),
+    unique("investment_movements_position_external_id_key").on(t.positionId, t.externalId),
+    check(
+      "investment_movements_kind_check",
+      sql`${t.kind} in ('contribution', 'redemption', 'amortization', 'interest', 'tax', 'transfer')`,
+    ),
     check("investment_movements_amount_check", sql`${t.amountCents} > 0`),
     check("investment_movements_quantity_check", sql`${t.quantity} > 0`),
     ...ownerPolicies("investment_movements", t.userId),

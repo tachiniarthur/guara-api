@@ -24,10 +24,16 @@ const TEXT_IDS: Record<string, string> = {
   "bank_connections.provider_item_id": "id da conexão no Malvo",
   "transactions.provider_transaction_id": "id do lançamento no Malvo",
   "investment_positions.external_id": "id da posição na instituição",
+  "investment_movements.external_id": "id da movimentação no Malvo",
+  "card_bills.provider_bill_id": "id da fatura no Malvo",
+  "transactions.provider_category_id": "id de 8 dígitos da categoria no Malvo",
+  "provider_categories.provider_category_id": "id de 8 dígitos da categoria no Malvo",
+  "provider_categories.parent_provider_category_id": "id de 8 dígitos da categoria pai no Malvo",
+  "provider_categories.category_id": "slug da categoria do Guará",
 };
 
 /** Valores em maiúsculo de propósito: padrões externos (ISO), não nomes nossos. */
-const UPPERCASE_PATTERNS = new Set(["^[A-Z]{2}$"]);
+const UPPERCASE_PATTERNS = new Set(["^[A-Z]{2}$", "^[A-Z]{3}$"]);
 
 const tables = (Object.values(schema) as unknown[])
   .filter((value): value is PgTable => value instanceof PgTable)

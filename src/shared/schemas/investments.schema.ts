@@ -100,7 +100,10 @@ export const positionSchema = z.object({
   costCents: z.number().int(),
   priceCents: z.number().int().nullable().describe("Cotação atual (só ativos com ticker)"),
   valueCents: z.number().int().nullable().describe("null: sem cotação e sem valor informado"),
-  valuationSource: z.enum(["quote", "manual"]).nullable(),
+  valuationSource: z
+    .enum(["quote", "institution", "manual"])
+    .nullable()
+    .describe("Cotação do catálogo, valor informado pela instituição (Open Finance) ou manual"),
   valuedOn: day.nullable().describe("Data da cotação ou do valor informado"),
   manualValueCents: z.number().int().nullable(),
   manualValueDate: day.nullable(),

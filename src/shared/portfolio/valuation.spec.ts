@@ -20,6 +20,29 @@ const position = (overrides: Partial<PositionForValuation>): PositionForValuatio
 });
 
 describe("valuation", () => {
+  it("sem cotação, usa o valor informado pela instituição antes do valor manual", () => {
+    const result = valuePortfolio(
+      [
+        position({
+          id: "cdb",
+          assetClass: "fixed_income",
+          quantity: "1",
+          averagePriceCents: 100000,
+          marketValueCents: 112345,
+          marketValueOn: "2026-11-04",
+          manualValueCents: 110000,
+          manualValueDate: "2026-10-01",
+        }),
+      ],
+      new Map(),
+    );
+    expect(result.positions[0]).toMatchObject({
+      valueCents: 112345,
+      valuationSource: "institution",
+      valuedOn: "2026-11-04",
+    });
+  });
+
   it("custo é quantidade × preço médio, arredondado para centavos", () => {
     expect(costOf({ quantity: "0.33333333", averagePriceCents: 100 })).toBe(33);
     expect(costOf({ quantity: "2.5", averagePriceCents: 1999 })).toBe(4998);

@@ -89,6 +89,8 @@ export class PortfolioSnapshotService {
         symbol: row.symbol,
         manualValueCents: row.manualValueCents,
         manualValueDate: row.manualValueDate,
+        marketValueCents: row.marketValueCents,
+        marketValueOn: row.marketValueOn,
         country: row.country,
       })),
       quotes,

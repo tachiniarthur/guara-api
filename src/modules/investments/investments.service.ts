@@ -25,6 +25,7 @@ import {
   applyMovement,
   compareAllocation,
   exceedsAmountLimit,
+  flowSign,
   isManualValueStale,
   portfolioEvolution,
   previewWarnings,
@@ -49,6 +50,7 @@ import {
   type MovementRow,
   type NewPosition,
   InvestmentsRepository,
+  NO_PROVIDER_DETAILS,
   type PositionRow,
 } from "./investments.repository";
 
@@ -84,6 +86,8 @@ function forValuation(row: PositionRow): PositionForValuation {
     symbol: row.symbol,
     manualValueCents: row.manualValueCents,
     manualValueDate: row.manualValueDate,
+    marketValueCents: row.marketValueCents,
+    marketValueOn: row.marketValueOn,
     country: row.country,
   };
 }
@@ -270,6 +274,7 @@ export class InvestmentsService {
     const today = dayKeyInSaoPaulo(now);
     const draft: PositionRow = {
       ...values,
+      ...NO_PROVIDER_DETAILS,
       id: "00000000-0000-0000-0000-000000000000",
       userId,
       symbol: values.symbol ?? null,
@@ -373,10 +378,9 @@ export class InvestmentsService {
       ),
       this.market.cdiDailySince(start, now),
     ]);
-    const flows: CashFlow[] = movements.map((m) => ({
-      date: m.occurredOn,
-      amountCents: m.kind === "contribution" ? m.amountCents : -m.amountCents,
-    }));
+    const flows: CashFlow[] = movements
+      .filter((m) => flowSign(m.kind) !== 0)
+      .map((m) => ({ date: m.occurredOn, amountCents: flowSign(m.kind) * m.amountCents }));
     const evolution = portfolioEvolution(points, flows, cdi);
     const last = evolution[evolution.length - 1]!;
     return {

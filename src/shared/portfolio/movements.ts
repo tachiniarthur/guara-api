@@ -16,6 +16,21 @@ import { dec } from "../finance/decimal";
 export type MovementKind = "contribution" | "redemption";
 export const MOVEMENT_KINDS = ["contribution", "redemption"] as const;
 
+/** Tipos que só o Open Finance traz (Malvo: AMORTIZATION, INTEREST, TAX, TRANSFER). */
+export const PROVIDER_MOVEMENT_KINDS = ["amortization", "interest", "tax", "transfer"] as const;
+export type StoredMovementKind = MovementKind | (typeof PROVIDER_MOVEMENT_KINDS)[number];
+
+/**
+ * Sentido do dinheiro na carteira, para a rentabilidade: aporte entra (+1); resgate, amortização e
+ * juros pagos para a conta saem (−1). Imposto retido e portabilidade não são fluxo externo (0): o
+ * efeito deles já aparece no valor da posição.
+ */
+export function flowSign(kind: string): 1 | -1 | 0 {
+  if (kind === "contribution") return 1;
+  if (kind === "redemption" || kind === "amortization" || kind === "interest") return -1;
+  return 0;
+}
+
 export interface PositionState {
   quantity: string;
   averagePriceCents: number;

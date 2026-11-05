@@ -1,4 +1,4 @@
-import { applyMovement, type PositionState } from "./movements";
+import { applyMovement, flowSign, type PositionState } from "./movements";
 
 const stock: PositionState = {
   quantity: "100",
@@ -105,5 +105,13 @@ describe("applyMovement", () => {
       occurredOn: "2026-09-01",
     });
     expect(result.ok && result.position.manualValueDate).toBe("2026-09-30");
+  });
+});
+
+describe("flowSign", () => {
+  it("aporte entra, resgate, amortização e juros pagos saem; imposto e portabilidade não são fluxo", () => {
+    expect(
+      ["contribution", "redemption", "amortization", "interest", "tax", "transfer"].map(flowSign),
+    ).toEqual([1, -1, -1, -1, 0, 0]);
   });
 });

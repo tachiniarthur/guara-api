@@ -5,6 +5,23 @@ import { type DbExecutor, schema } from "@/infra/database";
 const { investmentPositions, investmentMovements, portfolioSnapshots } = schema;
 
 export type PositionRow = typeof investmentPositions.$inferSelect;
+
+/** Campos que só o Open Finance preenche: vazios numa posição cadastrada à mão. */
+export const NO_PROVIDER_DETAILS = {
+  marketValueCents: null,
+  marketValueOn: null,
+  costCents: null,
+  unitPrice: null,
+  ratePct: null,
+  rateIndex: null,
+  fixedAnnualRatePct: null,
+  issuer: null,
+  issuedOn: null,
+  purchasedOn: null,
+  maturesOn: null,
+  providerType: null,
+  providerSubtype: null,
+} satisfies Partial<PositionRow>;
 export type NewPosition = Omit<
   typeof investmentPositions.$inferInsert,
   "id" | "userId" | "createdAt" | "updatedAt"

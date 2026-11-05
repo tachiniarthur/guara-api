@@ -5,6 +5,7 @@ import {
   check,
   index,
   pgTable,
+  primaryKey,
   smallint,
   text,
   unique,
@@ -38,6 +39,37 @@ export const categories = pgTable(
 ).enableRLS();
 
 export type CategoryRow = typeof categories.$inferSelect;
+
+/**
+ * Catálogo de categorias de um provedor (Malvo: ids de 8 dígitos, `05000000` = Transfers) e a
+ * categoria do Guará equivalente. O worker preenche o catálogo pelo `GET /categories` do Malvo;
+ * `category_id` nulo = ainda sem equivalência (vale a do pai, `XX000000`, ou as palavras-chave).
+ * Tabela global: só migração e worker escrevem.
+ */
+export const providerCategories = pgTable(
+  "provider_categories",
+  {
+    provider: text("provider").notNull(),
+    providerCategoryId: text("provider_category_id").notNull(),
+    parentProviderCategoryId: text("parent_provider_category_id"),
+    /** Nome como o provedor mandou (inglês no Malvo). */
+    name: text("name").notNull(),
+    categoryId: text("category_id").references(() => categories.id),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ columns: [t.provider, t.providerCategoryId] }),
+    index("provider_categories_category_id_idx").on(t.categoryId),
+    check("provider_categories_provider_check", sql`${t.provider} in ('malvo')`),
+    check(
+      "provider_categories_id_check",
+      sql`${t.providerCategoryId} ~ '^[0-9]{8}$' and (${t.parentProviderCategoryId} is null or ${t.parentProviderCategoryId} ~ '^[0-9]{8}$')`,
+    ),
+    globalReadPolicy("provider_categories"),
+  ],
+).enableRLS();
+
+export type ProviderCategoryRow = typeof providerCategories.$inferSelect;
 
 /**
  * Regras de categorização do usuário ("aplicar aos próximos"): casam pelo estabelecimento

@@ -1,7 +1,11 @@
 import type { ServiceDatabase } from "@/infra/database";
 import type { BelongingsTotals } from "@/modules/belongings/belongings-totals.service";
 import type { QuotesService } from "@/modules/market/quotes.service";
-import type { InvestmentsRepository, PositionRow } from "./investments.repository";
+import {
+  type InvestmentsRepository,
+  NO_PROVIDER_DETAILS,
+  type PositionRow,
+} from "./investments.repository";
 import { PortfolioSnapshotService } from "./portfolio-snapshot.service";
 
 const NOW = new Date("2026-10-21T00:00:00Z"); // 21h de 20/10 em São Paulo
@@ -21,6 +25,7 @@ const position = (userId: string, overrides: Partial<PositionRow> = {}): Positio
   country: "BR",
   source: "manual",
   externalId: null,
+  ...NO_PROVIDER_DETAILS,
   createdAt: NOW,
   updatedAt: NOW,
   ...overrides,

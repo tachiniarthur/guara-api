@@ -23,6 +23,9 @@ export interface PositionForValuation {
   manualValueCents: number | null;
   /** "YYYY-MM-DD". */
   manualValueDate: string | null;
+  /** Valor de mercado informado pela instituição (Open Finance) e o dia dele. */
+  marketValueCents?: number | null;
+  marketValueOn?: string | null;
   country: string | null;
 }
 
@@ -32,7 +35,8 @@ export interface QuoteForValuation {
   quotedOn: string | null;
 }
 
-export type ValuationSource = "quote" | "manual";
+/** Cotação do catálogo, valor informado pela instituição (Open Finance) ou valor manual. */
+export type ValuationSource = "quote" | "institution" | "manual";
 
 export interface ValuedPosition {
   id: string;
@@ -93,6 +97,10 @@ export function valuePosition(
     valueCents = roundToCents(dec(position.quantity).times(quote.priceCents).dividedBy(100));
     valuationSource = "quote";
     valuedOn = quote.quotedOn;
+  } else if (position.marketValueCents != null && position.marketValueOn != null) {
+    valueCents = position.marketValueCents;
+    valuationSource = "institution";
+    valuedOn = position.marketValueOn;
   } else if (position.manualValueCents !== null) {
     valueCents = position.manualValueCents;
     valuationSource = "manual";
