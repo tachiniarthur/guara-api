@@ -6,6 +6,7 @@ export * from "./budgets.schema";
 export * from "./categories.schema";
 export * from "./chat.schema";
 export * from "./dashboard.schema";
+export * from "./demo-data.schema";
 export * from "./goals.schema";
 export * from "./health.schema";
 export * from "./insights.schema";

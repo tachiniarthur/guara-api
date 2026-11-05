@@ -72,6 +72,14 @@ export class DevSeedService {
 
   async seedUser(userId: string, now = new Date()): Promise<DevSeedResult> {
     this.assertLocal();
+    return this.writeBanking(userId, now);
+  }
+
+  /**
+   * Grava a conexão, as contas e os lançamentos, sem a checagem de ambiente local. Quem chama
+   * garante o ambiente: o `seedUser` (local) ou os dados de exemplo (`ALLOW_DEMO_DATA`).
+   */
+  async writeBanking(userId: string, now = new Date()): Promise<DevSeedResult> {
     const data = generateDevSeed(dayKeyInSaoPaulo(now));
 
     const result = await this.serviceDb.db.transaction(async (tx) => {

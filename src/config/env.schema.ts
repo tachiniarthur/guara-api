@@ -78,6 +78,9 @@ export const envSchema = z
     // true: `POST /v1/me/plan` ativa o plano escolhido sem pagamento. Só no ambiente de teste,
     // enquanto a compra pela loja não existe. Em produção, false.
     ALLOW_PLAN_SELF_SERVICE: booleanFlag.default(false),
+    // true: `POST /v1/me/demo-data` grava dados de exemplo na conta de quem está logado. Só no
+    // ambiente de teste, enquanto o Open Finance e as cotações pagas não estão ligados.
+    ALLOW_DEMO_DATA: booleanFlag.default(false),
     ANTHROPIC_API_KEY: optionalString,
     // Modelos dos assistentes: a Capivara só conversa e encaminha (modelo menor); Pacu,
     // Caramelo e Onça consultam dados com tools.
