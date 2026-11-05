@@ -34,6 +34,25 @@ export const spendingMonthQuerySchema = z.object({
 });
 export type SpendingMonthQuery = z.output<typeof spendingMonthQuerySchema>;
 
+/** `GET /v1/insights/spending/daily`: entradas e saídas de cada dia do mês, para o gráfico. */
+export const spendingDailyResponseSchema = z.object({
+  hasAccounts: z.boolean(),
+  month,
+  daysInMonth: z.number().int(),
+  /** Último dia com dado: hoje no mês atual, o último dia num mês fechado. */
+  throughDay: z.number().int(),
+  days: z
+    .array(
+      z.object({
+        day: z.number().int().describe("1 a 31"),
+        incomeCents: cents,
+        spentCents: cents.describe("Gasto do dia menos estornos (pode ser negativo)"),
+      }),
+    )
+    .describe("Do dia 1 até `throughDay`, um por dia (zerado sem lançamento). Vazio sem conta"),
+});
+export type SpendingDailyResponse = z.output<typeof spendingDailyResponseSchema>;
+
 /** `GET /v1/insights/spending`: para onde foi o dinheiro no mês. */
 export const spendingSummaryResponseSchema = z.object({
   month,

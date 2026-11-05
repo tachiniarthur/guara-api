@@ -105,6 +105,31 @@ describe("análises de gastos (e2e)", () => {
     }
   });
 
+  it("série diária: soma dos dias = resumo do mês; mês fechado vai até o último dia", async () => {
+    const empty = await get(await tokenFor(await users.create()), "/v1/insights/spending/daily");
+    expect(empty.status).toBe(200);
+    expect(empty.body).toMatchObject({ hasAccounts: false, month, days: [] });
+
+    const userId = await users.create();
+    await seeder.seed(userId);
+    const token = await tokenFor(userId);
+    for (const target of [month, addMonthsToDayKey(`${month}-01`, -1).slice(0, 7)]) {
+      const daily = await get(token, `/v1/insights/spending/daily?month=${target}`).expect(200);
+      const summary = await get(token, `/v1/insights/spending?month=${target}`).expect(200);
+      const days = daily.body.days as Array<{
+        day: number;
+        incomeCents: number;
+        spentCents: number;
+      }>;
+      expect(days.map((item) => item.day)).toEqual(
+        Array.from({ length: daily.body.throughDay }, (_, index) => index + 1),
+      );
+      expect(days.reduce((sum, item) => sum + item.spentCents, 0)).toBe(summary.body.spentCents);
+      expect(days.reduce((sum, item) => sum + item.incomeCents, 0)).toBe(summary.body.incomeCents);
+      if (target !== month) expect(daily.body.throughDay).toBe(daily.body.daysInMonth);
+    }
+  });
+
   it("lançamentos de uma categoria (com as subcategorias), paginados, e os sem categoria", async () => {
     const userId = await users.create();
     await seeder.seed(userId);

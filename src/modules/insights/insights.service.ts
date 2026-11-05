@@ -13,6 +13,7 @@ import type {
   Category,
   SpendingCategoryQuery,
   SpendingCategoryResponse,
+  SpendingDailyResponse,
   SpendingMonthlyResponse,
   SpendingSummaryResponse,
   SpendingTransaction,
@@ -220,6 +221,32 @@ export class InsightsService {
           balanceCents: row.incomeCents - row.spentCents,
         })),
       };
+    });
+  }
+
+  /** Entradas e saídas de cada dia do mês (do dia 1 até hoje, ou o mês inteiro se fechado). */
+  async daily(userId: string, month?: string, now = new Date()): Promise<SpendingDailyResponse> {
+    const today = dayKeyInSaoPaulo(now);
+    const target = this.validMonth(month, today);
+    const range = monthRange(target, today);
+    const daysInMonth = Number(addDaysToDayKey(addMonthsToDayKey(range.from, 1), -1).slice(8));
+    const throughDay = Number(range.to.slice(8));
+    return this.database.withUser(userId, async (tx) => {
+      if (!(await this.accounts.balances(tx, userId))) {
+        return { hasAccounts: false, month: target, daysInMonth, throughDay, days: [] };
+      }
+      const days = Array.from({ length: throughDay }, (_, index) => ({
+        day: index + 1,
+        incomeCents: 0,
+        spentCents: 0,
+      }));
+      for (const item of await this.allItems(tx, userId, range)) {
+        const entry = days[Number(item.occurredOn.slice(8)) - 1];
+        if (!entry) continue;
+        entry.incomeCents += incomeEffect(item);
+        entry.spentCents += spendingEffect(item);
+      }
+      return { hasAccounts: true, month: target, daysInMonth, throughDay, days };
     });
   }
 
