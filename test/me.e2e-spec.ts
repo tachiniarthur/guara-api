@@ -49,6 +49,7 @@ describe("/v1/me (e2e)", () => {
         displayName: null,
         avatarUrl: null,
         cpfMasked: null,
+        phone: null,
         createdAt: expect.any(String),
         updatedAt: expect.any(String),
       });
