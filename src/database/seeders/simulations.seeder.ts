@@ -8,7 +8,7 @@ import type { Seeder } from "./seeder";
  */
 export const SimulationsSeeder: Seeder = {
   name: "SimulationsSeeder",
-  async run({ app, userId, now, portfolio, log }) {
+  async run({ app, userId, now, data: { portfolio }, log }) {
     const service = app.get(SimulationsService, { strict: false });
     const invested = portfolio.positions.reduce((sum, item) => sum + item.manualValueCents, 0);
     let saved = 0;

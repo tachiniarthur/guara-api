@@ -16,7 +16,7 @@ const roundLimit = (cents: number) => Math.max(Math.floor(cents / 5_000) * 5_000
  */
 export const BudgetsSeeder: Seeder = {
   name: "BudgetsSeeder",
-  async run({ db, userId, today, portfolio, log }) {
+  async run({ db, userId, today, data: { portfolio }, log }) {
     const from = `${addMonthsToDayKey(today, -3).slice(0, 7)}-01`;
     const until = `${today.slice(0, 7)}-01`;
     const top = sql<string>`coalesce(${categories.parentId}, ${categories.id})`;

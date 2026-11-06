@@ -11,14 +11,14 @@ const { goalPositions, goals, investmentPositions, simulations } = schema;
  */
 export const GoalsSeeder: Seeder = {
   name: "GoalsSeeder",
-  async run({ db, userId, today, portfolio, log }) {
+  async run({ db, userId, today, data: { portfolio }, log }) {
     const keyToName = new Map(portfolio.positions.map((p) => [p.key, p.name]));
     for (const goal of portfolio.goals) {
       const [simulation] = goal.simulation
         ? await db
             .select({ id: simulations.id })
             .from(simulations)
-            .where(and(eq(simulations.userId, userId), eq(simulations.name, goal.name)))
+            .where(and(eq(simulations.userId, userId), eq(simulations.name, goal.simulation)))
             .limit(1)
         : [];
       const linked =

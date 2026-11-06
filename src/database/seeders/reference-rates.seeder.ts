@@ -7,7 +7,7 @@ import type { Seeder } from "./seeder";
  */
 export const ReferenceRatesSeeder: Seeder = {
   name: "ReferenceRatesSeeder",
-  async run({ db, portfolio, now, log }) {
+  async run({ db, data: { portfolio }, now, log }) {
     const rows = await db
       .insert(schema.referenceRates)
       .values(portfolio.referenceRates.map((rate) => ({ ...rate, syncedAt: now })))

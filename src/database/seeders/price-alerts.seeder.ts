@@ -3,12 +3,13 @@ import { schema } from "@/infra/database";
 import type { Seeder } from "./seeder";
 
 /**
- * Alertas de preço (PETR4 e VALE3 na compra, ITUB4 na venda), com o alvo relativo ao preço de
- * agora: a cotação, ou o valor de reserva da carteira sem ela. Nunca nascem já atingidos.
+ * Alertas de preço (ativos da carteira e alguns de olho), com o alvo relativo ao preço de agora:
+ * a cotação, ou o valor de reserva da carteira sem ela. Um já disparou; os outros não nascem
+ * atingidos.
  */
 export const PriceAlertsSeeder: Seeder = {
   name: "PriceAlertsSeeder",
-  async run({ app, db, userId, now, portfolio, log }) {
+  async run({ app, db, userId, now, data: { portfolio }, log }) {
     const symbols = portfolio.priceAlerts.map((alert) => alert.symbol);
     const prices = new Map<string, number>();
     try {
@@ -20,20 +21,23 @@ export const PriceAlertsSeeder: Seeder = {
     } catch {
       log("sem cotação agora: alvos pelo valor de reserva");
     }
-    const fallback = new Map(
-      portfolio.positions
-        .filter((p) => p.symbol)
-        .map((p) => [p.symbol!, Math.round(p.manualValueCents / Number(p.quantity))]),
-    );
     await db.insert(schema.priceAlerts).values(
-      portfolio.priceAlerts.map((alert) => ({
-        userId,
-        symbol: alert.symbol,
-        direction: alert.direction,
-        targetPriceCents: Math.round(
-          (prices.get(alert.symbol) ?? fallback.get(alert.symbol)!) * alert.factor,
-        ),
-      })),
+      portfolio.priceAlerts.map((alert) => {
+        const price = prices.get(alert.symbol) ?? alert.fallbackPriceCents;
+        const target = Math.round(price * alert.factor);
+        // Disparado: o alvo foi atingido há alguns dias, a um preço um pouco além dele.
+        return alert.triggered
+          ? {
+              userId,
+              symbol: alert.symbol,
+              direction: alert.direction,
+              targetPriceCents: target,
+              status: "triggered",
+              triggeredAt: new Date(now.getTime() - 3 * 86_400_000),
+              triggeredPriceCents: Math.round(target * (alert.direction === "buy" ? 0.99 : 1.01)),
+            }
+          : { userId, symbol: alert.symbol, direction: alert.direction, targetPriceCents: target };
+      }),
     );
     log(`${portfolio.priceAlerts.length} alertas de preço`);
   },

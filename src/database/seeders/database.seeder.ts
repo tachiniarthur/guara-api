@@ -2,6 +2,7 @@ import { AssetCatalogSeeder } from "./asset-catalog.seeder";
 import { BankingSeeder } from "./banking.seeder";
 import { BelongingsSeeder } from "./belongings.seeder";
 import { BudgetsSeeder } from "./budgets.seeder";
+import { ChatSeeder } from "./chat.seeder";
 import { GoalsSeeder } from "./goals.seeder";
 import { InvestmentsSeeder } from "./investments.seeder";
 import { InvestorProfileSeeder } from "./investor-profile.seeder";
@@ -28,6 +29,7 @@ export const DATABASE_SEEDERS: readonly Seeder[] = [
   SimulationsSeeder,
   GoalsSeeder,
   PriceAlertsSeeder,
+  ChatSeeder,
 ];
 
 export function findSeeder(name: string): Seeder | undefined {

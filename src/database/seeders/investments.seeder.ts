@@ -4,13 +4,13 @@ import type { Seeder } from "./seeder";
 const { investmentMovements, investmentPositions, portfolioSnapshots } = schema;
 
 /**
- * Carteira manual: Tesouro, CDB, LCI, fundo, ações, ETF e FIIs, com os aportes de cada uma e um
- * ano de fotos diárias do patrimônio (até ontem; a de hoje é do job `snapshot-portfolio`).
+ * Carteira manual sorteada (Tesouro, CDB, LCI/LCA, debênture, fundos, previdência, ações, FIIs,
+ * ETFs e BDRs), com aportes e alguns resgates, e dois anos de fotos diárias do patrimônio (até ontem; a de hoje é do job `snapshot-portfolio`).
  * Ativos com ticker levam um valor informado de reserva: com cotação, vale a cotação.
  */
 export const InvestmentsSeeder: Seeder = {
   name: "InvestmentsSeeder",
-  async run({ db, userId, today, portfolio, log }) {
+  async run({ db, userId, today, data: { portfolio }, log }) {
     for (const position of portfolio.positions) {
       const [row] = await db
         .insert(investmentPositions)

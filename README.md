@@ -90,19 +90,19 @@ com dados fictícios de um usuário, no estilo do `php artisan db:seed` do Larav
 fica em `src/database/seeders/*.seeder.ts` e o `DatabaseSeeder` (`database.seeder.ts`) chama
 todos na ordem:
 
-| Seeder                  | O que grava                                                                                                                             |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
-| `ReferenceRatesSeeder`  | CDI, Selic e IPCA 12m (globais; só se ainda não existirem)                                                                              |
-| `AssetCatalogSeeder`    | os ativos da carteira no catálogo (globais; só os que faltam)                                                                           |
-| `PlanSeeder`            | plano Pro para quem ainda não tem plano                                                                                                 |
-| `InvestorProfileSeeder` | perfil moderado, se ainda não respondeu o questionário                                                                                  |
-| `BankingSeeder`         | banco `dev_seed`: corrente, poupança, cartão com faturas, ~6 meses de lançamentos, e a detecção de assinaturas e compras fora do padrão |
-| `BudgetsSeeder`         | tetos calculados da média dos 3 meses de cada categoria e o teto total                                                                  |
-| `InvestmentsSeeder`     | 10 posições com os aportes e um ano de fotos diárias do patrimônio                                                                      |
-| `BelongingsSeeder`      | um imóvel financiado e um carro                                                                                                         |
-| `SimulationsSeeder`     | aposentadoria, viagem e cortar delivery (pelo serviço do simulador)                                                                     |
-| `GoalsSeeder`           | reserva (pelas posições), viagem (ligada à simulação) e entrada do imóvel                                                               |
-| `PriceAlertsSeeder`     | 3 alertas de preço com alvo relativo ao preço de agora                                                                                  |
+| Seeder                  | O que grava                                                                                                                          |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `ReferenceRatesSeeder`  | CDI, Selic e IPCA 12m (globais; só se ainda não existirem)                                                                           |
+| `AssetCatalogSeeder`    | os ativos da carteira no catálogo (globais; só os que faltam)                                                                        |
+| `PlanSeeder`            | plano Pro para quem ainda não tem plano                                                                                              |
+| `InvestorProfileSeeder` | perfil moderado, se ainda não respondeu o questionário                                                                               |
+| `BankingSeeder`         | 2 bancos `dev_seed` (contas, poupança, cartões com faturas) e 12 meses de lançamentos de todas as categorias, com a detecção do sync |
+| `BudgetsSeeder`         | tetos calculados da média dos 3 meses de cada categoria e o teto total                                                               |
+| `InvestmentsSeeder`     | 10 posições com os aportes e um ano de fotos diárias do patrimônio                                                                   |
+| `BelongingsSeeder`      | um imóvel financiado e um carro                                                                                                      |
+| `SimulationsSeeder`     | aposentadoria, viagem e cortar delivery (pelo serviço do simulador)                                                                  |
+| `GoalsSeeder`           | reserva (pelas posições), viagem (ligada à simulação) e entrada do imóvel                                                            |
+| `PriceAlertsSeeder`     | 3 alertas de preço com alvo relativo ao preço de agora                                                                               |
 
 ```bash
 pnpm db:migrate
@@ -118,8 +118,8 @@ pnpm db:seed:dev                                 # Supabase local: dev@guara.loc
   aplicação sobe sem HTTP e sem worker). Recusa `NODE_ENV=production`.
 - Sem `--fresh`, recusa gravar tudo de novo para quem já tem os dados (duplicaria a carteira).
   O `--fresh` só apaga o que é do banco fictício ou manual; nada do Open Finance.
-- Os dados são determinísticos para a mesma data (geradores com semente fixa em
-  `src/database/seeders/data/portfolio.ts` e `src/modules/transactions/dev-seed/generator.ts`).
+- Os dados são sorteados a cada execução (como o Faker do Laravel), em
+  `src/database/seeders/data/*.ts`. A semente sai no log; `--seed=N` repete um sorteio.
 - Usuário local: `dev@guara.local`, senha `guara-dev-123`. Para um token:
   `POST http://127.0.0.1:54321/auth/v1/token?grant_type=password` com o header `apikey` igual à
   "Publishable" key e `{ "email", "password" }` no corpo.

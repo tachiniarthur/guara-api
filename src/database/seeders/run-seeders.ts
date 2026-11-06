@@ -3,7 +3,8 @@ import { ServiceDatabase } from "@/infra/database";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import { DATABASE_SEEDERS } from "./database.seeder";
 import { clearSeededData, hasSeededData } from "./fresh";
-import { portfolioFor, type Seeder } from "./seeder";
+import { randomSeed } from "./data/random";
+import { generateSeedData, type Seeder } from "./seeder";
 
 export interface RunSeedersOptions {
   userId: string;
@@ -11,6 +12,8 @@ export interface RunSeedersOptions {
   seeders?: readonly Seeder[];
   /** Apaga antes o que os seeders gravaram para o usuário. */
   fresh?: boolean;
+  /** Semente do sorteio: a mesma dá o mesmo conjunto. Padrão: uma nova a cada execução. */
+  seed?: number;
   now?: Date;
   log?: (message: string) => void;
 }
@@ -21,8 +24,15 @@ export interface RunSeedersOptions {
  */
 export async function runSeeders(
   app: INestApplicationContext,
-  { userId, seeders, fresh = false, now = new Date(), log = () => {} }: RunSeedersOptions,
-): Promise<void> {
+  {
+    userId,
+    seeders,
+    fresh = false,
+    seed = randomSeed(),
+    now = new Date(),
+    log = () => {},
+  }: RunSeedersOptions,
+): Promise<{ seed: number }> {
   const db = app.get(ServiceDatabase).db;
   const all = seeders === undefined;
   if (fresh) {
@@ -34,8 +44,11 @@ export async function runSeeders(
     );
   }
   const today = dayKeyInSaoPaulo(now);
-  const ctx = { app, db, userId, now, today, portfolio: portfolioFor(today) };
+  const { random, data } = generateSeedData(today, seed);
+  log(`semente ${seed} (repita com --seed=${seed})`);
+  const ctx = { app, db, userId, now, today, random, data };
   for (const seeder of seeders ?? DATABASE_SEEDERS) {
     await seeder.run({ ...ctx, log: (message) => log(`${seeder.name}: ${message}`) });
   }
+  return { seed };
 }

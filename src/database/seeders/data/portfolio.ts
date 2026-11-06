@@ -1,17 +1,15 @@
 import { addDaysToDayKey, addMonthsToDayKey } from "@/shared/dates";
 import type { AssetClass, InstrumentType, RiskLevel } from "@/shared/portfolio";
+import type { Random } from "./random";
 
-/**
- * Dados de exemplo da carteira (ambiente de teste, enquanto o Open Finance e as cotações pagas não
- * estão ligados): posições com as movimentações, bens, metas, alertas, simulações, perfil de
- * investidor, taxas de referência e um ano de fotos do patrimônio. Função pura e determinística:
- * a mesma data dá sempre o mesmo conjunto. Os lançamentos vêm do `generateDevSeed`.
- *
- * Posições com ticker levam também um valor informado: com a cotação disponível, ela vence; sem
- * cotação (serviço fora, ativo fora do plano), a tela ainda mostra um valor.
+/*
+ * Carteira, bens, metas, alertas, simulações, perfil de investidor e taxas de referência
+ * sorteados. Posições com ticker levam um valor informado de reserva: com cotação disponível,
+ * vale a cotação; sem ela (serviço fora, ativo fora do plano), a tela ainda mostra um valor.
  */
 
 export interface DemoMovement {
+  kind: "contribution" | "redemption";
   occurredOn: string;
   amountCents: number;
   /** Só ativos com ticker. */
@@ -32,7 +30,7 @@ export interface DemoPosition {
   country: string | null;
   issuer: string | null;
   ratePct: string | null;
-  rateIndex: "cdi" | "selic" | "ipca" | null;
+  rateIndex: "cdi" | "selic" | "ipca" | "prefixed" | null;
   maturesOn: string | null;
   purchasedOn: string;
   movements: DemoMovement[];
@@ -41,7 +39,7 @@ export interface DemoPosition {
 export interface DemoCatalogEntry {
   symbol: string;
   name: string;
-  assetType: "stock" | "etf" | "fii";
+  assetType: "stock" | "unit" | "etf" | "fii" | "bdr";
 }
 
 export interface DemoBelonging {
@@ -53,27 +51,28 @@ export interface DemoBelonging {
 }
 
 export interface DemoGoal {
-  key: string;
   name: string;
   targetCents: number;
   targetDate: string;
-  /** Progresso pelo valor informado ou pelas posições vinculadas. */
   progress:
     { source: "manual"; currentCents: number } | { source: "positions"; positions: string[] };
-  /** Simulação de exemplo que originou a meta (chave em `simulations`). */
+  /** Nome da simulação de exemplo ligada à meta. */
   simulation: string | null;
 }
 
 export interface DemoPriceAlert {
   symbol: string;
   direction: "buy" | "sell";
-  /** Alvo relativo ao preço atual (0.9 = 10% abaixo), para nunca nascer já atingido. */
+  /** Alvo relativo ao preço de agora (0.9 = 10% abaixo). */
   factor: number;
+  /** Já disparou: o alvo foi atingido há alguns dias. */
+  triggered: boolean;
+  /** Preço de reserva (sem cotação): o da carteira ou um sorteado na faixa do ativo. */
+  fallbackPriceCents: number;
 }
 
 export type DemoSimulation =
   | {
-      key: string;
       kind: "retirement";
       name: string;
       input: {
@@ -84,7 +83,6 @@ export type DemoSimulation =
       };
     }
   | {
-      key: string;
       kind: "goal";
       name: string;
       input: {
@@ -95,7 +93,6 @@ export type DemoSimulation =
       };
     }
   | {
-      key: string;
       kind: "spending_cut";
       name: string;
       input: { monthlyAmountCents: number; months: number; description: string };
@@ -115,7 +112,7 @@ export interface DemoReferenceRate {
   referenceDate: string;
 }
 
-/** Fatia de um gasto que vira teto (média dos 3 meses × fator). */
+/** Teto de uma categoria: média dos 3 meses × fator (`null` = teto total do mês). */
 export interface DemoBudgetRule {
   categoryId: string | null;
   factor: number;
@@ -132,388 +129,600 @@ export interface DemoPortfolioData {
   investorProfileAnswers: Record<string, string>;
   referenceRates: DemoReferenceRate[];
   snapshots: DemoSnapshot[];
-  savings: { name: string; maskedNumber: string; balanceCents: number };
 }
 
-const SEED = 20_261_105;
-const SNAPSHOT_DAYS = 365;
+const SNAPSHOT_DAYS = 730;
 
-/** mulberry32, o mesmo PRNG do gerador de lançamentos. */
-function prng(seed: number) {
-  let state = seed >>> 0;
-  return () => {
-    state = (state + 0x6d2b79f5) >>> 0;
-    let t = state;
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4_294_967_296;
-  };
-}
-
-const daysBetween = (from: string, to: string) =>
-  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
-
-interface QuotedSpec {
-  key: string;
-  instrumentType: "stock" | "etf" | "fii";
+interface Quoted {
   symbol: string;
   name: string;
-  /** Duas compras: [meses atrás, quantidade, preço em centavos]. */
-  buys: [number, number, number][];
-  /** Preço de reserva hoje (sem cotação). */
-  fallbackPriceCents: number;
+  type: DemoCatalogEntry["assetType"];
+  price: [number, number];
+  country: string | null;
 }
 
-interface FixedSpec {
-  key: string;
-  instrumentType: "treasury" | "cdb" | "lci_lca" | "fund";
-  assetClass: AssetClass;
-  risk: RiskLevel;
-  name: string;
-  issuer: string;
-  /** Aportes: [meses atrás, valor]. */
-  buys: [number, number][];
-  /** Valor de hoje sobre o custo (1.08 = 8% de ganho). */
-  growth: number;
-  ratePct: string | null;
-  rateIndex: "cdi" | "selic" | "ipca" | null;
-  /** Vencimento em meses a partir de hoje. */
-  maturesInMonths: number | null;
-}
-
-const QUOTED: QuotedSpec[] = [
+const QUOTED: Quoted[] = [
+  { symbol: "PETR4", name: "Petrobras PN", type: "stock", price: [32, 42], country: "BR" },
+  { symbol: "VALE3", name: "Vale ON", type: "stock", price: [55, 72], country: "BR" },
+  { symbol: "ITUB4", name: "Itaú Unibanco PN", type: "stock", price: [29, 38], country: "BR" },
+  { symbol: "BBAS3", name: "Banco do Brasil ON", type: "stock", price: [22, 30], country: "BR" },
+  { symbol: "WEGE3", name: "WEG ON", type: "stock", price: [36, 54], country: "BR" },
+  { symbol: "ABEV3", name: "Ambev ON", type: "stock", price: [11, 15], country: "BR" },
+  { symbol: "EGIE3", name: "Engie Brasil ON", type: "stock", price: [38, 46], country: "BR" },
+  { symbol: "RADL3", name: "Raia Drogasil ON", type: "stock", price: [22, 30], country: "BR" },
+  { symbol: "PRIO3", name: "PRIO ON", type: "stock", price: [36, 48], country: "BR" },
+  { symbol: "TAEE11", name: "Taesa Unit", type: "unit", price: [32, 38], country: "BR" },
+  { symbol: "HGLG11", name: "CSHG Logística", type: "fii", price: [150, 170], country: "BR" },
+  { symbol: "MXRF11", name: "Maxi Renda", type: "fii", price: [9, 11], country: "BR" },
   {
-    key: "petr4",
-    instrumentType: "stock",
-    symbol: "PETR4",
-    name: "Petrobras PN",
-    buys: [
-      [11, 120, 3_520],
-      [4, 80, 3_420],
-    ],
-    fallbackPriceCents: 3_812,
+    symbol: "KNRI11",
+    name: "Kinea Renda Imobiliária",
+    type: "fii",
+    price: [130, 150],
+    country: "BR",
   },
-  {
-    key: "itub4",
-    instrumentType: "stock",
-    symbol: "ITUB4",
-    name: "Itaú Unibanco PN",
-    buys: [
-      [10, 200, 3_120],
-      [2, 100, 3_210],
-    ],
-    fallbackPriceCents: 3_420,
-  },
-  {
-    key: "vale3",
-    instrumentType: "stock",
-    symbol: "VALE3",
-    name: "Vale ON",
-    buys: [[9, 100, 6_420]],
-    fallbackPriceCents: 5_980,
-  },
-  {
-    key: "bova11",
-    instrumentType: "etf",
-    symbol: "BOVA11",
-    name: "iShares Ibovespa",
-    buys: [
-      [12, 30, 11_950],
-      [6, 20, 12_330],
-    ],
-    fallbackPriceCents: 12_840,
-  },
-  {
-    key: "hglg11",
-    instrumentType: "fii",
-    symbol: "HGLG11",
-    name: "CSHG Logística",
-    buys: [[8, 40, 16_050]],
-    fallbackPriceCents: 16_310,
-  },
-  {
-    key: "mxrf11",
-    instrumentType: "fii",
-    symbol: "MXRF11",
-    name: "Maxi Renda",
-    buys: [
-      [7, 400, 1_020],
-      [3, 200, 990],
-    ],
-    fallbackPriceCents: 985,
-  },
+  { symbol: "XPML11", name: "XP Malls", type: "fii", price: [100, 115], country: "BR" },
+  { symbol: "BTLG11", name: "BTG Logística", type: "fii", price: [95, 105], country: "BR" },
+  { symbol: "BOVA11", name: "iShares Ibovespa", type: "etf", price: [115, 135], country: "BR" },
+  { symbol: "IVVB11", name: "iShares S&P 500", type: "etf", price: [300, 380], country: "US" },
+  { symbol: "SMAL11", name: "iShares Small Cap", type: "etf", price: [95, 120], country: "BR" },
+  { symbol: "AAPL34", name: "Apple BDR", type: "bdr", price: [45, 70], country: "US" },
+  { symbol: "MSFT34", name: "Microsoft BDR", type: "bdr", price: [80, 110], country: "US" },
 ];
 
-const FIXED: FixedSpec[] = [
+interface FixedMeta {
+  name: string;
+  issuer: string;
+  ratePct: string | null;
+  rateIndex: DemoPosition["rateIndex"];
+  years: number | null;
+}
+
+interface Fixed {
+  key: string;
+  type: InstrumentType;
+  assetClass: AssetClass;
+  risk: RiskLevel;
+  meta: (random: Random) => FixedMeta;
+  /** Rentabilidade ao ano (%), para o valor de hoje. */
+  yearly: [number, number];
+}
+
+const ISSUERS = ["Banco Aurora", "Banco Horizonte", "Banco Litoral", "Banco Serra Azul"];
+const GESTORAS = ["Gestora Ipê", "Gestora Cerrado", "Gestora Araucária"];
+
+const FIXED: Fixed[] = [
   {
     key: "selic",
-    instrumentType: "treasury",
+    type: "treasury",
     assetClass: "fixed_income",
     risk: "low",
-    name: "Tesouro Selic 2029",
-    issuer: "Tesouro Nacional",
-    buys: [
-      [12, 1_000_000],
-      [5, 500_000],
-    ],
-    growth: 1.0949,
-    ratePct: "100",
-    rateIndex: "selic",
-    maturesInMonths: 40,
+    yearly: [10, 13],
+    meta: (r) => ({
+      name: `Tesouro Selic ${2028 + r.int(0, 3)}`,
+      issuer: "Tesouro Nacional",
+      ratePct: "100",
+      rateIndex: "selic",
+      years: r.int(2, 5),
+    }),
+  },
+  {
+    key: "ipca",
+    type: "treasury",
+    assetClass: "fixed_income",
+    risk: "low",
+    yearly: [8, 14],
+    meta: (r) => ({
+      name: `Tesouro IPCA+ ${2032 + r.int(0, 8)}`,
+      issuer: "Tesouro Nacional",
+      ratePct: `${r.int(55, 72) / 10}`,
+      rateIndex: "ipca",
+      years: r.int(6, 14),
+    }),
+  },
+  {
+    key: "pre",
+    type: "treasury",
+    assetClass: "fixed_income",
+    risk: "low",
+    yearly: [9, 13],
+    meta: (r) => ({
+      name: `Tesouro Prefixado ${2028 + r.int(0, 4)}`,
+      issuer: "Tesouro Nacional",
+      ratePct: `${r.int(110, 135) / 10}`,
+      rateIndex: "prefixed",
+      years: r.int(2, 6),
+    }),
   },
   {
     key: "cdb",
-    instrumentType: "cdb",
+    type: "cdb",
     assetClass: "fixed_income",
     risk: "low",
-    name: "CDB 110% do CDI",
-    issuer: "Banco Exemplo",
-    buys: [[10, 1_000_000]],
-    growth: 1.0841,
-    ratePct: "110",
-    rateIndex: "cdi",
-    maturesInMonths: 26,
+    yearly: [10, 14],
+    meta: (r) => {
+      const rate = r.pick([100, 102, 105, 110, 115, 120]);
+      return {
+        name: `CDB ${rate}% do CDI`,
+        issuer: r.pick(ISSUERS),
+        ratePct: `${rate}`,
+        rateIndex: "cdi",
+        years: r.int(1, 4),
+      };
+    },
   },
   {
     key: "lci",
-    instrumentType: "lci_lca",
+    type: "lci_lca",
     assetClass: "fixed_income",
     risk: "low",
-    name: "LCI 95% do CDI",
-    issuer: "Banco Exemplo",
-    buys: [[8, 500_000]],
-    growth: 1.0578,
-    ratePct: "95",
-    rateIndex: "cdi",
-    maturesInMonths: 16,
+    yearly: [9, 12],
+    meta: (r) => {
+      const rate = r.pick([88, 90, 93, 95, 97]);
+      return {
+        name: `${r.pick(["LCI", "LCA"])} ${rate}% do CDI`,
+        issuer: r.pick(ISSUERS),
+        ratePct: `${rate}`,
+        rateIndex: "cdi",
+        years: r.int(1, 3),
+      };
+    },
   },
   {
-    key: "fund",
-    instrumentType: "fund",
-    assetClass: "alternatives",
+    key: "deb",
+    type: "debenture",
+    assetClass: "fixed_income",
     risk: "medium",
-    name: "Fundo Multimercado Exemplo",
-    issuer: "Gestora Exemplo",
-    buys: [[6, 300_000]],
-    growth: 1.0615,
-    ratePct: null,
-    rateIndex: null,
-    maturesInMonths: null,
-  },
-];
-
-const BELONGINGS = (today: string): DemoBelonging[] => [
-  {
-    kind: "real_estate",
-    name: "Apartamento",
-    valueCents: 48_000_000,
-    valueDate: addMonthsToDayKey(today, -2),
-    debtCents: 21_500_000,
+    yearly: [10, 15],
+    meta: (r) => {
+      const company = r.pick(["Energia Verde", "Rodovias do Sul", "Saneamento Norte"]);
+      return {
+        name: `Debênture ${company} IPCA+`,
+        issuer: `${company} SA`,
+        ratePct: `${r.int(60, 80) / 10}`,
+        rateIndex: "ipca",
+        years: r.int(4, 9),
+      };
+    },
   },
   {
-    kind: "vehicle",
-    name: "Onix 2021",
-    valueCents: 7_850_000,
-    valueDate: addMonthsToDayKey(today, -1),
-    debtCents: null,
-  },
-];
-
-export function generateDemoPortfolio(today: string): DemoPortfolioData {
-  const random = prng(SEED);
-
-  const positions: DemoPosition[] = [];
-  for (const spec of QUOTED) {
-    const movements: DemoMovement[] = spec.buys.map(([monthsAgo, quantity, price]) => ({
-      occurredOn: addMonthsToDayKey(today, -monthsAgo),
-      amountCents: quantity * price,
-      quantity: String(quantity),
-    }));
-    const quantity = spec.buys.reduce((sum, [, qty]) => sum + qty, 0);
-    const costCents = movements.reduce((sum, item) => sum + item.amountCents, 0);
-    positions.push({
-      key: spec.key,
-      instrumentType: spec.instrumentType,
-      assetClass: spec.instrumentType === "fii" ? "real_estate" : "equities",
-      risk: spec.instrumentType === "fii" ? "medium" : "high",
-      name: spec.name,
-      symbol: spec.symbol,
-      quantity: String(quantity),
-      averagePriceCents: Math.round(costCents / quantity),
-      costCents,
-      manualValueCents: quantity * spec.fallbackPriceCents,
-      country: "BR",
-      issuer: null,
+    key: "fdi",
+    type: "fund",
+    assetClass: "fixed_income",
+    risk: "low",
+    yearly: [10, 12],
+    meta: (r) => ({
+      name: `Fundo DI ${r.pick(["Reserva", "Liquidez", "Conservador"])}`,
+      issuer: r.pick(GESTORAS),
       ratePct: null,
       rateIndex: null,
-      maturesOn: null,
-      purchasedOn: movements[0]!.occurredOn,
-      movements,
-    });
-  }
-  for (const spec of FIXED) {
-    const movements: DemoMovement[] = spec.buys.map(([monthsAgo, amount]) => ({
-      occurredOn: addMonthsToDayKey(today, -monthsAgo),
-      amountCents: amount,
-      quantity: null,
-    }));
-    const costCents = movements.reduce((sum, item) => sum + item.amountCents, 0);
-    positions.push({
-      key: spec.key,
-      instrumentType: spec.instrumentType,
-      assetClass: spec.assetClass,
-      risk: spec.risk,
-      name: spec.name,
-      symbol: null,
-      quantity: "1",
-      averagePriceCents: costCents,
-      costCents,
-      manualValueCents: Math.round(costCents * spec.growth),
-      country: "BR",
-      issuer: spec.issuer,
-      ratePct: spec.ratePct,
-      rateIndex: spec.rateIndex,
-      maturesOn:
-        spec.maturesInMonths === null ? null : addMonthsToDayKey(today, spec.maturesInMonths),
-      purchasedOn: movements[0]!.occurredOn,
-      movements,
-    });
-  }
+      years: null,
+    }),
+  },
+  {
+    key: "multi",
+    type: "fund",
+    assetClass: "alternatives",
+    risk: "medium",
+    yearly: [-2, 18],
+    meta: (r) => ({
+      name: `Fundo Multimercado ${r.pick(["Macro", "Equilíbrio", "Horizonte"])}`,
+      issuer: r.pick(GESTORAS),
+      ratePct: null,
+      rateIndex: null,
+      years: null,
+    }),
+  },
+  {
+    key: "prev",
+    type: "pension",
+    assetClass: "fixed_income",
+    risk: "low",
+    yearly: [8, 12],
+    meta: (r) => ({
+      name: `Previdência ${r.pick(["PGBL", "VGBL"])} ${r.pick(["Moderada", "Conservadora"])}`,
+      issuer: r.pick(["Seguradora Bem Estar", "Previdência Futuro"]),
+      ratePct: null,
+      rateIndex: null,
+      years: null,
+    }),
+  },
+];
 
-  const belongings = BELONGINGS(today);
-  const belongingsNetCents = belongings.reduce(
-    (sum, item) => sum + item.valueCents - (item.debtCents ?? 0),
+const VEHICLES = [
+  "Onix LT 2021",
+  "HB20 Comfort 2022",
+  "Corolla XEi 2020",
+  "Compass Longitude 2021",
+  "Kicks Advance 2023",
+  "T-Cross 200 TSI 2022",
+];
+const DESTINATIONS = [
+  "Japão",
+  "Portugal",
+  "Patagônia",
+  "Chapada Diamantina",
+  "Fernando de Noronha",
+  "Itália",
+];
+
+const daysBetween = (from: string, to: string) =>
+  Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000);
+const pct = (value: number) => (value / 100).toFixed(2);
+const byDate = (a: DemoMovement, b: DemoMovement) => a.occurredOn.localeCompare(b.occurredOn);
+
+function quotedPosition(random: Random, today: string, asset: Quoted): DemoPosition {
+  const priceNow = random.reais(asset.price[0], asset.price[1]);
+  const movements: DemoMovement[] = [];
+  let quantity = 0;
+  for (let i = 0, buys = random.int(1, 4); i < buys; i += 1) {
+    const qty = asset.price[1] < 20 ? random.int(50, 400) : random.int(5, 120);
+    // Preço da compra: até 30% abaixo ou 20% acima do de hoje.
+    const price = Math.round(priceNow * (1 + random.int(-30, 20) / 100));
+    movements.push({
+      kind: "contribution",
+      occurredOn: addMonthsToDayKey(today, -random.int(1, 22)),
+      amountCents: qty * price,
+      quantity: String(qty),
+    });
+    quantity += qty;
+  }
+  movements.sort(byDate);
+  const bought = [...movements];
+  if (movements.length > 1 && random.chance(0.3)) {
+    const sold = Math.max(1, Math.floor((quantity * random.int(10, 30)) / 100));
+    movements.push({
+      kind: "redemption",
+      occurredOn: addDaysToDayKey(today, -random.int(3, 25)),
+      amountCents: sold * priceNow,
+      quantity: String(sold),
+    });
+    quantity -= sold;
+  }
+  const boughtQty = bought.reduce((s, m) => s + Number(m.quantity), 0);
+  const average = Math.round(bought.reduce((s, m) => s + m.amountCents, 0) / boughtQty);
+  return {
+    key: asset.symbol,
+    instrumentType: asset.type,
+    assetClass: asset.type === "fii" ? "real_estate" : "equities",
+    risk: asset.type === "fii" ? "medium" : "high",
+    name: asset.name,
+    symbol: asset.symbol,
+    quantity: String(quantity),
+    averagePriceCents: average,
+    costCents: average * quantity,
+    manualValueCents: quantity * priceNow,
+    country: asset.country,
+    issuer: null,
+    ratePct: null,
+    rateIndex: null,
+    maturesOn: null,
+    purchasedOn: movements[0]!.occurredOn,
+    movements,
+  };
+}
+
+function fixedPosition(random: Random, today: string, fixed: Fixed, index: number): DemoPosition {
+  const meta = fixed.meta(random);
+  const movements: DemoMovement[] = [];
+  if (random.chance(0.4)) {
+    // Aporte todo mês.
+    const each = random.reais(200, 1_500);
+    for (let i = random.int(8, 22); i >= 1; i -= 1) {
+      movements.push({
+        kind: "contribution",
+        occurredOn: addMonthsToDayKey(today, -i),
+        amountCents: each,
+        quantity: null,
+      });
+    }
+  } else {
+    for (let i = 0, n = random.int(1, 3); i < n; i += 1) {
+      movements.push({
+        kind: "contribution",
+        occurredOn: addMonthsToDayKey(today, -random.int(2, 23)),
+        amountCents: random.reais(2_000, 25_000),
+        quantity: null,
+      });
+    }
+    movements.sort(byDate);
+  }
+  const yearly = random.int(fixed.yearly[0], fixed.yearly[1]) / 100;
+  const cost = movements.reduce((s, m) => s + m.amountCents, 0);
+  // Cada aporte rende pelo tempo que ficou aplicado.
+  const value = movements.reduce(
+    (s, m) =>
+      s + Math.round(m.amountCents * (1 + yearly) ** (daysBetween(m.occurredOn, today) / 365)),
     0,
   );
+  return {
+    key: `${fixed.key}-${index}`,
+    instrumentType: fixed.type,
+    assetClass: fixed.assetClass,
+    risk: fixed.risk,
+    name: meta.name,
+    symbol: null,
+    quantity: "1",
+    averagePriceCents: cost,
+    costCents: cost,
+    manualValueCents: value,
+    country: "BR",
+    issuer: meta.issuer,
+    ratePct: meta.ratePct,
+    rateIndex: meta.rateIndex,
+    maturesOn:
+      meta.years === null ? null : addMonthsToDayKey(today, meta.years * 12 + random.int(0, 11)),
+    purchasedOn: movements[0]!.occurredOn,
+    movements,
+  };
+}
 
-  // Fotos diárias até ontem (a de hoje é do job `snapshot-portfolio`). Cada aporte cresce em
-  // linha reta do custo até o valor de hoje, com uma oscilação pequena na renda variável.
+function belongingsFor(random: Random, today: string): DemoBelonging[] {
+  const homeValue = random.int(380, 950) * 100_000;
+  const out: DemoBelonging[] = [
+    {
+      kind: "real_estate",
+      name: random.pick(["Apartamento", "Apartamento no centro", "Casa"]),
+      valueCents: homeValue,
+      valueDate: addMonthsToDayKey(today, -random.int(1, 8)),
+      debtCents: random.chance(0.7) ? Math.round((homeValue * random.int(25, 60)) / 100) : null,
+    },
+    {
+      kind: "vehicle",
+      name: random.pick(VEHICLES),
+      valueCents: random.int(55, 165) * 100_000,
+      valueDate: addMonthsToDayKey(today, -random.int(0, 5)),
+      debtCents: random.chance(0.35) ? random.int(10, 45) * 100_000 : null,
+    },
+  ];
+  if (random.chance(0.5)) {
+    const name = random.pick([
+      "Casa na praia",
+      "Terreno no interior",
+      "Moto CB 500",
+      "Sala comercial",
+    ]);
+    out.push({
+      kind: name.startsWith("Moto") ? "vehicle" : "real_estate",
+      name,
+      valueCents: random.int(25, 420) * 100_000,
+      valueDate: addMonthsToDayKey(today, -random.int(2, 10)),
+      debtCents: null,
+    });
+  }
+  return out;
+}
+
+/** Fotos diárias até ontem: cada aporte cresce em linha reta até o valor de hoje, com oscilação. */
+function snapshotsFor(
+  random: Random,
+  today: string,
+  positions: DemoPosition[],
+  belongings: DemoBelonging[],
+): DemoSnapshot[] {
+  const belongingsNet = belongings.reduce((s, b) => s + b.valueCents - (b.debtCents ?? 0), 0);
+  const debt = belongings.reduce((s, b) => s + (b.debtCents ?? 0), 0);
   const snapshots: DemoSnapshot[] = [];
   for (let back = SNAPSHOT_DAYS; back >= 1; back -= 1) {
     const day = addDaysToDayKey(today, -back);
     let invested = 0;
     let cost = 0;
     for (const position of positions) {
-      const ratio = position.manualValueCents / position.costCents;
-      const volatile = position.symbol !== null;
+      const ratio = position.manualValueCents / Math.max(position.costCents, 1);
       for (const movement of position.movements) {
-        if (movement.occurredOn > day) continue;
+        if (movement.kind !== "contribution" || movement.occurredOn > day) continue;
         const held = daysBetween(movement.occurredOn, day);
         const span = Math.max(daysBetween(movement.occurredOn, today), 1);
         const drift = 1 + (ratio - 1) * (held / span);
-        const noise = volatile ? 1 + (random() - 0.5) * 0.03 : 1;
+        const noise = position.symbol ? 1 + (random.next() - 0.5) * 0.04 : 1;
         invested += Math.round(movement.amountCents * drift * noise);
         cost += movement.amountCents;
       }
     }
-    // Financiamento: a dívida cai um pouco a cada mês até o valor de hoje.
-    const debtExtra = Math.round((back / 30) * 120_000);
-    const belongingsNet = belongingsNetCents - debtExtra;
+    // O financiamento cai um pouco a cada mês até o saldo de hoje.
+    const net = belongingsNet - Math.round((back / 30) * (debt / 240));
     snapshots.push({
       snapshotDate: day,
       investedValueCents: invested,
       costCents: cost,
-      belongingsNetCents: belongingsNet,
-      totalCents: invested + belongingsNet,
+      belongingsNetCents: net,
+      totalCents: invested + net,
     });
   }
+  return snapshots;
+}
 
-  const reserveKeys = ["selic", "lci"];
+export function generateDemoPortfolio(today: string, random: Random): DemoPortfolioData {
+  const quoted = random
+    .sample(QUOTED, random.int(8, 12))
+    .map((asset) => quotedPosition(random, today, asset));
+  const fixed = random
+    .sample(FIXED, random.int(6, 8))
+    .map((kind, i) => fixedPosition(random, today, kind, i));
+  const positions = [...fixed, ...quoted];
+  const belongings = belongingsFor(random, today);
+  const valueOf = (keys: string[]) =>
+    positions.filter((p) => keys.includes(p.key)).reduce((s, p) => s + p.manualValueCents, 0);
 
-  return {
-    catalog: QUOTED.map((spec) => ({
-      symbol: spec.symbol,
-      name: spec.name,
-      assetType: spec.instrumentType,
+  // Reserva: as posições de liquidez (Selic, Fundo DI, CDB); a meta fica um pouco acima delas.
+  const reserve = fixed
+    .filter((p) => /Selic|Fundo DI|CDB/.test(p.name))
+    .map((p) => p.key)
+    .slice(0, 2);
+  const reserveTarget =
+    Math.round((valueOf(reserve) * (1 + random.int(10, 60) / 100)) / 100_000) * 100_000;
+  const destination = random.pick(DESTINATIONS);
+  const tripTarget = random.int(18, 45) * 100_000;
+  const tripSaved = Math.round((tripTarget * random.int(15, 70)) / 100);
+  const doneTarget = random.int(5, 20) * 100_000;
+  const goals: DemoGoal[] = [
+    reserve.length > 0
+      ? {
+          name: "Reserva de emergência",
+          targetCents: Math.max(reserveTarget, 100_000),
+          targetDate: addMonthsToDayKey(today, random.int(6, 18)),
+          progress: { source: "positions", positions: reserve },
+          simulation: null,
+        }
+      : {
+          name: "Reserva de emergência",
+          targetCents: random.int(20, 60) * 100_000,
+          targetDate: addMonthsToDayKey(today, 12),
+          progress: { source: "manual", currentCents: random.int(5, 15) * 100_000 },
+          simulation: null,
+        },
+    {
+      name: `Viagem para ${destination}`,
+      targetCents: tripTarget,
+      targetDate: addMonthsToDayKey(today, random.int(8, 30)),
+      progress: { source: "manual", currentCents: tripSaved },
+      simulation: `Viagem para ${destination}`,
+    },
+    {
+      name: random.pick(["Entrada do apartamento novo", "Casa própria", "Entrada da casa"]),
+      targetCents: random.int(80, 220) * 100_000,
+      targetDate: addMonthsToDayKey(today, random.int(36, 84)),
+      progress: { source: "manual", currentCents: random.int(8, 40) * 100_000 },
+      simulation: null,
+    },
+    {
+      name: random.pick([
+        "Troca de carro",
+        "Pós-graduação",
+        "Reforma da cozinha",
+        "Casamento",
+        "Intercâmbio",
+      ]),
+      targetCents: random.int(15, 90) * 100_000,
+      targetDate: addMonthsToDayKey(today, random.int(10, 40)),
+      progress: { source: "manual", currentCents: random.int(1, 20) * 100_000 },
+      simulation: null,
+    },
+    // Uma meta já atingida.
+    {
+      name: random.pick(["Notebook novo", "Curso de inglês", "Bicicleta", "Celular novo"]),
+      targetCents: doneTarget,
+      targetDate: addMonthsToDayKey(today, random.int(1, 4)),
+      progress: { source: "manual", currentCents: doneTarget + random.int(0, 3) * 10_000 },
+      simulation: null,
+    },
+  ];
+
+  const held = quoted.map((p) => p.symbol!);
+  const watch = random
+    .sample(
+      QUOTED.filter((a) => !held.includes(a.symbol)),
+      2,
+    )
+    .map((a) => a.symbol);
+  const priceAlerts: DemoPriceAlert[] = [...random.sample(held, 3), ...watch].map((symbol, i) => {
+    const sell = random.chance(0.4);
+    const position = quoted.find((p) => p.symbol === symbol);
+    const asset = QUOTED.find((a) => a.symbol === symbol)!;
+    return {
+      symbol,
+      direction: sell ? "sell" : "buy",
+      factor: sell ? 1 + random.int(4, 18) / 100 : 1 - random.int(4, 18) / 100,
+      triggered: i === 0,
+      fallbackPriceCents: position
+        ? Math.round(position.manualValueCents / Number(position.quantity))
+        : random.reais(asset.price[0], asset.price[1]),
+    };
+  });
+
+  const age = random.int(26, 45);
+  const retireAt = Math.min(age + random.int(20, 30), 75);
+  const simulations: DemoSimulation[] = [
+    {
+      kind: "retirement",
+      name: `Aposentadoria aos ${retireAt}`,
+      input: {
+        currentAge: age,
+        retirementAge: retireAt,
+        monthlyContributionCents: random.int(5, 30) * 10_000,
+        desiredMonthlyIncomeCents: random.int(6, 20) * 100_000,
+      },
+    },
+    {
+      kind: "goal",
+      name: `Viagem para ${destination}`,
+      input: {
+        targetCents: tripTarget,
+        months: random.int(12, 30),
+        initialCents: tripSaved,
+        monthlyContributionCents: random.int(3, 15) * 10_000,
+      },
+    },
+    {
+      kind: "spending_cut",
+      name: random.pick(["Menos delivery", "Menos corridas de app", "Cortar um streaming"]),
+      input: {
+        monthlyAmountCents: random.int(8, 45) * 1_000,
+        months: random.pick([6, 12, 24]),
+        description: random.pick(["delivery", "corridas de app", "streaming"]),
+      },
+    },
+    {
+      kind: "goal",
+      name: random.pick(["Carro à vista", "Fundo para o bebê", "Ano sabático"]),
+      input: {
+        targetCents: random.int(40, 150) * 100_000,
+        months: random.int(24, 72),
+        initialCents: random.int(0, 20) * 100_000,
+        monthlyContributionCents: random.int(5, 30) * 10_000,
+      },
+    },
+  ];
+
+  const budgetCategories = random.sample(
+    [
+      "food",
+      "transport",
+      "leisure",
+      "shopping",
+      "health",
+      "subscriptions",
+      "personal_care",
+      "pets",
+    ],
+    random.int(5, 7),
+  );
+  const budgets: DemoBudgetRule[] = [
+    { categoryId: null, factor: random.int(100, 115) / 100 },
+    // Um teto apertado (vai passar), os outros perto do limite ou folgados.
+    ...budgetCategories.map((categoryId, i) => ({
+      categoryId,
+      factor: i === 0 ? random.int(75, 90) / 100 : random.int(95, 140) / 100,
     })),
+  ];
+
+  const yesterday = addDaysToDayKey(today, -1);
+  const cdi = random.int(1300, 1500);
+  return {
+    catalog: QUOTED.map((a) => ({ symbol: a.symbol, name: a.name, assetType: a.type })),
     positions,
     belongings,
-    goals: [
-      {
-        key: "reserve",
-        name: "Reserva de emergência",
-        targetCents: 3_000_000,
-        targetDate: addMonthsToDayKey(today, 12),
-        progress: { source: "positions", positions: reserveKeys },
-        simulation: null,
-      },
-      {
-        key: "trip",
-        name: "Viagem para o Japão",
-        targetCents: 2_800_000,
-        targetDate: addMonthsToDayKey(today, 24),
-        progress: { source: "manual", currentCents: 620_000 },
-        simulation: "trip",
-      },
-      {
-        key: "home",
-        name: "Entrada do apartamento novo",
-        targetCents: 12_000_000,
-        targetDate: addMonthsToDayKey(today, 60),
-        progress: { source: "manual", currentCents: 1_850_000 },
-        simulation: null,
-      },
-    ],
-    priceAlerts: [
-      { symbol: "PETR4", direction: "buy", factor: 0.9 },
-      { symbol: "ITUB4", direction: "sell", factor: 1.12 },
-      { symbol: "VALE3", direction: "buy", factor: 0.92 },
-    ],
-    simulations: [
-      {
-        key: "retirement",
-        kind: "retirement",
-        name: "Aposentadoria aos 60",
-        input: {
-          currentAge: 32,
-          retirementAge: 60,
-          monthlyContributionCents: 150_000,
-          desiredMonthlyIncomeCents: 1_000_000,
-        },
-      },
-      {
-        key: "trip",
-        kind: "goal",
-        name: "Viagem para o Japão",
-        input: {
-          targetCents: 2_500_000,
-          months: 24,
-          initialCents: 620_000,
-          monthlyContributionCents: 80_000,
-        },
-      },
-      {
-        key: "delivery",
-        kind: "spending_cut",
-        name: "Menos delivery",
-        input: { monthlyAmountCents: 30_000, months: 12, description: "delivery" },
-      },
-    ],
-    budgets: [
-      { categoryId: null, factor: 1.05 },
-      { categoryId: "food", factor: 0.95 },
-      { categoryId: "transport", factor: 1.15 },
-      { categoryId: "health", factor: 1.3 },
-      { categoryId: "subscriptions", factor: 1.1 },
-    ],
+    goals,
+    priceAlerts,
+    simulations,
+    budgets,
     investorProfileAnswers: {
-      horizon: "3_5y",
-      goal: "balanced",
-      drawdown: "hold",
-      experience: "funds",
-      emergency_reserve: "3_6m",
-      savings_rate: "10_20",
+      horizon: random.pick(["1_3y", "3_5y", "gt_5y"]),
+      goal: random.pick(["income", "balanced", "growth"]),
+      drawdown: random.pick(["sell_part", "hold", "buy_more"]),
+      experience: random.pick(["fixed_income", "funds", "equities"]),
+      emergency_reserve: random.pick(["lt_3m", "3_6m", "gt_6m"]),
+      savings_rate: random.pick(["lt_10", "10_20", "gt_20"]),
     },
     referenceRates: [
-      { series: "cdi", valuePct: "13.65", referenceDate: addDaysToDayKey(today, -1) },
-      { series: "selic_target", valuePct: "13.75", referenceDate: addDaysToDayKey(today, -1) },
+      { series: "cdi", valuePct: pct(cdi), referenceDate: yesterday },
+      { series: "selic_target", valuePct: pct(cdi + 10), referenceDate: yesterday },
       {
         series: "ipca_12m",
-        valuePct: "4.58",
+        valuePct: pct(random.int(380, 560)),
         referenceDate: `${addMonthsToDayKey(today, -2).slice(0, 7)}-01`,
       },
     ],
-    snapshots,
-    savings: { name: "Poupança", maskedNumber: "•••• 5678", balanceCents: 1_284_550 },
+    snapshots: snapshotsFor(random, today, positions, belongings),
   };
 }

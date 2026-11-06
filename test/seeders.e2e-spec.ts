@@ -69,16 +69,15 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
 
   it("DatabaseSeeder: preenche tudo o que as telas leem pela API", async () => {
     const userId = await users.create({ plan: null });
-    await runSeeders(seedApp, { userId });
-    expect(await counts(userId)).toEqual({
-      accounts: 3,
-      positions: 10,
-      belongings: 2,
-      goals: 3,
-      budgets: 5,
-      alerts: 3,
-      simulations: 3,
-    });
+    await runSeeders(seedApp, { userId, seed: 42 });
+    const seeded = await counts(userId);
+    expect(seeded.accounts).toBe(5);
+    expect(seeded.positions).toBeGreaterThanOrEqual(14);
+    expect(seeded.belongings).toBeGreaterThanOrEqual(2);
+    expect(seeded.goals).toBe(5);
+    expect(seeded.budgets).toBeGreaterThanOrEqual(6);
+    expect(seeded.alerts).toBe(5);
+    expect(seeded.simulations).toBe(4);
     const get = await as(userId);
     const positions = (await get("/v1/investments/positions")).body.data as {
       valueCents: number | null;
@@ -92,20 +91,24 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
     expect((await get("/v1/me/plan")).body.plan.id).toBe("pro");
     const goals = (await get("/v1/goals")).body.data as { progressSource: string }[];
     expect(goals.some((goal) => goal.progressSource === "positions")).toBe(true);
+    const alerts = (await get("/v1/price-alerts")).body.data as { status: string }[];
+    expect(alerts.filter((alert) => alert.status === "triggered")).toHaveLength(1);
+    const conversations = (await get("/v1/chat/conversations")).body.data as unknown[];
+    expect(conversations.length).toBeGreaterThanOrEqual(4);
   });
 
   it("de novo sem --fresh recusa; com --fresh troca tudo pelos mesmos números", async () => {
     const userId = await users.create();
-    await runSeeders(seedApp, { userId });
+    await runSeeders(seedApp, { userId, seed: 7 });
     const first = await counts(userId);
-    await expect(runSeeders(seedApp, { userId })).rejects.toThrow("--fresh");
-    await runSeeders(seedApp, { userId, fresh: true });
+    await expect(runSeeders(seedApp, { userId, seed: 7 })).rejects.toThrow("--fresh");
+    await runSeeders(seedApp, { userId, seed: 7, fresh: true });
     expect(await counts(userId)).toEqual(first);
   });
 
   it("--class: só o seeder pedido", async () => {
     const userId = await users.create();
-    await runSeeders(seedApp, { userId, seeders: [BankingSeeder] });
-    expect(await counts(userId)).toMatchObject({ accounts: 3, positions: 0, goals: 0 });
+    await runSeeders(seedApp, { userId, seeders: [BankingSeeder], seed: 3 });
+    expect(await counts(userId)).toMatchObject({ accounts: 5, positions: 0, goals: 0 });
   });
 });

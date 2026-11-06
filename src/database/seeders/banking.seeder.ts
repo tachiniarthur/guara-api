@@ -1,5 +1,5 @@
-import { and, eq, gte, sql } from "drizzle-orm";
-import { type Db, ServiceDatabase, schema } from "@/infra/database";
+import { ServiceDatabase, schema } from "@/infra/database";
+import { CategorizationService } from "@/modules/categories/categorization.service";
 import { AnomaliesDetector } from "@/modules/anomalies/anomalies-detector";
 import { AnomaliesRepository } from "@/modules/anomalies/anomalies.repository";
 import { BudgetSpending } from "@/modules/budgets/budget-spending";
@@ -13,93 +13,145 @@ import { Notifier } from "@/modules/notifications/notifier.service";
 import { SpendingProcessor } from "@/modules/spending/spending.processor";
 import { SubscriptionsDetector } from "@/modules/subscriptions/subscriptions-detector";
 import { SubscriptionsRepository } from "@/modules/subscriptions/subscriptions.repository";
-import { DevSeedService } from "@/modules/transactions/dev-seed/dev-seed.service";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
+import { normalizeText } from "@/shared/categories";
 import { addMonthsToDayKey } from "@/shared/dates";
 import type { SeedContext, Seeder } from "./seeder";
 
-const { bankAccounts, cardBills, transactions } = schema;
+const { bankAccounts, bankConnections, cardBills, transactions } = schema;
 
 /**
- * Banco fictício (`dev_seed`): conta corrente, poupança e cartão (com as faturas fechadas) e uns
- * 6 meses de lançamentos categorizados. Depois roda a mesma detecção do sync (assinaturas,
- * compras fora do padrão, avisos de teto), sem fila: o resultado já sai no banco.
+ * Bancos fictícios (`dev_seed`): duas instituições com conta corrente, poupança e cartões (com
+ * as faturas fechadas), e 12 meses de lançamentos sorteados e categorizados como no sync.
+ * Depois roda a mesma detecção do sync (assinaturas, compras fora do padrão), sem fila.
  */
 export const BankingSeeder: Seeder = {
   name: "BankingSeeder",
   async run(ctx) {
-    const { app, db, userId, now, today, portfolio, log } = ctx;
-    const banking = await app.get(DevSeedService).insertBanking(userId, now);
-    await db.insert(bankAccounts).values({
-      userId,
-      connectionId: banking.connectionId,
-      providerAccountId: "dev-seed-savings",
-      type: "savings",
-      name: portfolio.savings.name,
-      institutionName: "Banco Dev",
-      maskedNumber: portfolio.savings.maskedNumber,
-      balanceCents: portfolio.savings.balanceCents,
-      balanceUpdatedAt: now,
+    const { app, db, userId, now, data, log } = ctx;
+    const { banks, transactions: generated, balances, bills, recentFrom } = data.banking;
+    const categorization = app.get(CategorizationService, { strict: false });
+
+    const inserted = await db.transaction(async (tx) => {
+      const accountIds = new Map<string, string>();
+      for (const bank of banks) {
+        const [connection] = await tx
+          .insert(bankConnections)
+          .values({
+            userId,
+            provider: "dev_seed",
+            providerItemId: `dev-seed-${userId}-${bank.key}`,
+            institutionName: bank.institution,
+            status: "active",
+            consentExpiresAt: new Date(now.getTime() + 300 * 86_400_000),
+            lastSyncedAt: new Date(now.getTime() - 40 * 60_000),
+          })
+          .returning({ id: bankConnections.id });
+        for (const account of bank.accounts) {
+          const card = account.type === "credit_card";
+          const balance = balances[account.key] ?? 0;
+          const [row] = await tx
+            .insert(bankAccounts)
+            .values({
+              userId,
+              connectionId: connection!.id,
+              providerAccountId: `dev-seed-${account.key}`,
+              type: account.type,
+              name: account.name,
+              institutionName: bank.institution,
+              maskedNumber: account.maskedNumber,
+              balanceCents: balance,
+              creditLimitCents: account.creditLimitCents,
+              availableCreditCents: card
+                ? Math.max((account.creditLimitCents ?? 0) - balance, 0)
+                : null,
+              minimumPaymentCents: card ? Math.round(Math.max(balance, 0) * 0.15) : null,
+              billClosesOn: card ? `${ctx.today.slice(0, 7)}-28` : null,
+              billDueOn: card ? addMonthsToDayKey(`${ctx.today.slice(0, 7)}-10`, 1) : null,
+              cardBrand: card ? (bank.key === "a" ? "MASTERCARD" : "VISA") : null,
+              cardLevel: card ? (bank.key === "a" ? "PLATINUM" : "GOLD") : null,
+              balanceUpdatedAt: now,
+            })
+            .returning({ id: bankAccounts.id });
+          accountIds.set(account.key, row!.id);
+        }
+      }
+
+      const decisions = await categorization.categorize(
+        tx,
+        userId,
+        generated.map((item) => ({
+          key: item.providerTransactionId,
+          description: item.description,
+          merchantKey: item.merchantName ? normalizeText(item.merchantName) : null,
+          providerCategory: item.providerCategory,
+          accountId: accountIds.get(item.account)!,
+          amountCents: item.amountCents,
+          direction: item.direction,
+        })),
+      );
+      const categoryOf = new Map(decisions.map((d) => [d.key, d]));
+      const rows = generated.map((item) => {
+        const decision = categoryOf.get(item.providerTransactionId);
+        return {
+          userId,
+          accountId: accountIds.get(item.account)!,
+          providerTransactionId: item.providerTransactionId,
+          occurredOn: item.occurredOn,
+          occurredAt: item.occurredAt,
+          amountCents: item.amountCents,
+          direction: item.direction,
+          kind: item.kind,
+          status: item.status,
+          installmentNumber: item.installmentNumber,
+          installmentTotal: item.installmentTotal,
+          purchaseTotalCents: item.purchaseTotalCents,
+          purchasedOn: item.purchasedOn,
+          description: item.description,
+          merchantName: item.merchantName,
+          merchantKey: item.merchantName ? normalizeText(item.merchantName) : null,
+          categoryId: decision?.categoryId ?? null,
+          categorySource: decision?.categoryId ? decision.source : null,
+          providerCategory: item.providerCategory,
+        };
+      });
+      const ids: { id: string; occurredOn: string }[] = [];
+      for (let i = 0; i < rows.length; i += 500) {
+        ids.push(
+          ...(await tx
+            .insert(transactions)
+            .values(rows.slice(i, i + 500))
+            .returning({ id: transactions.id, occurredOn: transactions.occurredOn })),
+        );
+      }
+
+      for (const [accountKey, list] of Object.entries(bills)) {
+        if (list.length === 0) continue;
+        await tx.insert(cardBills).values(
+          list.map((bill) => ({
+            userId,
+            accountId: accountIds.get(accountKey)!,
+            providerBillId: `dev-seed-bill-${accountKey}-${bill.month}`,
+            dueOn: addMonthsToDayKey(`${bill.month}-10`, 1),
+            totalCents: bill.totalCents,
+            minimumPaymentCents: Math.round(bill.totalCents * 0.15),
+            allowsInstallments: true,
+            financeChargesCents: 0,
+          })),
+        );
+      }
+      return ids;
     });
-    await writeCardBills(db, userId, banking.accountIds.card, today);
-    await detect(ctx, banking.historyIds, banking.recentIds);
-    log(`${banking.transactions} lançamentos em 3 contas`);
+
+    await detect(
+      ctx,
+      inserted.filter((row) => row.occurredOn < recentFrom).map((row) => row.id),
+      inserted.filter((row) => row.occurredOn >= recentFrom).map((row) => row.id),
+    );
+    const accounts = banks.reduce((sum, bank) => sum + bank.accounts.length, 0);
+    log(`${inserted.length} lançamentos em ${accounts} contas de ${banks.length} bancos`);
   },
 };
-
-/** Faturas fechadas dos 3 meses anteriores (compras do mês no cartão) e a fatura aberta. */
-async function writeCardBills(db: Db, userId: string, cardId: string, today: string) {
-  const from = `${addMonthsToDayKey(today, -3).slice(0, 7)}-01`;
-  const month = sql<string>`to_char(${transactions.occurredOn}, 'YYYY-MM')`;
-  const rows = await db
-    .select({
-      month,
-      total: sql<string>`sum(case when ${transactions.direction} = 'debit' then ${transactions.amountCents} else -${transactions.amountCents} end)`,
-    })
-    .from(transactions)
-    .where(
-      and(
-        eq(transactions.accountId, cardId),
-        gte(transactions.occurredOn, from),
-        sql`${transactions.kind} <> 'card_bill_payment'`,
-        sql`${month} < ${today.slice(0, 7)}`,
-      ),
-    )
-    .groupBy(month);
-  const bills = rows
-    .map((row) => ({ month: row.month, totalCents: Number(row.total) }))
-    .filter((bill) => bill.totalCents > 0);
-  if (bills.length > 0) {
-    await db.insert(cardBills).values(
-      bills.map((bill) => ({
-        userId,
-        accountId: cardId,
-        providerBillId: `dev-seed-bill-${bill.month}`,
-        dueOn: addMonthsToDayKey(`${bill.month}-10`, 1),
-        totalCents: bill.totalCents,
-        minimumPaymentCents: Math.round(bill.totalCents * 0.15),
-        allowsInstallments: true,
-        financeChargesCents: 0,
-      })),
-    );
-  }
-  const [card] = await db
-    .select({ balance: bankAccounts.balanceCents, limit: bankAccounts.creditLimitCents })
-    .from(bankAccounts)
-    .where(eq(bankAccounts.id, cardId));
-  const open = Math.max(card?.balance ?? 0, 0);
-  await db
-    .update(bankAccounts)
-    .set({
-      availableCreditCents: Math.max((card?.limit ?? 0) - open, 0),
-      minimumPaymentCents: Math.round(open * 0.15),
-      billClosesOn: `${today.slice(0, 7)}-28`,
-      billDueOn: addMonthsToDayKey(`${today.slice(0, 7)}-10`, 1),
-      cardBrand: "MASTERCARD",
-      cardLevel: "GOLD",
-    })
-    .where(eq(bankAccounts.id, cardId));
-}
 
 /** A detecção do `transactions-synced`, chamada direto (o histórico e as últimas 2 semanas). */
 async function detect({ app, userId }: SeedContext, historyIds: string[], recentIds: string[]) {

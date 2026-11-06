@@ -14,6 +14,7 @@ import { SeedModule } from "@/database/seeders/seed.module";
  *   pnpm db:seed --email=voce@exemplo.com            todos os seeders para essa conta
  *   pnpm db:seed --email=voce@exemplo.com --fresh    apaga o que os seeders gravaram e grava de novo
  *   pnpm db:seed --email=... --class=BankingSeeder   só um seeder (vários: separados por vírgula)
+ *   pnpm db:seed --email=... --seed=42               repete um sorteio (a semente sai no log)
  *   pnpm db:seed --email=... --create                cria a conta no Auth se não existir
  *   pnpm db:seed --list                              lista os seeders, na ordem
  *
@@ -101,6 +102,7 @@ async function main(): Promise<void> {
       userId,
       seeders,
       fresh: option("fresh") === true,
+      seed: textOption("seed") === undefined ? undefined : Number(textOption("seed")),
       log: (message) => console.log(`  ${message}`),
     });
     console.log("pronto");
