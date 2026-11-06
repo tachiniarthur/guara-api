@@ -1,0 +1,59 @@
+import { schema } from "@/infra/database";
+import type { Seeder } from "./seeder";
+
+const { investmentMovements, investmentPositions, portfolioSnapshots } = schema;
+
+/**
+ * Carteira manual: Tesouro, CDB, LCI, fundo, ações, ETF e FIIs, com os aportes de cada uma e um
+ * ano de fotos diárias do patrimônio (até ontem; a de hoje é do job `snapshot-portfolio`).
+ * Ativos com ticker levam um valor informado de reserva: com cotação, vale a cotação.
+ */
+export const InvestmentsSeeder: Seeder = {
+  name: "InvestmentsSeeder",
+  async run({ db, userId, today, portfolio, log }) {
+    for (const position of portfolio.positions) {
+      const [row] = await db
+        .insert(investmentPositions)
+        .values({
+          userId,
+          assetClass: position.assetClass,
+          instrumentType: position.instrumentType,
+          name: position.name,
+          symbol: position.symbol,
+          risk: position.risk,
+          quantity: position.quantity,
+          averagePriceCents: position.averagePriceCents,
+          costCents: position.costCents,
+          manualValueCents: position.manualValueCents,
+          manualValueDate: today,
+          country: position.country,
+          issuer: position.issuer,
+          ratePct: position.ratePct,
+          rateIndex: position.rateIndex,
+          maturesOn: position.maturesOn,
+          purchasedOn: position.purchasedOn,
+          source: "manual",
+        })
+        .returning({ id: investmentPositions.id });
+      await db.insert(investmentMovements).values(
+        position.movements.map((movement) => ({
+          userId,
+          positionId: row!.id,
+          kind: "contribution",
+          amountCents: movement.amountCents,
+          quantity: movement.quantity,
+          occurredOn: movement.occurredOn,
+        })),
+      );
+    }
+    await db
+      .insert(portfolioSnapshots)
+      .values(
+        portfolio.snapshots.map((snapshot) => ({ userId, unvaluedPositions: 0, ...snapshot })),
+      )
+      .onConflictDoNothing();
+    log(
+      `${portfolio.positions.length} posições e ${portfolio.snapshots.length} fotos do patrimônio`,
+    );
+  },
+};

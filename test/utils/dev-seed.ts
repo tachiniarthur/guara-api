@@ -4,7 +4,7 @@ import { DevSeedService } from "@/modules/transactions/dev-seed/dev-seed.service
 
 /**
  * Helper dos e2e (contrato C1): grava para um usuário do teste o mesmo conjunto do
- * `pnpm db:seed:dev` (conta corrente, cartão e uns 6 meses de lançamentos categorizados),
+ * `BankingSeeder` (conta corrente, cartão e uns 6 meses de lançamentos categorizados),
  * enfileirando os dois `transactions-synced`. Feche com `close()` no `afterAll`.
  */
 export async function createDevSeeder() {

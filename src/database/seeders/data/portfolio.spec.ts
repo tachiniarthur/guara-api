@@ -1,4 +1,4 @@
-import { generateDemoPortfolio } from "./demo-data.generator";
+import { generateDemoPortfolio } from "./portfolio";
 
 describe("generateDemoPortfolio", () => {
   const today = "2026-11-05";

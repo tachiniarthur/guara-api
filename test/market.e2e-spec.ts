@@ -11,6 +11,7 @@ import { MarketJobsService } from "@/modules/market/market-jobs.service";
 import { QuotedSymbolsRegistry } from "@/modules/market/quoted-symbols.registry";
 import type { QuoteSnapshot } from "@/modules/market/quotes.service";
 import { WorkerModule } from "@/worker.module";
+import { snapshotCatalog } from "./utils/catalog";
 import { FIXTURE_CATALOG_SYMBOLS, fixtureFetch } from "./utils/fixture-fetch";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
@@ -57,17 +58,15 @@ async function clearMarketCache(pattern = "guara:market:*") {
 describe("mercado (e2e)", () => {
   const users = createUserFactory();
   const fake = fixtureFetch();
-  let preexisting: string[] = [];
+  let catalog: Awaited<ReturnType<typeof snapshotCatalog>> | undefined;
   let worker: INestApplicationContext;
   let app: INestApplication<App>;
   let auth: TestAuth;
   let token: string;
 
   beforeAll(async () => {
-    const rows = await users.sql<{ symbol: string }[]>`
-      select symbol from public.asset_catalog where symbol in ${users.sql(FIXTURE_CATALOG_SYMBOLS)}
-    `;
-    preexisting = rows.map((row) => row.symbol);
+    // A sincronização regrava essas linhas; no fim, o catálogo volta ao que era.
+    catalog = await snapshotCatalog(users.sql, FIXTURE_CATALOG_SYMBOLS);
     await clearMarketCache();
 
     const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
@@ -81,10 +80,7 @@ describe("mercado (e2e)", () => {
     jest.useRealTimers();
     await app?.close();
     await worker?.close();
-    const created = FIXTURE_CATALOG_SYMBOLS.filter((symbol) => !preexisting.includes(symbol));
-    if (created.length > 0) {
-      await users.sql`delete from public.asset_catalog where symbol in ${users.sql(created)}`;
-    }
+    await catalog?.restore();
     await clearMarketCache();
     await users.cleanup();
   });
@@ -123,6 +119,8 @@ describe("mercado (e2e)", () => {
 
     it("refresh-quotes atualiza os tickers registrados e avisa os ouvintes, só no pregão", async () => {
       const registry = worker.get(QuotedSymbolsRegistry);
+      // O banco local pode ter posições e alertas de outros usuários (ex.: o seed): conta a partir deles.
+      const baseline = await registry.collect();
       const received: Array<Map<string, QuoteSnapshot | null>> = [];
       registry.registerSource("e2e", () => Promise.resolve(["petr4", "NOPE3", "TAEE11"]));
       registry.onQuotesRefreshed("e2e", (quotes) => {
@@ -131,15 +129,23 @@ describe("mercado (e2e)", () => {
       });
       const jobs = worker.get(MarketJobsService);
 
-      // NOPE3 não está no catálogo e TAEE11 está inativo: só PETR4 vai para a fonte.
+      const tracked = new Set([...baseline, "PETR4", "NOPE3", "TAEE11"]);
+      const [counted] = await users.sql<{ active: number }[]>`
+        select count(*)::int as active from public.asset_catalog
+        where symbol in ${users.sql([...tracked])} and is_active
+      `;
+      // NOPE3 não está no catálogo e TAEE11 está inativo: dos três, só PETR4 vai para a fonte.
       await expect(jobs.refreshTrackedQuotes(SESSION)).resolves.toEqual({
-        tracked: 3,
-        refreshed: 1,
+        tracked: tracked.size,
+        refreshed: counted!.active,
       });
       expect(received[0]!.get("PETR4")).toMatchObject({ priceCents: 5800 });
 
       const before = fake.callsTo("/v2/stocks/quote").length;
-      await expect(jobs.refreshTrackedQuotes(NIGHT)).resolves.toEqual({ tracked: 3, refreshed: 0 });
+      await expect(jobs.refreshTrackedQuotes(NIGHT)).resolves.toEqual({
+        tracked: tracked.size,
+        refreshed: 0,
+      });
       expect(fake.callsTo("/v2/stocks/quote")).toHaveLength(before);
       expect(received).toHaveLength(1);
     });

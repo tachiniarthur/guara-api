@@ -28,9 +28,6 @@ services:
       # Sem pagamento ainda: escolher o plano no app ativa na hora (só neste ambiente).
       - key: ALLOW_PLAN_SELF_SERVICE
         value: "true"
-      # Dados de exemplo na conta de quem está logado (POST /v1/me/demo-data), só neste ambiente.
-      - key: ALLOW_DEMO_DATA
-        value: "true"
       # Só o web precisa de CORS (o app mobile não): o site na Vercel e o `next dev` local.
       - key: CORS_ORIGINS
         value: https://guara-web-zeta.vercel.app,http://localhost:3000

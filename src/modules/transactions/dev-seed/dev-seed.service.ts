@@ -70,16 +70,20 @@ export class DevSeedService {
     }
   }
 
+  /** Grava e enfileira os dois `transactions-synced`, como o sync faria (e2e e Supabase local). */
   async seedUser(userId: string, now = new Date()): Promise<DevSeedResult> {
     this.assertLocal();
-    return this.writeBanking(userId, now);
+    const result = await this.insertBanking(userId, now);
+    await this.producer.enqueue({ userId, transactionIds: result.historyIds, firstSync: true });
+    await this.producer.enqueue({ userId, transactionIds: result.recentIds, firstSync: false });
+    return result;
   }
 
   /**
-   * Grava a conexão, as contas e os lançamentos, sem a checagem de ambiente local. Quem chama
-   * garante o ambiente: o `seedUser` (local) ou os dados de exemplo (`ALLOW_DEMO_DATA`).
+   * Só grava a conexão, as contas e os lançamentos categorizados, sem fila nem checagem de
+   * ambiente. Usado pelo `BankingSeeder` (`pnpm db:seed`), que roda a detecção na hora.
    */
-  async writeBanking(userId: string, now = new Date()): Promise<DevSeedResult> {
+  async insertBanking(userId: string, now = new Date()): Promise<DevSeedResult> {
     const data = generateDevSeed(dayKeyInSaoPaulo(now));
 
     const result = await this.serviceDb.db.transaction(async (tx) => {
@@ -178,9 +182,6 @@ export class DevSeedService {
     const recentIds = result.inserted
       .filter((row) => row.occurredOn >= data.recentFrom)
       .map((row) => row.id);
-    await this.producer.enqueue({ userId, transactionIds: historyIds, firstSync: true });
-    await this.producer.enqueue({ userId, transactionIds: recentIds, firstSync: false });
-
     return {
       userId,
       connectionId: result.connectionId,

@@ -8,6 +8,7 @@ import { PortfolioSnapshotService } from "@/modules/investments/portfolio-snapsh
 import { QuotedSymbolsRegistry } from "@/modules/market/quoted-symbols.registry";
 import { INVESTOR_QUESTIONNAIRE as Q } from "@/shared/investor-profile";
 import { WorkerModule } from "@/worker.module";
+import { useCatalog } from "./utils/catalog";
 import { fixtureFetch } from "./utils/fixture-fetch";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
@@ -65,7 +66,7 @@ interface PositionBody {
 describe("investimentos e bens (e2e)", () => {
   const users = createUserFactory();
   const fake = fixtureFetch();
-  let createdCatalog: string[] = [];
+  let catalog: Awaited<ReturnType<typeof useCatalog>> | undefined;
   let app: INestApplication<App>;
   let auth: TestAuth;
   let worker: INestApplicationContext;
@@ -76,15 +77,7 @@ describe("investimentos e bens (e2e)", () => {
   beforeAll(async () => {
     process.env.BRAPI_PLAN = "startup";
     freezeClock(NOW);
-    for (const asset of CATALOG) {
-      const rows = await users.sql`
-        insert into public.asset_catalog (symbol, name, asset_type, last_synced_at)
-        values (${asset.symbol}, ${asset.name}, ${asset.assetType}, now())
-        on conflict (symbol) do nothing
-        returning symbol
-      `;
-      if (rows.length > 0) createdCatalog.push(asset.symbol);
-    }
+    catalog = await useCatalog(users.sql, CATALOG);
     await clearMarketCache();
     ({ app, auth } = await createTestApp([[HTTP_FETCH, fake.fetchFn]]));
     const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
@@ -100,10 +93,7 @@ describe("investimentos e bens (e2e)", () => {
     jest.useRealTimers();
     await app?.close();
     await worker?.close();
-    if (createdCatalog.length > 0) {
-      await users.sql`delete from public.asset_catalog where symbol in ${users.sql(createdCatalog)}`;
-      createdCatalog = [];
-    }
+    await catalog?.restore();
     await clearMarketCache();
     await users.cleanup();
   });

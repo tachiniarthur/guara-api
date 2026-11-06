@@ -57,14 +57,6 @@ gratuito, 25 MB, `noeviction`, só acessível de dentro do Render).
 **Plano sem pagamento:** o `render.yaml` liga `ALLOW_PLAN_SELF_SERVICE=true`, então escolher o
 plano no app ativa na hora. Em produção, essa variável fica `false`.
 
-**Dados de exemplo:** o `render.yaml` também liga `ALLOW_DEMO_DATA=true`. Enquanto o Open Finance
-e as cotações pagas não estão ligados, `POST /v1/me/demo-data` preenche a conta de quem está logado
-(banco falso com conta, poupança, cartão e 6 meses de lançamentos; carteira com um ano de
-histórico; bens, metas, tetos, alertas, simulações e, se ainda não houver, perfil de investidor e
-taxas de referência). Gravar de novo troca tudo; `DELETE` apaga. Só sai o que é manual ou do banco
-falso, nunca o que veio do Open Finance. `GET` diz se o ambiente oferece (`available`) e se a conta
-está com eles (`seeded`), para o site e o app mostrarem o botão. Em produção, `false` (403).
-
 **Para a produção:** API e worker em processos separados (`node dist/main` e
 `node dist/worker`, com `RUN_WORKER_IN_PROCESS=false` e `REQUIRE_EXTERNAL_KEYS=true`), Redis
 persistente e um host perto de São Paulo.

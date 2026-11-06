@@ -83,29 +83,46 @@ pnpm db:studio
 
 Recomeçar o banco local do zero: `pnpm supabase db reset && pnpm db:migrate`.
 
-## Seed de desenvolvimento
+## Seeders (dados fictícios)
 
-Para trabalhar com gastos sem a Malvo, o seed grava no Supabase **local** um usuário de teste
-com conta corrente, cartão de crédito e uns 6 meses de lançamentos (salário, contas fixas,
-pagamento da fatura, assinaturas com aumento de preço, gastos variáveis, um estorno e, nas
-últimas 2 semanas, três compras fora do padrão), categorizados como no sync:
+Enquanto o Open Finance e as cotações pagas não estão ligados, os **seeders** preenchem o banco
+com dados fictícios de um usuário, no estilo do `php artisan db:seed` do Laravel. Cada seeder
+fica em `src/database/seeders/*.seeder.ts` e o `DatabaseSeeder` (`database.seeder.ts`) chama
+todos na ordem:
+
+| Seeder                  | O que grava                                                                                                                             |
+| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| `ReferenceRatesSeeder`  | CDI, Selic e IPCA 12m (globais; só se ainda não existirem)                                                                              |
+| `AssetCatalogSeeder`    | os ativos da carteira no catálogo (globais; só os que faltam)                                                                           |
+| `PlanSeeder`            | plano Pro para quem ainda não tem plano                                                                                                 |
+| `InvestorProfileSeeder` | perfil moderado, se ainda não respondeu o questionário                                                                                  |
+| `BankingSeeder`         | banco `dev_seed`: corrente, poupança, cartão com faturas, ~6 meses de lançamentos, e a detecção de assinaturas e compras fora do padrão |
+| `BudgetsSeeder`         | tetos calculados da média dos 3 meses de cada categoria e o teto total                                                                  |
+| `InvestmentsSeeder`     | 10 posições com os aportes e um ano de fotos diárias do patrimônio                                                                      |
+| `BelongingsSeeder`      | um imóvel financiado e um carro                                                                                                         |
+| `SimulationsSeeder`     | aposentadoria, viagem e cortar delivery (pelo serviço do simulador)                                                                     |
+| `GoalsSeeder`           | reserva (pelas posições), viagem (ligada à simulação) e entrada do imóvel                                                               |
+| `PriceAlertsSeeder`     | 3 alertas de preço com alvo relativo ao preço de agora                                                                                  |
 
 ```bash
 pnpm db:migrate
-pnpm db:seed:dev
+pnpm db:seed --email=voce@exemplo.com            # todos, para essa conta (precisa existir)
+pnpm db:seed --email=voce@exemplo.com --fresh    # apaga o que os seeders gravaram e grava de novo
+pnpm db:seed --email=... --class=BankingSeeder   # só um (vários: separados por vírgula)
+pnpm db:seed --email=... --create                # cria a conta no Auth se não existir
+pnpm db:seed --list                              # lista os seeders, na ordem
+pnpm db:seed:dev                                 # Supabase local: dev@guara.local (criado na hora)
 ```
 
-- Usuário: `dev@guara.local`, senha `guara-dev-123` (só existe no Auth local). Para um token:
+- Grava no banco do `DATABASE_URL` (e `DATABASE_SERVICE_URL`). Precisa do Redis de pé (a
+  aplicação sobe sem HTTP e sem worker). Recusa `NODE_ENV=production`.
+- Sem `--fresh`, recusa gravar tudo de novo para quem já tem os dados (duplicaria a carteira).
+  O `--fresh` só apaga o que é do banco fictício ou manual; nada do Open Finance.
+- Os dados são determinísticos para a mesma data (geradores com semente fixa em
+  `src/database/seeders/data/portfolio.ts` e `src/modules/transactions/dev-seed/generator.ts`).
+- Usuário local: `dev@guara.local`, senha `guara-dev-123`. Para um token:
   `POST http://127.0.0.1:54321/auth/v1/token?grant_type=password` com o header `apikey` igual à
   "Publishable" key e `{ "email", "password" }` no corpo.
-- Rodar de novo apaga e recria só a conexão `dev_seed` desse usuário; os lançamentos são sempre
-  os mesmos para a mesma data (gerador com semente fixa,
-  `src/modules/transactions/dev-seed/generator.ts`).
-- Simula o sync: o histórico entra num job `transactions-synced` com `firstSync: true` e as
-  últimas 2 semanas num segundo, com `firstSync: false`.
-- **Só local**: recusa `NODE_ENV=production` e `DATABASE_URL`, `DATABASE_SERVICE_URL` ou
-  `SUPABASE_URL` fora do localhost. Não roda na CI nem no deploy.
-- Nos e2e, o helper `test/utils/dev-seed.ts` grava o mesmo conjunto para um usuário do teste.
 
 ## Pooler do Supabase
 
@@ -132,7 +149,7 @@ O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
 | `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé) |
 | `test:ai-manual`                           | teste com a Anthropic de verdade (custa; só com autorização)     |
 | `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                      |
-| `db:seed:dev`                              | seed de desenvolvimento no Supabase local (veja acima)           |
+| `db:seed` / `db:seed:dev`                  | seeders de dados fictícios (veja "Seeders")                      |
 | `format` / `format:check`                  | Prettier                                                         |
 
 ## Deploy

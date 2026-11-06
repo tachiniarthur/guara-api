@@ -21,7 +21,6 @@ import { BudgetsModule } from "@/modules/budgets/budgets.module";
 import { CategoriesModule } from "@/modules/categories/categories.module";
 import { ChatModule } from "@/modules/chat/chat.module";
 import { DashboardModule } from "@/modules/dashboard/dashboard.module";
-import { DemoDataModule } from "@/modules/demo-data/demo-data.module";
 import { GoalsModule } from "@/modules/goals/goals.module";
 import { HealthModule } from "@/modules/health/health.module";
 import { InsightsModule } from "@/modules/insights/insights.module";
@@ -74,7 +73,6 @@ import { UsersModule } from "@/modules/users/users.module";
     AccountsHttpModule,
     TransactionsHttpModule,
     AccountDeletionModule,
-    DemoDataModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

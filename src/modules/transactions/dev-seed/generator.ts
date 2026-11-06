@@ -6,7 +6,7 @@ import type { TransactionDirection, TransactionKind } from "@/shared/spending";
  * sempre o mesmo conjunto para a mesma data. Uns 6 meses de lançamentos de uma conta corrente
  * e um cartão de crédito: salário, contas fixas, pagamento da fatura, assinaturas (algumas com
  * aumento de preço), gastos variáveis, um estorno e, nas últimas 2 semanas, três compras fora do
- * padrão (valor, madrugada e categoria nova). Usado pelo `pnpm db:seed:dev` e pelos e2e.
+ * padrão (valor, madrugada e categoria nova). Usado pelo `BankingSeeder` (`pnpm db:seed`) e pelos e2e.
  */
 
 export type DevSeedAccountKey = "checking" | "card";
