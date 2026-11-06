@@ -267,10 +267,9 @@ export function generateBanking(today: string, random: Random): SeedBanking {
   const card = () => (random.chance(0.7) ? "a-card" : "b-card");
   const merchant = (description: string) =>
     description
-      .replace(
-        /^IFOOD \*|^MERCADO LIVRE\*|^SHOPEE\*|^MAGAZINE LUIZA \*|^KABUM \*|^FAST SHOP \*|^TOK STOK \*/,
-        "",
-      )
+      .replace(/^(IFOOD|MERCADO LIVRE|SHOPEE|MAGAZINE LUIZA|KABUM|FAST SHOP|TOK STOK) ?\*/, "")
+      .replace(/\s*\*.*$/, "")
+      .trim()
       .toLowerCase()
       .replace(/(^|\s)\S/g, (c) => c.toUpperCase());
   const purchase = (
