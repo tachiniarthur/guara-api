@@ -778,18 +778,15 @@ export function generateBanking(today: string, random: Random): SeedBanking {
     "compras",
     [15, 18],
   );
-  add(
-    "a-card",
-    today,
-    random.reais(30, 160),
-    "debit",
-    "purchase",
-    random.pick(RESTAURANTS),
-    "restaurantes",
-    { status: "pending", time: [12, 40] },
-  );
+  const lunch = random.pick(RESTAURANTS);
+  add("a-card", today, random.reais(30, 160), "debit", "purchase", lunch, "restaurantes", {
+    status: "pending",
+    merchantName: merchant(lunch),
+    time: [12, 40],
+  });
   add("b-card", today, random.reais(14, 60), "debit", "purchase", "UBER *TRIP", "transporte", {
     status: "pending",
+    merchantName: merchant("UBER *TRIP"),
     time: [8, 20],
   });
 
