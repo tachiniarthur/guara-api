@@ -11,6 +11,10 @@ Respostas dos serviços externos usadas pelos testes (nenhum teste chama serviç
 - `brapi/macro-cdi.json`, `macro-selic.json`, `macro-ipca12m.json`: formato de `/v2/macro` da
   Brapi (OpenAPI e documentação, 2026-11-05), com os valores reais que o SGS do Banco Central
   publicou em 2026-10-22 (CDI diário, meta da Selic e IPCA de 12 meses), a fonte anterior.
+- `brapi/currency-usd-brl.json`, `currency-historical-usd-brl.json`: formato de `/v2/currency` e
+  `/v2/currency/historical` da documentação da Brapi (`https://brapi.dev/docs/moedas.md` e
+  `/docs/moedas/historico.md`, 2026-11-09); os valores são ilustrativos (sem token essas rotas
+  não respondem). O histórico pula o fim de semana e o feriado de 02/11.
 - `expo/*.json`: formatos de ticket, recibo e erro de requisição da documentação do Expo Push
   (`https://docs.expo.dev/push-notifications/sending-notifications/`).
 - `resend/*.json`: resposta de envio e erro de limite da documentação do Resend

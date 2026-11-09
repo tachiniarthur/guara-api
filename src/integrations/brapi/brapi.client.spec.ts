@@ -266,6 +266,51 @@ describe("HttpBrapiClient", () => {
       expect(history.map((point) => point.date)).toEqual(["2026-10-18", "2026-10-19"]);
     });
   });
+
+  describe("câmbio", () => {
+    it("no free falha com kind=plan sem chamar a Brapi", async () => {
+      const { client, calls } = setup("free", []);
+      await expect(client.getCurrencyQuotes(["USD-BRL"])).rejects.toMatchObject({ kind: "plan" });
+      await expect(
+        client.getCurrencyHistory("USD-BRL", "2026-11-01", "2026-11-06"),
+      ).rejects.toMatchObject({ kind: "plan" });
+      expect(calls).toHaveLength(0);
+    });
+
+    it("cotação do momento: preço de compra como texto decimal", async () => {
+      const { client, calls } = setup("startup", [
+        on("/v2/currency", fixture("brapi/currency-usd-brl.json")),
+      ]);
+      await expect(client.getCurrencyQuotes(["USD-BRL"])).resolves.toEqual([
+        { pair: "USD-BRL", bid: "5.387", quotedAt: new Date(1794241020 * 1000) },
+      ]);
+      expect(calls[0]!.url.searchParams.get("currency")).toBe("USD-BRL");
+    });
+
+    it("cotação sem preço válido fica de fora", async () => {
+      const body = { currency: [{ fromCurrency: "USD", toCurrency: "BRL", bidPrice: "0" }] };
+      const { client } = setup("startup", [on("/v2/currency", body)]);
+      await expect(client.getCurrencyQuotes(["USD-BRL"])).resolves.toEqual([]);
+    });
+
+    it("histórico: fechamento PTAX por dia útil, dentro do intervalo pedido", async () => {
+      const { client, calls } = setup("startup", [
+        on("/v2/currency/historical", fixture("brapi/currency-historical-usd-brl.json")),
+      ]);
+      const points = await client.getCurrencyHistory("USD-BRL", "2026-10-29", "2026-11-05");
+      expect(points).toEqual([
+        { date: "2026-10-29", value: "5.3684" },
+        { date: "2026-10-30", value: "5.3912" },
+        { date: "2026-11-03", value: "5.4105" },
+        { date: "2026-11-04", value: "5.3998" },
+        { date: "2026-11-05", value: "5.3807" },
+      ]);
+      const query = calls[0]!.url.searchParams;
+      expect(query.get("currency")).toBe("USD-BRL");
+      expect(query.get("startDate")).toBe("2026-10-29");
+      expect(query.get("endDate")).toBe("2026-11-05");
+    });
+  });
 });
 
 describe("Semaphore", () => {

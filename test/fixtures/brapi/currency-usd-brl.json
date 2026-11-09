@@ -1,0 +1,19 @@
+{
+  "currency": [
+    {
+      "fromCurrency": "USD",
+      "toCurrency": "BRL",
+      "name": "Dólar Americano/Real Brasileiro",
+      "high": "5.4012",
+      "low": "5.3655",
+      "bidVariation": "0.0123",
+      "percentageChange": "0.23",
+      "bidPrice": "5.3870",
+      "askPrice": "5.3876",
+      "updatedAtTimestamp": "1794241020",
+      "updatedAtDate": "2026-11-09 13:57:00"
+    }
+  ],
+  "requestedAt": "2026-11-09T16:57:30.000Z",
+  "took": 12
+}

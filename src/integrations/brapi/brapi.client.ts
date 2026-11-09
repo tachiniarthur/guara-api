@@ -34,6 +34,8 @@ export interface BrapiCapabilities {
   crypto: boolean;
   /** Séries de macroeconomia (`/v2/macro`): CDI, Selic, IPCA. Só a partir do Startup. */
   macro: boolean;
+  /** Câmbio (`/v2/currency` e `/v2/currency/historical`), pares diretos como USD-BRL. */
+  currency: boolean;
 }
 
 export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
@@ -46,6 +48,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
     balanceSheet: false,
     crypto: false,
     macro: false,
+    currency: false,
   },
   startup: {
     maxSymbolsPerRequest: 10,
@@ -56,6 +59,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
     balanceSheet: true,
     crypto: true,
     macro: true,
+    currency: true,
   },
   pro: {
     maxSymbolsPerRequest: 20,
@@ -66,6 +70,7 @@ export const BRAPI_CAPABILITIES: Record<BrapiPlan, BrapiCapabilities> = {
     balanceSheet: true,
     crypto: true,
     macro: true,
+    currency: true,
   },
 };
 
@@ -154,6 +159,16 @@ export interface BrapiRatePoint {
   value: string;
 }
 
+/** Par de moedas no formato da Brapi, origem-destino ("USD-BRL"). */
+export type BrapiCurrencyPair = `${string}-${string}`;
+
+export interface BrapiCurrencyQuote {
+  pair: BrapiCurrencyPair;
+  /** Preço de compra (quanto se recebe na moeda de destino por 1 da origem), texto decimal. */
+  bid: string;
+  quotedAt: Date | null;
+}
+
 export abstract class BrapiClient {
   abstract readonly plan: BrapiPlan;
   abstract readonly capabilities: BrapiCapabilities;
@@ -168,6 +183,17 @@ export abstract class BrapiClient {
   abstract getCryptoHistory(coin: string, range: BrapiHistoryRange): Promise<BrapiHistoryPoint[]>;
   abstract getDividends(symbol: string): Promise<BrapiDividends>;
   abstract getLatestBalanceSheet(symbol: string): Promise<BrapiBalanceSheet | null>;
+  /** Cotação do momento de cada par (pares sem cotação ficam de fora). */
+  abstract getCurrencyQuotes(pairs: BrapiCurrencyPair[]): Promise<BrapiCurrencyQuote[]>;
+  /**
+   * Fechamento PTAX diário do par entre as datas (inclusive), em ordem cronológica. Sem ponto
+   * em fim de semana e feriado.
+   */
+  abstract getCurrencyHistory(
+    pair: BrapiCurrencyPair,
+    from: string,
+    to: string,
+  ): Promise<BrapiRatePoint[]>;
   /** Pontos da série entre as datas (inclusive), "YYYY-MM-DD", em ordem cronológica. */
   abstract getMacroSeries(
     series: BrapiMacroSeries,
@@ -272,6 +298,23 @@ interface MacroPayload {
   }> | null;
 }
 
+interface CurrencyPayload {
+  currency?: Array<{
+    fromCurrency?: string | null;
+    toCurrency?: string | null;
+    bidPrice?: string | number | null;
+    updatedAtTimestamp?: string | number | null;
+    updatedAtDate?: string | null;
+  }> | null;
+}
+
+interface CurrencyHistoryPayload {
+  results?: Array<{
+    pair?: string | null;
+    observations?: Array<{ date?: string | null; value?: number | string | null }> | null;
+  }> | null;
+}
+
 const CATALOG_PAGE_SIZE = 2000;
 const SERVICE = "brapi";
 
@@ -286,6 +329,20 @@ const toPercent = (value: number | null | undefined): string | null =>
   typeof value === "number" && Number.isFinite(value) ? dec(value).toFixed(2) : null;
 const toDecimalText = (value: number | null | undefined): string | null =>
   typeof value === "number" && Number.isFinite(value) ? dec(value).toString() : null;
+/** Número que a Brapi manda como texto ("5.4321") ou como número; inválido ou ≤ 0 vira `null`. */
+function toPositiveDecimalText(value: string | number | null | undefined): string | null {
+  if (typeof value === "number") return value > 0 ? toDecimalText(value) : null;
+  if (typeof value !== "string" || !/^\d+(\.\d+)?$/.test(value.trim())) return null;
+  const parsed = dec(value.trim());
+  return parsed.gt(0) ? parsed.toString() : null;
+}
+/** Momento da cotação: segundos unix (número ou texto) ou data ISO. */
+function toInstant(seconds: string | number | null | undefined, iso: string | null | undefined) {
+  const unix = typeof seconds === "string" && /^\d+$/.test(seconds) ? Number(seconds) : seconds;
+  const date =
+    typeof unix === "number" && unix > 0 ? new Date(unix * 1000) : iso ? new Date(iso) : null;
+  return date && !Number.isNaN(date.getTime()) ? date : null;
+}
 
 function chunk<T>(items: T[], size: number): T[][] {
   const chunks: T[][] = [];
@@ -596,6 +653,50 @@ export class HttpBrapiClient extends BrapiClient {
       const value = toDecimalText(point.value);
       return date && value !== null && date >= from && date <= to ? [{ date, value }] : [];
     });
+  }
+
+  async getCurrencyQuotes(pairs: BrapiCurrencyPair[]): Promise<BrapiCurrencyQuote[]> {
+    if (!this.capabilities.currency) throw this.notInPlan("currency");
+    if (pairs.length === 0) return [];
+    const body = await this.get<CurrencyPayload>("/v2/currency", {
+      currency: [...new Set(pairs)].join(","),
+    });
+    return (body.currency ?? []).flatMap((item) => {
+      const bid = toPositiveDecimalText(item.bidPrice);
+      if (!item.fromCurrency || !item.toCurrency || bid === null) return [];
+      return [
+        {
+          pair: `${item.fromCurrency}-${item.toCurrency}`,
+          bid,
+          quotedAt: toInstant(item.updatedAtTimestamp, item.updatedAtDate),
+        },
+      ];
+    });
+  }
+
+  async getCurrencyHistory(
+    pair: BrapiCurrencyPair,
+    from: string,
+    to: string,
+  ): Promise<BrapiRatePoint[]> {
+    if (!this.capabilities.currency) throw this.notInPlan("currency");
+    const days = Math.ceil(
+      (Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86_400_000,
+    );
+    const body = await this.get<CurrencyHistoryPayload>("/v2/currency/historical", {
+      currency: pair,
+      startDate: from,
+      endDate: to,
+      sortOrder: "asc",
+      limit: String(Math.max(days + 2, 1)),
+    });
+    const result = (body.results ?? []).find((item) => item.pair === pair);
+    const points = (result?.observations ?? []).flatMap((point) => {
+      const date = point.date ? /^(\d{4}-\d{2}-\d{2})/.exec(point.date)?.[1] : undefined;
+      const value = toPositiveDecimalText(point.value);
+      return date && value !== null && date >= from && date <= to ? [{ date, value }] : [];
+    });
+    return points.sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
   }
 
   private notInPlan(feature: string): UpstreamError {

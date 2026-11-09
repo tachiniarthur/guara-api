@@ -1,0 +1,21 @@
+{
+  "results": [
+    {
+      "pair": "USD-BRL",
+      "fromCurrency": "USD",
+      "toCurrency": "BRL",
+      "observations": [
+        { "date": "2026-10-28", "value": 5.3521 },
+        { "date": "2026-10-29", "value": 5.3684 },
+        { "date": "2026-10-30", "value": 5.3912 },
+        { "date": "2026-11-03", "value": 5.4105 },
+        { "date": "2026-11-04", "value": 5.3998 },
+        { "date": "2026-11-05", "value": 5.3807 },
+        { "date": "2026-11-06", "value": 5.3742 }
+      ]
+    }
+  ],
+  "errors": [],
+  "requestedAt": "2026-11-09T16:57:30.000Z",
+  "took": 18
+}
