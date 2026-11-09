@@ -4,8 +4,8 @@
 
 O Guará é um app de finanças pessoais para o Brasil: contas via Open Finance, gastos, tetos de
 gasto, investimentos, alertas de preço, simulador, metas e assistentes de IA. A `guara-api` é o
-único back-end. Web (Next.js) e mobile (Expo) só falam com ela; Malvo, Brapi, Claude,
-Expo Push e Resend são chamados apenas daqui.
+único back-end. Web (Next.js) e mobile (Expo) só falam com ela; Malvo, Brapi, Twelve Data,
+Claude, Expo Push e Resend são chamados apenas daqui.
 
 Stack: NestJS 11 + TypeScript strict (CommonJS), Supabase (Postgres, Auth, Storage), Drizzle ORM
 com postgres-js, zod (`nestjs-zod`) + Swagger, BullMQ + Redis, pino (`nestjs-pino`), Jest.
@@ -134,7 +134,10 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Fila `market`: `sync-asset-catalog` (todo dia às 7h de SP), `refresh-quotes` (no intervalo
   de atualização do plano da Brapi) e `sync-reference-rates` (CDI, Selic meta e IPCA 12 meses
   da Brapi, `/v2/macro`, para `reference_rates`, às 9h30 de SP e na subida se faltar taxa ou ela
-  tiver mais de 24 h; só nos planos Startup e Pro, que têm o módulo de macro). Jobs recorrentes são agendados na subida do worker com
+  tiver mais de 24 h; só nos planos Startup e Pro, que têm o módulo de macro),
+  `refresh-foreign-quotes` (a cada 15 min: cotações dos EUA das posições, Twelve Data, dentro do
+  orçamento de créditos) e `fetch-prices` (pedido da API quando falta preço dos EUA, câmbio ou
+  ativo dos EUA no cache; a API espera até 8 s). Jobs recorrentes são agendados na subida do worker com
   `upsertJobScheduler` (idempotente) e desligados com `SCHEDULER_ENABLED=false`.
 - Fila `notifications`: `send-notification` (jobId `notification-{id}`, enfileirado pelo
   `Notifier.notify()`) e `check-push-receipts` (15 min depois do envio).
@@ -198,31 +201,31 @@ prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "As
 abaixo). O andamento fase a fase está em
 [`progress/`](progress/README.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
-| Módulo             | Responsabilidade (resumo)                                 |
-| ------------------ | --------------------------------------------------------- |
-| `users`            | perfil do usuário (`/v1/me`)                              |
-| `onboarding`       | fluxo inicial e estado do onboarding                      |
-| `investor-profile` | perfil de investidor (suitability)                        |
-| `connections`      | conexões de Open Finance via Malvo (tokens cifrados)      |
-| `accounts`         | contas e cartões vindos das conexões                      |
-| `transactions`     | lançamentos                                               |
-| `categories`       | categorias e regras de categorização                      |
-| `insights`         | análises e destaques de gastos                            |
-| `subscriptions`    | assinaturas recorrentes detectadas                        |
-| `budgets`          | tetos de gasto por mês/categoria                          |
-| `anomalies`        | gastos fora do padrão                                     |
-| `dashboard`        | agregados da tela inicial                                 |
-| `reports`          | relatórios                                                |
-| `investments`      | carteira de investimentos                                 |
-| `belongings`       | bens (imóveis e veículos, valor informado pela pessoa)    |
-| `market`           | cotações e dados de mercado (Brapi, inclusive o CDI)      |
-| `price-alerts`     | alertas de preço                                          |
-| `simulations`      | simulador                                                 |
-| `goals`            | metas                                                     |
-| `notifications`    | push (Expo), e-mail (Resend), dispositivos e preferências |
-| `chat`             | conversas, streaming e o loop dos assistentes             |
-| `ai`               | catálogo dos assistentes, prompts e `ToolRegistry`        |
-| `billing`          | cobrança pela loja (os planos e limites já existem, E18)  |
+| Módulo             | Responsabilidade (resumo)                                                            |
+| ------------------ | ------------------------------------------------------------------------------------ |
+| `users`            | perfil do usuário (`/v1/me`)                                                         |
+| `onboarding`       | fluxo inicial e estado do onboarding                                                 |
+| `investor-profile` | perfil de investidor (suitability)                                                   |
+| `connections`      | conexões de Open Finance via Malvo (tokens cifrados)                                 |
+| `accounts`         | contas e cartões vindos das conexões                                                 |
+| `transactions`     | lançamentos                                                                          |
+| `categories`       | categorias e regras de categorização                                                 |
+| `insights`         | análises e destaques de gastos                                                       |
+| `subscriptions`    | assinaturas recorrentes detectadas                                                   |
+| `budgets`          | tetos de gasto por mês/categoria                                                     |
+| `anomalies`        | gastos fora do padrão                                                                |
+| `dashboard`        | agregados da tela inicial                                                            |
+| `reports`          | relatórios                                                                           |
+| `investments`      | carteira de investimentos                                                            |
+| `belongings`       | bens (imóveis e veículos, valor informado pela pessoa)                               |
+| `market`           | cotações e dados de mercado (Brapi, inclusive o CDI e o dólar; EUA pela Twelve Data) |
+| `price-alerts`     | alertas de preço                                                                     |
+| `simulations`      | simulador                                                                            |
+| `goals`            | metas                                                                                |
+| `notifications`    | push (Expo), e-mail (Resend), dispositivos e preferências                            |
+| `chat`             | conversas, streaming e o loop dos assistentes                                        |
+| `ai`               | catálogo dos assistentes, prompts e `ToolRegistry`                                   |
+| `billing`          | cobrança pela loja (os planos e limites já existem, E18)                             |
 
 ## Assistentes (chat)
 

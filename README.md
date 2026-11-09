@@ -124,6 +124,61 @@ pnpm db:seed:dev                                 # Supabase local: dev@guara.loc
   `POST http://127.0.0.1:54321/auth/v1/token?grant_type=password` com o header `apikey` igual à
   "Publishable" key e `{ "email", "password" }` no corpo.
 
+## Cotações dos EUA (Twelve Data)
+
+Ações e ETFs listados nos EUA (AAPL na XNAS, SPY e VOO na ARCX...) para as posições que o usuário
+cadastra à mão (Avenue, Nomad). UCITS e bolsas da Europa ficam de fora por enquanto. A B3, os
+FIIs, ETFs, BDRs e a cripto continuam pela Brapi.
+
+- **Roteador por mercado** (`src/modules/market/prices`): `PriceProvider` é o contrato comum;
+  `PriceRouter` manda a B3 (sem MIC ou `BVMF`) para a Brapi e os MICs dos EUA (`XNAS`, `XNYS`,
+  `ARCX`, `BATS`, `XASE`) para a Twelve Data. Trocar de provedor num mercado (ex.: Marketstack) é
+  implementar a interface e mudar uma linha do roteador.
+- **Quem busca é o worker.** O preço fica em `asset_price_cache` e o câmbio em `fx_rates`
+  (tabelas globais, só leitura para `guara_api`). A API lê o cache; se faltar ou tiver vencido,
+  enfileira `fetch-prices` na fila `market` e espera até 8 s. Sem resposta, serve o último dado
+  salvo ou `null`.
+- **Validade:** com o pregão aberto (9h30–16h de Nova York, dias úteis fora dos feriados da
+  NYSE), 15 minutos. Fechado, vale até a próxima abertura depois de uma busca feita após o
+  fechamento: o preço do fim do dia basta para o patrimônio. O job `refresh-foreign-quotes`
+  roda a cada 15 minutos e só busca os pares (ticker, bolsa) distintos das posições.
+- **Créditos** (`provider_credit_usage`): a reserva é atômica, por minuto e por dia (UTC), e a
+  API para em `TWELVE_DATA_BUDGET_RATIO` (80%) da cota: no plano gratuito, 6 por minuto e 640 por
+  dia. Sem crédito, nenhuma chamada sai. Um 429 enche o minuto; o worker espera o minuto
+  seguinte e tenta de novo (até 3 vezes).
+- **Câmbio:** dólar pela Brapi (decisão de 09/11/2026, no lugar do PTAX direto do Banco
+  Central). O valor atual usa `/v2/currency` (validade de 30 minutos); a compra e os aportes
+  usam o fechamento PTAX do dia (`/v2/currency/historical`) ou, em fim de semana e feriado, o do
+  último dia útil antes. **Só existe nos planos Startup e Pro da Brapi**: no gratuito, o valor em
+  reais das posições dos EUA fica `null` ("—") e não dá para cadastrar uma posição nova.
+- **Posição dos EUA:** o usuário informa o preço médio em US$ (`originalAveragePrice`) e o dia
+  da compra (`purchasedOn`). O preço médio em reais é calculado pelo PTAX desse dia, então a
+  rentabilidade em reais inclui a variação do dólar. A resposta traz também o valor em US$
+  (`originalPrice`, `originalValue`) e o câmbio usado (`fx`).
+- **Rota:** `GET /v1/market/assets/:symbol/quote?mic=XNAS` devolve o preço na moeda do ativo, o
+  valor em centavos de real, o câmbio, `asOf` e `source`. Dado ausente é `null`, nunca 404.
+
+### Trava de licença
+
+O plano gratuito (Basic) da Twelve Data é **só para uso interno: não permite exibir os dados a
+terceiros nem uso comercial**. Por isso:
+
+| `TWELVE_DATA_LICENSE` | Quem recebe cotação dos EUA                                                                                                 |
+| --------------------- | --------------------------------------------------------------------------------------------------------------------------- |
+| `dev` (padrão)        | só os ids de `TWELVE_DATA_ALLOWED_USER_IDS` (uuids, separados por vírgula); os demais, `null` e não cadastram ativo dos EUA |
+| `commercial`          | todos. Use só com um plano pago que inclua licença de exibição                                                              |
+
+Com `dev`, o worker também só atualiza as posições dos usuários liberados, e a foto diária do
+patrimônio dos outros fica sem o valor dos ativos dos EUA (como na tela). A chave
+(`TWELVE_DATA_API_KEY`) fica só no servidor: vai no header `Authorization: apikey ...`, nunca na
+URL nem no log. Sem chave, as cotações dos EUA ficam `null`.
+
+O teste de contrato com a fonte de verdade usa a chave pública `demo` e fica desligado:
+
+```bash
+TWELVE_DATA_CONTRACT=1 pnpm test:contract
+```
+
 ## Pooler do Supabase
 
 Localmente a API fala direto com o Postgres (`DATABASE_POOL_MODE=session`, o padrão). Se a
@@ -139,18 +194,19 @@ O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
 
 ## Scripts
 
-| Script                                     | O que faz                                                        |
-| ------------------------------------------ | ---------------------------------------------------------------- |
-| `start:dev` / `start:worker:dev`           | HTTP / worker com watch                                          |
-| `build`                                    | compila para `dist/`                                             |
-| `start` / `start:worker`                   | roda o build (`dist/main.js` / `dist/worker.js`)                 |
-| `lint` / `typecheck`                       | ESLint / `tsc --noEmit`                                          |
-| `test`                                     | testes unitários (sem dependências externas)                     |
-| `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé) |
-| `test:ai-manual`                           | teste com a Anthropic de verdade (custa; só com autorização)     |
-| `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                      |
-| `db:seed` / `db:seed:dev`                  | seeders de dados fictícios (veja "Seeders")                      |
-| `format` / `format:check`                  | Prettier                                                         |
+| Script                                     | O que faz                                                              |
+| ------------------------------------------ | ---------------------------------------------------------------------- |
+| `start:dev` / `start:worker:dev`           | HTTP / worker com watch                                                |
+| `build`                                    | compila para `dist/`                                                   |
+| `start` / `start:worker`                   | roda o build (`dist/main.js` / `dist/worker.js`)                       |
+| `lint` / `typecheck`                       | ESLint / `tsc --noEmit`                                                |
+| `test`                                     | testes unitários (sem dependências externas)                           |
+| `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé)       |
+| `test:ai-manual`                           | teste com a Anthropic de verdade (custa; só com autorização)           |
+| `test:contract`                            | contrato com serviços de verdade (rede; ex.: `TWELVE_DATA_CONTRACT=1`) |
+| `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                            |
+| `db:seed` / `db:seed:dev`                  | seeders de dados fictícios (veja "Seeders")                            |
+| `format` / `format:check`                  | Prettier                                                               |
 
 ## Deploy
 

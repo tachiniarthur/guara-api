@@ -124,6 +124,10 @@ Marcação: **[painel]** Dashboard do Supabase, **[CLI]** Supabase CLI (`pnpm su
 ## Demais itens do deploy
 
 - **E-mail**: definir o remetente (`EMAIL_FROM`) e verificar o domínio no Resend.
+- **Cotações dos EUA (Twelve Data)**: `TWELVE_DATA_API_KEY` (secreta), `TWELVE_DATA_LICENSE=dev`
+  e `TWELVE_DATA_ALLOWED_USER_IDS` com os ids liberados enquanto o plano for o gratuito (uso
+  interno). `commercial` só com plano pago com licença de exibição. O câmbio do dólar depende do
+  plano Startup da Brapi. Detalhes no README ("Cotações dos EUA").
 - **Plano da Brapi**: o free não aguenta a carteira de muitos usuários (1 ticker por chamada,
   15 mil chamadas/mês); decidir o plano e ajustar `BRAPI_PLAN` (tabela da fase 2).
 - **Redis de produção**: persistente e com `maxmemory-policy noeviction` (o BullMQ perde jobs
