@@ -20,6 +20,8 @@ export interface PositionForValuation {
   quantity: string;
   averagePriceCents: number;
   symbol: string | null;
+  /** Bolsa de fora do Brasil (ISO 10383); ausente ou `null` = B3. */
+  micCode?: string | null;
   manualValueCents: number | null;
   /** "YYYY-MM-DD". */
   manualValueDate: string | null;
@@ -28,6 +30,13 @@ export interface PositionForValuation {
   marketValueOn?: string | null;
   country: string | null;
 }
+
+/**
+ * Chave da cotação de um ativo: o ticker sozinho na B3, `TICKER@MIC` fora (o ticker sozinho
+ * colide entre mercados, ex.: `BTC` cripto × NYSE Arca).
+ */
+export const quoteKey = (symbol: string, micCode?: string | null): string =>
+  micCode ? `${symbol}@${micCode}` : symbol;
 
 export interface QuoteForValuation {
   priceCents: number | null;
@@ -151,7 +160,10 @@ export function valuePortfolio(
   quotes: Map<string, QuoteForValuation | null>,
 ): PortfolioValuation {
   const partial = positions.map((position) =>
-    valuePosition(position, position.symbol ? (quotes.get(position.symbol) ?? null) : null),
+    valuePosition(
+      position,
+      position.symbol ? (quotes.get(quoteKey(position.symbol, position.micCode)) ?? null) : null,
+    ),
   );
   let valueCents = 0;
   let costCents = 0;

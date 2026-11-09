@@ -27,6 +27,7 @@ describe("cotações dos EUA (e2e)", () => {
     await users.sql`delete from public.asset_price_cache where symbol in ('AAPL', 'SPY', 'ZZZQ')`;
     await users.sql`delete from public.fx_rates where pair = 'USD-BRL'`;
     await users.sql`delete from public.provider_credit_usage where provider = 'twelve_data'`;
+    await users.sql`delete from public.foreign_assets where symbol in ('AAPL', 'SPY')`;
   };
 
   beforeAll(async () => {
@@ -59,6 +60,11 @@ describe("cotações dos EUA (e2e)", () => {
     request(app.getHttpServer())
       .get(`/v1/market/assets/${path}`)
       .set("Authorization", `Bearer ${await auth.sign({ sub: userId })}`);
+  const post = async (userId: string, path: string, body: object) =>
+    request(app.getHttpServer())
+      .post(`/v1/investments/${path}`)
+      .set("Authorization", `Bearer ${await auth.sign({ sub: userId })}`)
+      .send(body);
 
   it("AAPL (XNAS) e SPY (ARCX): preço em US$, valor em reais, câmbio e asOf", async () => {
     const aapl = await quote(allowed, "AAPL/quote?mic=XNAS");
@@ -163,5 +169,107 @@ describe("cotações dos EUA (e2e)", () => {
       where provider = 'twelve_data' and period = 'minute' and period_start = ${minute}
     `;
     expect(row?.credits).toBe(6);
+  });
+
+  describe("posição dos EUA", () => {
+    let positionId: string;
+    const aapl = {
+      instrumentType: "stock",
+      symbol: "AAPL",
+      micCode: "XNAS",
+      quantity: "2",
+      originalAveragePrice: "300",
+      purchasedOn: "2026-11-04",
+    };
+
+    it("cadastra com o preço médio em US$ convertido pelo PTAX do dia da compra", async () => {
+      const response = await post(allowed, "positions", aapl);
+      expect(response.status).toBe(201);
+      positionId = (response.body as { id: string }).id;
+      expect(response.body).toMatchObject({
+        name: "Apple Inc.",
+        symbol: "AAPL",
+        micCode: "XNAS",
+        currency: "USD",
+        country: "US",
+        quantity: "2",
+        originalAveragePrice: "300",
+        // 300 × 5,3998 (PTAX de 04/11) = 1.619,94
+        averagePriceCents: 161994,
+        costCents: 323988,
+        // Cotação em reais: 350,79 × 5,387 = 1.889,71
+        priceCents: 188971,
+        valueCents: 377942,
+        valuationSource: "quote",
+        originalPrice: "350.79",
+        originalValue: "701.58",
+        fx: { pair: "USD-BRL", rate: "5.387", date: "2026-11-09", kind: "spot" },
+      });
+      const [stored] = await users.sql<{ purchased_on: string; original_average_price: string }[]>`
+        select purchased_on::text, original_average_price::text from public.investment_positions
+        where id = ${positionId}
+      `;
+      expect(stored).toEqual({
+        purchased_on: "2026-11-04",
+        original_average_price: "300.0000000000",
+      });
+    });
+
+    it("entra no patrimônio em reais", async () => {
+      const response = await request(app.getHttpServer())
+        .get("/v1/investments/summary")
+        .set("Authorization", `Bearer ${await auth.sign({ sub: allowed })}`);
+      expect(response.status).toBe(200);
+      expect(response.body).toMatchObject({ investedCents: 377942, costCents: 323988 });
+    });
+
+    it("aporte em US$: converte pelo PTAX do dia e recalcula os dois preços médios", async () => {
+      const response = await post(allowed, `positions/${positionId}/movements`, {
+        kind: "contribution",
+        originalAmount: "340",
+        quantity: "1",
+        occurredOn: "2026-11-05",
+      });
+      expect(response.status).toBe(201);
+      // 340 × 5,3807 = 1.829,438 → R$ 1.829,44
+      expect(response.body).toMatchObject({
+        movement: { amountCents: 182944, quantity: "1" },
+        position: {
+          quantity: "3",
+          // (2 × 1.619,94 + 1.829,44) / 3 = 1.689,773…
+          averagePriceCents: 168977,
+          // (2 × 300 + 340) / 3
+          originalAveragePrice: "313.3333333333",
+        },
+      });
+    });
+
+    it("aporte em reais numa posição dos EUA: 422", async () => {
+      const response = await post(allowed, `positions/${positionId}/movements`, {
+        kind: "contribution",
+        amountCents: 100000,
+        quantity: "1",
+        occurredOn: "2026-11-05",
+      });
+      expect(response.status).toBe(422);
+    });
+
+    it("sem o dia da compra, com preço em reais ou ticker desconhecido: 422", async () => {
+      const { purchasedOn: _p, ...noDate } = aapl;
+      expect((await post(allowed, "positions", noDate)).status).toBe(422);
+      expect((await post(allowed, "positions", { ...aapl, averagePriceCents: 100 })).status).toBe(
+        422,
+      );
+      expect((await post(allowed, "positions", { ...aapl, symbol: "ZZZQ" })).status).toBe(422);
+      expect(
+        (await post(allowed, "positions", { ...aapl, symbol: "SPY", micCode: "ARCX" })).body,
+      ).toMatchObject({ error: { code: "VALIDATION_ERROR", message: "SPY é ETF na bolsa." } });
+    });
+
+    it("usuário fora da allowlist (licença dev) não cadastra ativo dos EUA", async () => {
+      const response = await post(other, "positions", aapl);
+      expect(response.status).toBe(422);
+      expect(JSON.stringify(response.body)).toContain("não estão liberados");
+    });
   });
 });

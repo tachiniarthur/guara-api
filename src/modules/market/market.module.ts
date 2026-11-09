@@ -4,7 +4,12 @@ import { MarketDataService } from "./market-data.service";
 import { MarketController } from "./market.controller";
 import { MarketRepository } from "./market.repository";
 import { MarketService } from "./market.service";
-import { API_PRICES_PROVIDERS, PricesService } from "./prices";
+import {
+  API_PRICES_PROVIDERS,
+  ForeignAssetsService,
+  PricesService,
+  UsQuotesLicense,
+} from "./prices";
 import { QuotesService } from "./quotes.service";
 import { MarketAiTools } from "./market.ai-tools";
 
@@ -20,6 +25,6 @@ import { MarketAiTools } from "./market.ai-tools";
     ...API_PRICES_PROVIDERS,
     MarketDataService,
   ],
-  exports: [MarketService, PricesService],
+  exports: [MarketService, PricesService, ForeignAssetsService, UsQuotesLicense],
 })
 export class MarketModule {}

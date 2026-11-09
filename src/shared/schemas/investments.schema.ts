@@ -5,7 +5,7 @@ import {
   investorProfileKindSchema,
   percentSchema,
 } from "./investor-profile.schema";
-import { tickerSchema } from "./market.schema";
+import { micCodeSchema, tickerSchema } from "./market.schema";
 
 export const instrumentTypeSchema = z.enum(INSTRUMENT_TYPES);
 export const riskLevelSchema = z.enum(RISK_LEVELS);
@@ -23,6 +23,16 @@ export const quantitySchema = z
     message: "quantidade inválida (até 12 dígitos inteiros e 8 casas decimais)",
   });
 const day = z.iso.date();
+/**
+ * Valor na moeda do ativo (posição dos EUA, em US$), texto decimal com até 12 dígitos inteiros e
+ * 10 casas ("185.42"). Nunca float.
+ */
+export const originalAmountSchema = z
+  .string()
+  .trim()
+  .regex(/^\d{1,12}(\.\d{1,10})?$/, {
+    message: "valor inválido (use ponto e até 10 casas, ex.: 185.42)",
+  });
 /** País ISO 3166-1 alfa-2 ("BR", "US"). */
 export const countrySchema = z
   .string()
@@ -49,7 +59,18 @@ const positionFields = {
     .optional()
     .describe("Padrão: o do instrumento; null = sem país definido"),
   quantity: quantitySchema.describe('Sem quantidade (CDB, previdência), use "1"'),
-  averagePriceCents: centsSchema.describe("Preço médio por unidade, com custos"),
+  averagePriceCents: centsSchema
+    .optional()
+    .describe("Preço médio por unidade em reais, com custos. Obrigatório fora dos EUA"),
+  micCode: micCodeSchema
+    .optional()
+    .describe("Bolsa dos EUA (XNAS, XNYS, ARCX, BATS, XASE). Ausente = B3"),
+  originalAveragePrice: originalAmountSchema
+    .optional()
+    .describe("Ativo dos EUA: preço médio por unidade em US$, com custos"),
+  purchasedOn: day
+    .optional()
+    .describe("Ativo dos EUA: dia da compra (o preço médio em reais usa o dólar desse dia)"),
   manualValueCents: centsSchema
     .optional()
     .describe("Valor atual informado. Obrigatório para ativos sem cotação"),
@@ -78,7 +99,12 @@ export type UpdatePositionRequest = z.output<typeof updatePositionRequestSchema>
 /** Body de `POST /v1/investments/positions/:id/movements`. */
 export const createMovementRequestSchema = z.strictObject({
   kind: movementKindSchema,
-  amountCents: positiveCents.describe("Valor aplicado ou resgatado, com custos"),
+  amountCents: positiveCents
+    .optional()
+    .describe("Valor aplicado ou resgatado em reais, com custos. Obrigatório fora dos EUA"),
+  originalAmount: originalAmountSchema
+    .optional()
+    .describe("Posição dos EUA: valor em US$ (convertido pelo dólar do dia da movimentação)"),
   quantity: quantitySchema
     .optional()
     .describe("Obrigatória para ativos com ticker; sem ela o movimento é só por valor"),
@@ -112,6 +138,26 @@ export const positionSchema = z.object({
   returnPct: percentSchema.nullable(),
   portfolioPct: percentSchema.nullable().describe("% do valor investido avaliado"),
   country: z.string().nullable(),
+  micCode: z.string().nullable().describe("Bolsa de fora (ISO 10383); null = Brasil"),
+  currency: z.string().describe("Moeda do ativo (ISO 4217): BRL ou USD"),
+  originalAveragePrice: z
+    .string()
+    .nullable()
+    .describe("Ativo dos EUA: preço médio em US$ (o em reais usa o dólar do dia da compra)"),
+  originalPrice: z.string().nullable().describe("Ativo dos EUA: cotação atual em US$"),
+  originalValue: z
+    .string()
+    .nullable()
+    .describe("Ativo dos EUA: valor atual em US$ (quantidade × cotação), 2 casas"),
+  fx: z
+    .object({
+      pair: z.string(),
+      rate: z.string().describe("reais por dólar usado no valor atual"),
+      date: day,
+      kind: z.enum(["close", "spot"]),
+    })
+    .nullable()
+    .describe("Câmbio usado no valor atual em reais; null fora dos EUA ou sem câmbio"),
   source: positionSourceSchema,
   externalId: z.string().nullable(),
   createdAt: z.iso.datetime(),

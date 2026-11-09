@@ -7,6 +7,14 @@ import {
   InvestorProfileService,
 } from "@/modules/investor-profile/investor-profile.service";
 import { MarketService } from "@/modules/market/market.service";
+import {
+  ForeignAssetsService,
+  PricesService,
+  type QuoteInBrl,
+  UsQuotesLicense,
+  toBrlCents,
+} from "@/modules/market/prices";
+import { isUsMicCode } from "@/integrations";
 import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { dec } from "@/shared/finance";
 import {
@@ -23,12 +31,14 @@ import {
   type QuoteForValuation,
   type ValuePoint,
   applyMovement,
+  applyOriginalAverage,
   compareAllocation,
   exceedsAmountLimit,
   flowSign,
   isManualValueStale,
   portfolioEvolution,
   previewWarnings,
+  quoteKey,
   valuePortfolio,
 } from "@/shared/portfolio";
 import type {
@@ -84,6 +94,7 @@ function forValuation(row: PositionRow): PositionForValuation {
     quantity: row.quantity,
     averagePriceCents: row.averagePriceCents,
     symbol: row.symbol,
+    micCode: row.micCode,
     manualValueCents: row.manualValueCents,
     manualValueDate: row.manualValueDate,
     marketValueCents: row.marketValueCents,
@@ -94,8 +105,14 @@ function forValuation(row: PositionRow): PositionForValuation {
 
 interface Quotes {
   forValuation: Map<string, QuoteForValuation | null>;
-  priceOf: (symbol: string | null) => number | null;
+  /** Cotação em centavos de real da posição (B3 pelo ticker; EUA já convertida). */
+  priceOf: (row: Pick<PositionRow, "symbol" | "micCode">) => number | null;
+  /** Ativos dos EUA: cotação em US$ e câmbio, pela chave `quoteKey`. */
+  foreign: Map<string, QuoteInBrl | null>;
 }
+
+/** Ativos dos EUA que podem virar posição (o catálogo da Twelve Data tem mais tipos). */
+const US_INSTRUMENTS: ReadonlySet<InstrumentType> = new Set(["stock", "etf"]);
 
 interface Loaded {
   rows: PositionRow[];
@@ -116,6 +133,9 @@ export class InvestmentsService {
     private readonly market: MarketService,
     private readonly profile: InvestorProfileService,
     private readonly belongings: BelongingsTotals,
+    private readonly prices: PricesService,
+    private readonly foreignAssets: ForeignAssetsService,
+    private readonly license: UsQuotesLicense,
   ) {}
 
   async list(
@@ -218,12 +238,34 @@ export class InvestmentsService {
     if (body.occurredOn > today) {
       throw invalid("occurredOn", "A data da movimentação não pode ser futura.");
     }
+    // Valor em US$ (posição dos EUA): o câmbio do dia sai antes da transação, que trava a linha.
+    let usdAmountCents: number | null = null;
+    if (body.originalAmount !== undefined) {
+      if (body.amountCents !== undefined) {
+        throw invalid("amountCents", "Informe o valor em reais ou em US$, não os dois.");
+      }
+      const fx = await this.prices.fxOn(body.occurredOn, now);
+      usdAmountCents = toBrlCents(body.originalAmount, "USD", fx);
+      if (usdAmountCents === null) {
+        throw AppException.upstreamUnavailable(
+          "Não conseguimos o dólar do dia da movimentação. Tente de novo mais tarde.",
+        );
+      }
+    }
     const movement = await this.database.withUser(userId, async (tx) => {
       const row = await this.repository.lockPosition(tx, userId, id);
       if (!row) throw AppException.notFound("Não encontramos essa posição.");
       if (row.symbol && body.quantity === undefined) {
         throw invalid("quantity", "Informe a quantidade: este ativo tem cotação.");
       }
+      if (row.micCode && body.originalAmount === undefined) {
+        throw invalid("originalAmount", "Informe o valor em US$: a posição é dos EUA.");
+      }
+      if (!row.micCode && body.originalAmount !== undefined) {
+        throw invalid("originalAmount", "Valor em US$ só para posição dos EUA.");
+      }
+      const amountCents = usdAmountCents ?? body.amountCents;
+      if (amountCents === undefined) throw invalid("amountCents", "Informe o valor.");
       const result = applyMovement(
         {
           quantity: row.quantity,
@@ -233,7 +275,7 @@ export class InvestmentsService {
         },
         {
           kind: body.kind,
-          amountCents: body.amountCents,
+          amountCents,
           quantity: body.quantity ?? null,
           occurredOn: body.occurredOn,
         },
@@ -251,11 +293,21 @@ export class InvestmentsService {
         throw invalid(path, message);
       }
       assertWithinLimit(result.position, "amountCents");
-      await this.repository.updatePosition(tx, userId, id, result.position);
+      const originalAveragePrice =
+        row.originalAveragePrice !== null && body.originalAmount !== undefined
+          ? applyOriginalAverage(
+              { quantity: row.quantity, originalAveragePrice: row.originalAveragePrice },
+              { kind: body.kind, quantity: body.quantity!, originalAmount: body.originalAmount },
+            )
+          : row.originalAveragePrice;
+      await this.repository.updatePosition(tx, userId, id, {
+        ...result.position,
+        originalAveragePrice,
+      });
       return this.repository.insertMovement(tx, userId, {
         positionId: id,
         kind: body.kind,
-        amountCents: body.amountCents,
+        amountCents,
         quantity: body.quantity ?? null,
         occurredOn: body.occurredOn,
       });
@@ -289,7 +341,7 @@ export class InvestmentsService {
       createdAt: now,
       updatedAt: now,
     };
-    const quotes = draft.symbol ? await this.quotes(userId, [draft.symbol], now) : loaded.quotes;
+    const quotes = draft.symbol ? await this.quotes(userId, [draft], now) : loaded.quotes;
     const merged = new Map([...loaded.quotes.forValuation, ...quotes.forValuation]);
     const after = valuePortfolio([...loaded.rows, draft].map(forValuation), merged);
     const beforeItems = compareAllocation(
@@ -304,7 +356,7 @@ export class InvestmentsService {
       createdAt: _c,
       updatedAt: _u,
       ...position
-    } = toView(draft, valued, quotes.priceOf(draft.symbol), today);
+    } = toView(draft, valued, quotes, today);
     return {
       position,
       profile: target?.profile ?? null,
@@ -432,16 +484,30 @@ export class InvestmentsService {
     const rows = await this.database.withUser(userId, (tx) =>
       this.repository.listPositions(tx, userId),
     );
-    const symbols = [...new Set(rows.flatMap((row) => (row.symbol ? [row.symbol] : [])))];
-    const quotes = await this.quotes(userId, symbols, now);
+    const quotes = await this.quotes(userId, rows, now);
     return { rows, quotes, valuation: valuePortfolio(rows.map(forValuation), quotes.forValuation) };
   }
 
-  private async quotes(userId: string, symbols: string[], now: Date): Promise<Quotes> {
+  /**
+   * Cotações das posições com ticker: B3 pelo catálogo (Brapi); EUA pelo roteador de preços,
+   * já em reais pelo câmbio do momento. Chave: `quoteKey(ticker, MIC)`.
+   */
+  private async quotes(
+    userId: string,
+    rows: Array<Pick<PositionRow, "symbol" | "micCode">>,
+    now: Date,
+  ): Promise<Quotes> {
     const prices = new Map<string, number | null>();
     const forValuation = new Map<string, QuoteForValuation | null>();
-    if (symbols.length > 0) {
-      const { data } = await this.market.getQuotes(userId, symbols, now);
+    const foreign = new Map<string, QuoteInBrl | null>();
+    const domestic = [
+      ...new Set(rows.flatMap((row) => (row.symbol && !row.micCode ? [row.symbol] : []))),
+    ];
+    const abroad = rows.flatMap((row) =>
+      row.symbol && row.micCode ? [{ symbol: row.symbol, micCode: row.micCode }] : [],
+    );
+    if (domestic.length > 0) {
+      const { data } = await this.market.getQuotes(userId, domestic, now);
       for (const quote of data) {
         prices.set(quote.symbol, quote.priceCents);
         forValuation.set(quote.symbol, {
@@ -450,17 +516,28 @@ export class InvestmentsService {
         });
       }
     }
+    if (abroad.length > 0) {
+      for (const [key, found] of await this.prices.quotesInBrl(userId, abroad, now)) {
+        foreign.set(key, found);
+        const priceCents = found?.priceBrlCents ?? null;
+        prices.set(key, priceCents);
+        forValuation.set(key, {
+          priceCents,
+          quotedOn: found?.quote.asOf ? dayKeyInSaoPaulo(found.quote.asOf) : null,
+        });
+      }
+    }
     return {
       forValuation,
-      priceOf: (symbol) => (symbol ? (prices.get(symbol) ?? null) : null),
+      foreign,
+      priceOf: (row) =>
+        row.symbol ? (prices.get(quoteKey(row.symbol, row.micCode)) ?? null) : null,
     };
   }
 
   private views(loaded: Loaded, today: string): Position[] {
     const byId = new Map(loaded.valuation.positions.map((p) => [p.id, p]));
-    return loaded.rows.map((row) =>
-      toView(row, byId.get(row.id)!, loaded.quotes.priceOf(row.symbol), today),
-    );
+    return loaded.rows.map((row) => toView(row, byId.get(row.id)!, loaded.quotes, today));
   }
 
   /** Aplica os padrões do instrumento e as regras de cadastro. */
@@ -475,27 +552,48 @@ export class InvestmentsService {
     const add = (path: string, message: string) => issues.push({ path, code: "custom", message });
 
     let name = body.name;
-    if (body.symbol) {
-      if (!TICKER_INSTRUMENTS.has(body.instrumentType)) {
-        add(
-          "symbol",
-          `${INSTRUMENT_LABELS[body.instrumentType]} não tem ticker: deixe o campo vazio.`,
-        );
-      } else {
-        const asset = (await this.market.findAssets(userId, [body.symbol])).get(body.symbol);
-        if (!asset) add("symbol", "Não encontramos esse ativo.");
-        else if (NOT_HOLDABLE.has(asset.assetType))
-          add("symbol", "Índices não podem virar posição.");
-        else if (asset.assetType !== body.instrumentType) {
-          add(
-            "instrumentType",
-            `${body.symbol} é ${INSTRUMENT_LABELS[asset.assetType as InstrumentType].toLowerCase()} no catálogo.`,
-          );
-        }
-        name ??= asset?.name;
+    let averagePriceCents = body.averagePriceCents;
+    let listing: Pick<
+      NewPosition,
+      "micCode" | "currency" | "originalAveragePrice" | "purchasedOn" | "country"
+    > | null = null;
+    if (body.micCode !== undefined) {
+      const resolved = await this.resolveUsListing(userId, body, today, now, add);
+      if (resolved) {
+        name ??= resolved.name;
+        averagePriceCents = resolved.averagePriceCents;
+        listing = resolved.listing;
       }
-    } else if (QUOTED_INSTRUMENTS.has(body.instrumentType)) {
-      add("symbol", "Informe o ticker do ativo.");
+    } else {
+      if (body.originalAveragePrice !== undefined) {
+        add(
+          "originalAveragePrice",
+          "Preço em US$ só para ativo dos EUA: informe a bolsa (micCode).",
+        );
+      }
+      if (averagePriceCents === undefined) add("averagePriceCents", "Informe o preço médio.");
+      if (body.symbol) {
+        if (!TICKER_INSTRUMENTS.has(body.instrumentType)) {
+          add(
+            "symbol",
+            `${INSTRUMENT_LABELS[body.instrumentType]} não tem ticker: deixe o campo vazio.`,
+          );
+        } else {
+          const asset = (await this.market.findAssets(userId, [body.symbol])).get(body.symbol);
+          if (!asset) add("symbol", "Não encontramos esse ativo.");
+          else if (NOT_HOLDABLE.has(asset.assetType))
+            add("symbol", "Índices não podem virar posição.");
+          else if (asset.assetType !== body.instrumentType) {
+            add(
+              "instrumentType",
+              `${body.symbol} é ${INSTRUMENT_LABELS[asset.assetType as InstrumentType].toLowerCase()} no catálogo.`,
+            );
+          }
+          name ??= asset?.name;
+        }
+      } else if (QUOTED_INSTRUMENTS.has(body.instrumentType)) {
+        add("symbol", "Informe o ticker do ativo.");
+      }
     }
     if (!body.symbol && body.manualValueCents === undefined) {
       add("manualValueCents", "Informe o valor atual: este ativo não tem cotação.");
@@ -513,7 +611,14 @@ export class InvestmentsService {
     if (!risk) add("risk", "Escolha o risco do ativo.");
 
     if (issues.length > 0) throw AppException.validation(issues[0]!.message, issues);
-    assertWithinLimit({ ...body, manualValueCents: body.manualValueCents ?? null }, "quantity");
+    assertWithinLimit(
+      {
+        quantity: body.quantity,
+        averagePriceCents: averagePriceCents!,
+        manualValueCents: body.manualValueCents ?? null,
+      },
+      "quantity",
+    );
     return {
       assetClass: assetClass!,
       instrumentType: body.instrumentType,
@@ -521,12 +626,111 @@ export class InvestmentsService {
       symbol: body.symbol ?? null,
       risk: risk!,
       quantity: body.quantity,
-      averagePriceCents: body.averagePriceCents,
+      averagePriceCents: averagePriceCents!,
       manualValueCents: body.manualValueCents ?? null,
       manualValueDate: body.manualValueCents === undefined ? null : (body.manualValueDate ?? today),
       country: body.country === undefined ? defaults.country : body.country,
+      ...listing,
       source: "manual",
       externalId: null,
+    };
+  }
+
+  /**
+   * Ativo dos EUA: confere a bolsa, a licença dos dados e o ticker (busca no worker) e converte o
+   * preço médio em US$ para reais pelo dólar do dia da compra. Problema de cadastro vai para
+   * `add`; sem o câmbio do dia, 503 (não dá para calcular o custo sem inventar).
+   */
+  private async resolveUsListing(
+    userId: string,
+    body: CreatePositionRequest,
+    today: string,
+    now: Date,
+    add: (path: string, message: string) => void,
+  ): Promise<{
+    name: string;
+    averagePriceCents: number;
+    listing: Pick<
+      NewPosition,
+      "micCode" | "currency" | "originalAveragePrice" | "purchasedOn" | "country"
+    >;
+  } | null> {
+    const problems = { count: 0 };
+    const check = (ok: boolean, path: string, message: string) => {
+      if (!ok) {
+        problems.count += 1;
+        add(path, message);
+      }
+    };
+    const micCode = body.micCode!;
+    check(
+      isUsMicCode(micCode),
+      "micCode",
+      "Por enquanto cotamos só as bolsas dos EUA (XNAS, XNYS, ARCX, BATS, XASE).",
+    );
+    check(
+      this.license.allows(userId),
+      "micCode",
+      "Ativos dos EUA ainda não estão liberados para a sua conta.",
+    );
+    check(
+      US_INSTRUMENTS.has(body.instrumentType),
+      "instrumentType",
+      "Nos EUA, cadastre ações ou ETFs.",
+    );
+    check(body.symbol !== undefined, "symbol", "Informe o ticker do ativo.");
+    check(
+      body.originalAveragePrice !== undefined,
+      "originalAveragePrice",
+      "Informe o preço médio em US$.",
+    );
+    check(
+      body.averagePriceCents === undefined,
+      "averagePriceCents",
+      "Para ativo dos EUA, informe o preço médio em US$: o em reais é calculado.",
+    );
+    check(
+      body.purchasedOn !== undefined,
+      "purchasedOn",
+      "Informe o dia da compra: o preço médio em reais usa o dólar desse dia.",
+    );
+    check(
+      !body.purchasedOn || body.purchasedOn <= today,
+      "purchasedOn",
+      "A data da compra não pode ser futura.",
+    );
+    if (problems.count > 0) return null;
+
+    const symbol = body.symbol!;
+    const asset = await this.foreignAssets.find(symbol, micCode);
+    if (!asset) {
+      add("symbol", "Não encontramos esse ativo nessa bolsa dos EUA.");
+      return null;
+    }
+    if (asset.instrumentType !== body.instrumentType) {
+      add(
+        "instrumentType",
+        `${symbol} é ${INSTRUMENT_LABELS[asset.instrumentType as InstrumentType].replace(/^Ação$/, "ação")} na bolsa.`,
+      );
+      return null;
+    }
+    const fx = await this.prices.fxOn(body.purchasedOn!, now);
+    const averagePriceCents = toBrlCents(body.originalAveragePrice!, asset.currency, fx);
+    if (averagePriceCents === null) {
+      throw AppException.upstreamUnavailable(
+        "Não conseguimos o dólar do dia da compra. Tente de novo mais tarde.",
+      );
+    }
+    return {
+      name: asset.name,
+      averagePriceCents,
+      listing: {
+        micCode,
+        currency: asset.currency,
+        originalAveragePrice: dec(body.originalAveragePrice!).toFixed(),
+        purchasedOn: body.purchasedOn!,
+        country: "US",
+      },
     };
   }
 }
@@ -541,9 +745,13 @@ function classValues(valuation: PortfolioValuation): Record<AssetClass, number> 
 function toView(
   row: PositionRow,
   valued: PortfolioValuation["positions"][number],
-  priceCents: number | null,
+  quotes: Quotes,
   today: string,
 ): Position {
+  const priceCents = quotes.priceOf(row);
+  const foreign =
+    row.symbol && row.micCode ? quotes.foreign.get(quoteKey(row.symbol, row.micCode)) : null;
+  const originalPrice = foreign?.quote.price ?? null;
   return {
     id: row.id,
     assetClass: row.assetClass as AssetClass,
@@ -565,6 +773,21 @@ function toView(
     returnPct: valued.returnPct,
     portfolioPct: valued.portfolioPct,
     country: row.country,
+    micCode: row.micCode,
+    currency: row.currency,
+    originalAveragePrice:
+      row.originalAveragePrice === null ? null : dec(row.originalAveragePrice).toFixed(),
+    originalPrice,
+    originalValue:
+      originalPrice === null ? null : dec(row.quantity).times(originalPrice).toFixed(2),
+    fx: foreign?.fx
+      ? {
+          pair: foreign.fx.pair,
+          rate: foreign.fx.rate,
+          date: foreign.fx.date,
+          kind: foreign.fx.kind,
+        }
+      : null,
     source: row.source as Position["source"],
     externalId: row.externalId,
     createdAt: row.createdAt.toISOString(),

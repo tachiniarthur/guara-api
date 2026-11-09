@@ -104,3 +104,24 @@ export function applyMovement(position: PositionState, movement: MovementInput):
   }
   return { ok: true, position: next };
 }
+
+/**
+ * Preço médio na moeda do ativo (posição dos EUA, em US$) depois do movimento, texto decimal com
+ * até 10 casas: o aporte recalcula pelo valor pago; o resgate mantém. `null` se a posição
+ * zerada não muda.
+ */
+export function applyOriginalAverage(
+  before: { quantity: string; originalAveragePrice: string },
+  movement: { kind: MovementKind; quantity: string; originalAmount: string },
+): string {
+  if (movement.kind === "redemption") return before.originalAveragePrice;
+  const quantity = dec(before.quantity);
+  const total = quantity.plus(movement.quantity);
+  if (total.isZero()) return before.originalAveragePrice;
+  return quantity
+    .times(before.originalAveragePrice)
+    .plus(movement.originalAmount)
+    .dividedBy(total)
+    .toDecimalPlaces(10)
+    .toFixed();
+}

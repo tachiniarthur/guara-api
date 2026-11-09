@@ -1,6 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ServiceDatabase } from "@/infra/database";
 import { BelongingsTotals } from "@/modules/belongings/belongings-totals.service";
+import { PricesService } from "@/modules/market/prices";
 import { type QuoteSnapshot, QuotesService } from "@/modules/market/quotes.service";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import { type AssetClass, type QuoteForValuation, valuePortfolio } from "@/shared/portfolio";
@@ -30,6 +31,7 @@ export class PortfolioSnapshotService {
     private readonly repository: InvestmentsRepository,
     private readonly belongings: BelongingsTotals,
     private readonly quotes: QuotesService,
+    private readonly prices: PricesService,
   ) {}
 
   async snapshotAll(now = new Date()): Promise<SnapshotRunResult> {
@@ -67,7 +69,14 @@ export class PortfolioSnapshotService {
         ] as const,
     );
     const targets = rows.flatMap((row) =>
-      row.symbol ? [{ symbol: row.symbol, assetType: row.instrumentType as AssetType }] : [],
+      row.symbol && !row.micCode
+        ? [{ symbol: row.symbol, assetType: row.instrumentType as AssetType }]
+        : [],
+    );
+    // Ativos dos EUA: em reais pelo câmbio do momento. A licença vale por usuário (com `dev`, só
+    // os da allowlist têm cotação; os demais ficam sem valor na foto, como na tela).
+    const abroad = rows.flatMap((row) =>
+      row.symbol && row.micCode ? [{ symbol: row.symbol, micCode: row.micCode }] : [],
     );
     const snapshots =
       targets.length > 0
@@ -80,6 +89,14 @@ export class PortfolioSnapshotService {
         quotedOn: snapshot?.quotedAt ? dayKeyInSaoPaulo(snapshot.quotedAt) : null,
       });
     }
+    if (abroad.length > 0) {
+      for (const [key, found] of await this.prices.quotesInBrl(userId, abroad, now)) {
+        quotes.set(key, {
+          priceCents: found?.priceBrlCents ?? null,
+          quotedOn: found?.quote.asOf ? dayKeyInSaoPaulo(found.quote.asOf) : null,
+        });
+      }
+    }
     const valuation = valuePortfolio(
       rows.map((row) => ({
         id: row.id,
@@ -87,6 +104,7 @@ export class PortfolioSnapshotService {
         quantity: row.quantity,
         averagePriceCents: row.averagePriceCents,
         symbol: row.symbol,
+        micCode: row.micCode,
         manualValueCents: row.manualValueCents,
         manualValueDate: row.manualValueDate,
         marketValueCents: row.marketValueCents,

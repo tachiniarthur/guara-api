@@ -48,7 +48,7 @@ export class QueuedUsPriceProvider extends UsPriceProvider {
       return !row || !isUsQuoteFresh(row.fetchedAt, now);
     });
     if (stale.length > 0) {
-      await this.requester.request({ quotes: stale.map(([, target]) => target) }, now);
+      await this.requester.request({ quotes: stale.map(([, target]) => target) });
       cached = await load();
     }
     for (const key of wanted.keys()) {

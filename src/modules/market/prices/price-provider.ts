@@ -1,3 +1,4 @@
+import { quoteKey } from "@/shared/portfolio";
 import type { AssetType } from "@/shared/schemas";
 
 /**
@@ -54,5 +55,4 @@ export interface PriceProvider {
 }
 
 /** Chave de um ativo entre mercados: o ticker sozinho colide (ex.: `BTC` cripto × NYSE Arca). */
-export const priceKey = (symbol: string, micCode: string | null | undefined): string =>
-  micCode ? `${symbol}@${micCode}` : symbol;
+export const priceKey = quoteKey;

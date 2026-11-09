@@ -8,6 +8,7 @@ import {
 import { BrapiPriceProvider } from "./brapi.provider";
 import { CreditBudgetService } from "./credit-budget.service";
 import { FetchPricesJob } from "./fetch-prices.job";
+import { ForeignAssetsService } from "./foreign-assets.service";
 import { FxRatesService } from "./fx-rates.service";
 import { PriceFetchRequester } from "./price-fetch.requester";
 import { PriceRouter } from "./price-router";
@@ -22,6 +23,7 @@ export * from "./access";
 export * from "./convert";
 export * from "./credit-budget.service";
 export * from "./fetch-prices.job";
+export * from "./foreign-assets.service";
 export * from "./fx-rates";
 export * from "./fx-rates.service";
 export * from "./price-fetch.requester";
@@ -42,6 +44,7 @@ export const API_PRICES_PROVIDERS = [
   ...SHARED,
   { provide: PricesReader, useClass: ApiPricesReader },
   PriceFetchRequester,
+  ForeignAssetsService,
   { provide: FxSource, useClass: QueuedFxSource },
   { provide: UsPriceProvider, useClass: QueuedUsPriceProvider },
 ];

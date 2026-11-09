@@ -1,5 +1,6 @@
 import type { ServiceDatabase } from "@/infra/database";
 import type { BelongingsTotals } from "@/modules/belongings/belongings-totals.service";
+import type { PricesService } from "@/modules/market/prices";
 import type { QuotesService } from "@/modules/market/quotes.service";
 import {
   DOMESTIC_LISTING,
@@ -58,13 +59,30 @@ function setup(users: string[], failing: string[] = []) {
       ),
     ),
   };
+  const prices = {
+    quotesInBrl: jest.fn(() =>
+      Promise.resolve(
+        new Map([
+          [
+            "AAPL@XNAS",
+            {
+              quote: { asOf: new Date("2026-10-20T19:59:00Z") },
+              priceBrlCents: 188971,
+              fx: null,
+            },
+          ],
+        ]),
+      ),
+    ),
+  };
   const service = new PortfolioSnapshotService(
     { db } as unknown as ServiceDatabase,
     repository as unknown as InvestmentsRepository,
     belongings as unknown as BelongingsTotals,
     quotes as unknown as QuotesService,
+    prices as unknown as PricesService,
   );
-  return { service, repository, quotes };
+  return { service, repository, quotes, prices };
 }
 
 describe("PortfolioSnapshotService", () => {
@@ -99,5 +117,33 @@ describe("PortfolioSnapshotService", () => {
       failed: 1,
     });
     expect(repository.insertSnapshot).toHaveBeenCalledTimes(2);
+  });
+
+  it("posição dos EUA entra pelo preço em reais (licença conferida por usuário)", async () => {
+    const { service, repository, prices } = setup(["u1"]);
+    repository.listPositions.mockResolvedValueOnce([
+      position("u1"),
+      position("u1", {
+        id: "p-us",
+        symbol: "AAPL",
+        micCode: "XNAS",
+        currency: "USD",
+        originalAveragePrice: "300",
+        averagePriceCents: 160000,
+        quantity: "2.00000000",
+        country: "US",
+      }),
+    ]);
+    await service.snapshotAll(NOW);
+    expect(prices.quotesInBrl).toHaveBeenCalledWith(
+      "u1",
+      [{ symbol: "AAPL", micCode: "XNAS" }],
+      NOW,
+    );
+    // PETR4: 10 × 58,00 = 580,00; AAPL: 2 × 1.889,71 = 3.779,42.
+    expect(repository.insertSnapshot).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ investedValueCents: 58000 + 377942, costCents: 30000 + 320000 }),
+    );
   });
 });

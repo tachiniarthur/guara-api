@@ -30,7 +30,7 @@ export class QueuedFxSource extends FxSource {
     const spot = () => this.reader.read((db) => this.repository.latestFxRate(db, pair, "spot"));
     const saved = await spot();
     if (saved && isSpotFresh(saved, now)) return toFxRate(saved);
-    await this.requester.request({ fxCurrent: true }, now);
+    await this.requester.request({ fxCurrent: true });
     const fresh = (await spot()) ?? saved;
     if (fresh) return toFxRate(fresh);
     const close = await this.reader.read((db) =>
@@ -50,7 +50,7 @@ export class QueuedFxSource extends FxSource {
       );
     const saved = await close();
     if (saved && closeAnswers(saved, day)) return toFxRate(saved);
-    await this.requester.request({ fxDays: [day] }, now);
+    await this.requester.request({ fxDays: [day] });
     const fresh = (await close()) ?? saved;
     return fresh ? toFxRate(fresh) : null;
   }
