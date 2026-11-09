@@ -1,9 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { ServiceDatabase } from "@/infra/database";
 import { centsToReais } from "@/shared/finance";
 import type { AssetType } from "@/shared/schemas";
 import { MarketRepository } from "../market.repository";
 import { type QuoteSnapshot, QuotesService } from "../quotes.service";
+import { PricesReader } from "./access";
 import type { PriceProvider, PriceQuote, PriceTarget } from "./price-provider";
 import { priceKey } from "./price-provider";
 
@@ -17,7 +17,7 @@ export class BrapiPriceProvider implements PriceProvider {
 
   constructor(
     private readonly quotes: QuotesService,
-    private readonly serviceDb: ServiceDatabase,
+    private readonly reader: PricesReader,
     private readonly catalog: MarketRepository,
   ) {}
 
@@ -26,7 +26,7 @@ export class BrapiPriceProvider implements PriceProvider {
     const symbols = [...new Set(targets.map((target) => target.symbol))];
     if (symbols.length === 0) return result;
     const known = new Map(
-      (await this.catalog.findBySymbols(this.serviceDb.db, symbols))
+      (await this.reader.read((db) => this.catalog.findBySymbols(db, symbols)))
         .filter((row) => row.isActive)
         .map((row) => [row.symbol, row.assetType as AssetType]),
     );

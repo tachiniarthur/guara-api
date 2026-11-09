@@ -1,7 +1,8 @@
 import { Processor, WorkerHost } from "@nestjs/bullmq";
 import { Logger } from "@nestjs/common";
 import type { Job } from "bullmq";
-import { MarketJob, QueueName } from "@/infra/queue";
+import { type FetchPricesJobData, MarketJob, QueueName } from "@/infra/queue";
+import { FetchPricesJob, type FetchPricesResult } from "./prices";
 import {
   type CatalogSyncResult,
   MarketJobsService,
@@ -14,13 +15,18 @@ import {
 export class MarketProcessor extends WorkerHost {
   private readonly logger = new Logger(MarketProcessor.name);
 
-  constructor(private readonly jobs: MarketJobsService) {
+  constructor(
+    private readonly jobs: MarketJobsService,
+    private readonly fetchPrices: FetchPricesJob,
+  ) {
     super();
   }
 
   async process(
     job: Job,
-  ): Promise<CatalogSyncResult | QuotesRefreshResult | ReferenceRatesSyncResult> {
+  ): Promise<
+    CatalogSyncResult | QuotesRefreshResult | ReferenceRatesSyncResult | FetchPricesResult
+  > {
     switch (job.name) {
       case MarketJob.SYNC_ASSET_CATALOG: {
         const result = await this.jobs.syncCatalog();
@@ -34,6 +40,8 @@ export class MarketProcessor extends WorkerHost {
         this.logger.log({ jobId: job.id, ...result }, "taxas de referência sincronizadas");
         return result;
       }
+      case MarketJob.FETCH_PRICES:
+        return this.fetchPrices.run(job.data as FetchPricesJobData);
       default:
         throw new Error(`job desconhecido na fila ${QueueName.MARKET}: ${job.name}`);
     }

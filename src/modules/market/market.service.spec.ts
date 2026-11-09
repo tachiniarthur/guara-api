@@ -8,6 +8,7 @@ import {
 import type { MarketDataService } from "./market-data.service";
 import type { AssetRow, MarketRepository } from "./market.repository";
 import { MarketService } from "./market.service";
+import type { PricesService } from "./prices";
 import type { QuotesService } from "./quotes.service";
 
 const NOW = new Date("2026-10-20T14:00:00Z");
@@ -133,16 +134,96 @@ function setup(capabilities: BrapiCapabilities, rows: AssetRow[] = [asset("PETR4
       }),
     ),
   };
+  const prices = {
+    quotesInBrl: jest.fn(
+      (_viewer: string, targets: Array<{ symbol: string; micCode: string | null }>) =>
+        Promise.resolve(
+          new Map(
+            targets.map((target) => [
+              target.micCode ? `${target.symbol}@${target.micCode}` : target.symbol,
+              target.symbol === "AAPL"
+                ? {
+                    quote: {
+                      symbol: "AAPL",
+                      micCode: "XNAS",
+                      price: "350.79",
+                      previousClose: "342.37",
+                      changePercent: "2.46",
+                      currency: "USD",
+                      asOf: new Date("2026-11-09T15:57:00Z"),
+                      fetchedAt: new Date("2026-11-09T16:00:00Z"),
+                      source: "twelve_data",
+                      delayed: false,
+                    },
+                    priceBrlCents: 188971,
+                    fx: {
+                      pair: "USD-BRL",
+                      rate: "5.387",
+                      date: "2026-11-09",
+                      kind: "spot",
+                      quotedAt: null,
+                    },
+                  }
+                : null,
+            ]),
+          ),
+        ),
+    ),
+  };
   const service = new MarketService(
     database as unknown as Database,
     repository as unknown as MarketRepository,
     quotes as unknown as QuotesService,
     data as unknown as MarketDataService,
+    prices as unknown as PricesService,
   );
-  return { service, data, quotes };
+  return { service, data, quotes, prices };
 }
 
 describe("MarketService", () => {
+  describe("assetQuote", () => {
+    it("ativo dos EUA: preço em US$, valor em reais, câmbio e asOf", async () => {
+      const { service, prices } = setup(BRAPI_CAPABILITIES.free);
+      await expect(service.assetQuote("u", "AAPL", "XNAS", NOW)).resolves.toEqual({
+        symbol: "AAPL",
+        micCode: "XNAS",
+        currency: "USD",
+        price: "350.79",
+        previousClose: "342.37",
+        changePercent: "2.46",
+        priceBrlCents: 188971,
+        fx: { pair: "USD-BRL", rate: "5.387", date: "2026-11-09", kind: "spot" },
+        asOf: "2026-11-09T15:57:00.000Z",
+        fetchedAt: "2026-11-09T16:00:00.000Z",
+        source: "twelve_data",
+        delayed: false,
+      });
+      expect(prices.quotesInBrl).toHaveBeenCalledWith(
+        "u",
+        [{ symbol: "AAPL", micCode: "XNAS" }],
+        NOW,
+      );
+    });
+
+    it("sem cotação: tudo null (nunca 404); BVMF vira B3 sem MIC", async () => {
+      const { service } = setup(BRAPI_CAPABILITIES.free);
+      await expect(service.assetQuote("u", "PETR4", "BVMF", NOW)).resolves.toEqual({
+        symbol: "PETR4",
+        micCode: null,
+        currency: null,
+        price: null,
+        previousClose: null,
+        changePercent: null,
+        priceBrlCents: null,
+        fx: null,
+        asOf: null,
+        fetchedAt: null,
+        source: null,
+        delayed: null,
+      });
+    });
+  });
+
   describe("getQuotes", () => {
     it("devolve um item por ticker pedido; fora do catálogo vem com null", async () => {
       const { service, quotes } = setup(BRAPI_CAPABILITIES.free);

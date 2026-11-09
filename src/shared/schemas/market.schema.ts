@@ -171,3 +171,46 @@ export const assetDetailResponseSchema = z.object({
     .describe("o que veio null porque o plano atual da fonte de dados não cobre"),
 });
 export type AssetDetailResponse = z.output<typeof assetDetailResponseSchema>;
+
+/** Bolsa no padrão ISO 10383 (XNAS, ARCX, BVMF). */
+export const micCodeSchema = z
+  .string()
+  .trim()
+  .toUpperCase()
+  .regex(/^[A-Z0-9]{4}$/, { message: "use o código da bolsa com 4 letras (ex.: XNAS, ARCX)" });
+
+/** Query de `GET /v1/market/assets/:symbol/quote`. Sem `mic`, a B3. */
+export const assetQuoteQuerySchema = z.object({
+  mic: micCodeSchema.optional().describe("Bolsa (ISO 10383). Padrão: B3"),
+});
+
+/** Texto decimal (preço na moeda do ativo, câmbio): nunca float. */
+const decimalText = z.string().regex(/^\d+(\.\d+)?$/);
+
+/**
+ * Cotação de um ativo de qualquer mercado, na moeda dele e em reais. Dado ausente vem `null`
+ * (o app mostra "—"): sem cotação, sem câmbio ou fora da licença dos dados dos EUA.
+ */
+export const assetQuoteResponseSchema = z.object({
+  symbol: z.string(),
+  micCode: z.string().nullable().describe("null = B3"),
+  currency: z.string().nullable().describe("moeda do ativo (ISO 4217)"),
+  price: decimalText.nullable().describe("último preço na moeda do ativo"),
+  previousClose: decimalText.nullable(),
+  changePercent: percent.nullable().describe("variação do dia, em %"),
+  priceBrlCents: cents.nullable().describe("preço em centavos de real"),
+  fx: z
+    .object({
+      pair: z.string().describe('ex.: "USD-BRL"'),
+      rate: decimalText.describe("reais por 1 unidade da moeda do ativo"),
+      date: day.describe("dia do câmbio usado"),
+      kind: z.enum(["close", "spot"]).describe("close = fechamento PTAX; spot = do momento"),
+    })
+    .nullable()
+    .describe("câmbio usado na conversão; null para ativo em real ou sem câmbio"),
+  asOf: z.iso.datetime().nullable().describe("última negociação, segundo a fonte"),
+  fetchedAt: z.iso.datetime().nullable().describe("quando a cotação foi buscada na fonte"),
+  source: z.enum(["brapi", "twelve_data"]).nullable(),
+  delayed: z.boolean().nullable(),
+});
+export type AssetQuoteResponse = z.output<typeof assetQuoteResponseSchema>;

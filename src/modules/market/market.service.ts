@@ -12,6 +12,7 @@ import {
 } from "@/shared/finance";
 import {
   type AssetDetailResponse,
+  type AssetQuoteResponse,
   type AssetSearchQuery,
   type AssetSearchResponse,
   type AssetSummary,
@@ -28,6 +29,7 @@ import {
 import type { ReferenceRate, ReferenceRateSeries } from "@/shared/simulations";
 import { MarketDataService } from "./market-data.service";
 import { type AssetRow, MarketRepository } from "./market.repository";
+import { B3_MIC_CODE, PricesService, priceKey } from "./prices";
 import { type QuoteSnapshot, QuotesService } from "./quotes.service";
 
 type DataPlanLimit = (typeof DATA_PLAN_LIMITS)[number];
@@ -96,7 +98,41 @@ export class MarketService {
     private readonly repository: MarketRepository,
     private readonly quotes: QuotesService,
     private readonly data: MarketDataService,
+    private readonly prices: PricesService,
   ) {}
+
+  /**
+   * Cotação de um ativo de qualquer mercado (B3 sem `mic`; EUA com XNAS, ARCX...), com o valor
+   * em reais e o câmbio usado. Sem cotação, fora da licença dos EUA ou sem câmbio, os campos
+   * vêm `null`; nunca 404 (o ticker de fora não está no catálogo da B3).
+   */
+  async assetQuote(
+    userId: string,
+    symbol: string,
+    micCode: string | null,
+    now = new Date(),
+  ): Promise<AssetQuoteResponse> {
+    const mic = micCode === B3_MIC_CODE ? null : micCode;
+    const quotes = await this.prices.quotesInBrl(userId, [{ symbol, micCode: mic }], now);
+    const found = quotes.get(priceKey(symbol, mic)) ?? null;
+    const quote = found?.quote ?? null;
+    return {
+      symbol,
+      micCode: mic,
+      currency: quote?.currency ?? null,
+      price: quote?.price ?? null,
+      previousClose: quote?.previousClose ?? null,
+      changePercent: quote?.changePercent ?? null,
+      priceBrlCents: found?.priceBrlCents ?? null,
+      fx: found?.fx
+        ? { pair: found.fx.pair, rate: found.fx.rate, date: found.fx.date, kind: found.fx.kind }
+        : null,
+      asOf: quote?.asOf?.toISOString() ?? null,
+      fetchedAt: quote?.fetchedAt?.toISOString() ?? null,
+      source: quote?.source ?? null,
+      delayed: quote?.delayed ?? null,
+    };
+  }
 
   async search(userId: string, query: AssetSearchQuery): Promise<AssetSearchResponse> {
     const rows = await this.database.withUser(userId, (tx) => this.repository.search(tx, query));

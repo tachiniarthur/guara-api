@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { isUsMicCode } from "@/integrations";
+import { UsPriceProvider } from "./access";
 import { BrapiPriceProvider } from "./brapi.provider";
 import type {
   PriceFetchOptions,
@@ -9,7 +10,6 @@ import type {
   PriceTarget,
 } from "./price-provider";
 import { priceKey } from "./price-provider";
-import { TwelveDataPriceProvider } from "./twelve-data.provider";
 import { type PriceViewer, UsQuotesLicense } from "./us-quotes-license";
 
 /** MIC da B3 (ISO 10383). Sem MIC também é B3. */
@@ -23,7 +23,7 @@ export function marketOf(micCode: string | null | undefined): PriceMarket | null
 
 /**
  * Escolhe o provedor pelo mercado: B3 (ações, FIIs, ETFs, BDRs, cripto) → Brapi; EUA → Twelve
- * Data. Trocar de provedor num mercado é mudar uma linha de `providers`. A trava de licença dos
+ * Data (no worker, direto; na API, pelo cache e pela fila: `UsPriceProvider`). Trocar de provedor num mercado é mudar uma linha de `providers`. A trava de licença dos
  * EUA vale antes de chamar o provedor.
  */
 @Injectable()
@@ -32,10 +32,10 @@ export class PriceRouter {
 
   constructor(
     brapi: BrapiPriceProvider,
-    twelveData: TwelveDataPriceProvider,
+    us: UsPriceProvider,
     private readonly license: UsQuotesLicense,
   ) {
-    this.providers = { br: brapi, us: twelveData };
+    this.providers = { br: brapi, us };
   }
 
   async getQuotes(

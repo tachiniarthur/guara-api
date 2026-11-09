@@ -9,8 +9,10 @@ import {
   isUpstreamError,
   isUsMicCode,
 } from "@/integrations";
+import { UsPriceProvider } from "./access";
+import { dec } from "@/shared/finance";
 import { CreditBudgetService } from "./credit-budget.service";
-import type { PriceFetchOptions, PriceProvider, PriceQuote, PriceTarget } from "./price-provider";
+import type { PriceFetchOptions, PriceQuote, PriceTarget } from "./price-provider";
 import { priceKey } from "./price-provider";
 import { type PriceCacheRow, PricesRepository } from "./prices.repository";
 import { isUsQuoteFresh } from "./us-quote-freshness";
@@ -22,14 +24,16 @@ export type Sleep = (ms: number) => Promise<void>;
 const realSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
 /** Preço salvo; a linha sem preço (a fonte não conhecia o ativo) vira `null`. */
-function fromCache(row: PriceCacheRow): PriceQuote | null {
+export function fromCache(row: PriceCacheRow): PriceQuote | null {
   if (row.price === null) return null;
+  // `numeric` volta com as casas da coluna ("350.7900000000"): devolve o decimal enxuto.
+  const plain = (value: string | null) => (value === null ? null : dec(value).toString());
   return {
     symbol: row.symbol,
     micCode: row.micCode,
-    price: row.price,
-    previousClose: row.previousClose,
-    changePercent: row.changePct,
+    price: plain(row.price),
+    previousClose: plain(row.previousClose),
+    changePercent: row.changePct === null ? null : dec(row.changePct).toFixed(2),
     currency: row.currency,
     asOf: row.asOf,
     fetchedAt: row.fetchedAt,
@@ -47,8 +51,7 @@ type FetchResult =
  * ar, serve o último preço salvo (com `fetchedAt` dele) ou `null`.
  */
 @Injectable()
-export class TwelveDataPriceProvider implements PriceProvider {
-  readonly source = "twelve_data" as const;
+export class TwelveDataPriceProvider extends UsPriceProvider {
   private readonly logger = new Logger(TwelveDataPriceProvider.name);
   private sleep: Sleep = realSleep;
 
@@ -57,7 +60,9 @@ export class TwelveDataPriceProvider implements PriceProvider {
     private readonly budget: CreditBudgetService,
     private readonly serviceDb: ServiceDatabase,
     private readonly repository: PricesRepository,
-  ) {}
+  ) {
+    super();
+  }
 
   /** Só para os testes: troca a espera entre as tentativas. */
   useSleep(sleep: Sleep): void {

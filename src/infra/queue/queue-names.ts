@@ -30,7 +30,26 @@ export const MarketJob = {
   SYNC_ASSET_CATALOG: "sync-asset-catalog",
   /** Atualiza `reference_rates` (CDI, Selic, IPCA) pela Brapi (`/v2/macro`, plano Startup ou Pro). */
   SYNC_REFERENCE_RATES: "sync-reference-rates",
+  /**
+   * Busca na fonte o que a API não achou no cache (cotação dos EUA, câmbio, ativo dos EUA) e
+   * grava. A API espera alguns segundos pelo fim do job e lê o cache de novo: só o worker grava
+   * nas tabelas globais e gasta créditos.
+   */
+  FETCH_PRICES: "fetch-prices",
+  /** Atualiza as cotações dos EUA das posições (só pares distintos, dentro do orçamento). */
+  REFRESH_FOREIGN_QUOTES: "refresh-foreign-quotes",
 } as const;
+
+export interface FetchPricesJobData {
+  /** Cotações dos EUA a buscar (ticker e MIC). */
+  quotes?: Array<{ symbol: string; micCode: string }>;
+  /** Câmbio do momento. */
+  fxCurrent?: boolean;
+  /** Fechamentos PTAX dos dias ("YYYY-MM-DD"). */
+  fxDays?: string[];
+  /** Tickers a procurar nas bolsas dos EUA (cadastro de posição). */
+  searchSymbols?: string[];
+}
 
 export const NotificationJob = {
   /** Entrega uma notificação da inbox por push e e-mail. jobId = `notification-{id}`. */

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { toBrlCents } from "./convert";
-import { type FxRate, FxRatesService } from "./fx-rates.service";
+import { FxSource } from "./access";
+import type { FxRate } from "./fx-rates";
 import type { PriceFetchOptions, PriceQuote, PriceTarget } from "./price-provider";
 import { PriceRouter } from "./price-router";
 import type { PriceViewer } from "./us-quotes-license";
@@ -15,14 +16,14 @@ export interface QuoteInBrl {
 
 /**
  * Cotações de qualquer mercado em reais, para a rota de cotação e para a carteira. Ativo em
- * dólar usa o câmbio do momento (`FxRatesService.current`); sem câmbio, o valor em reais fica
+ * dólar usa o câmbio do momento (`FxSource.current`); sem câmbio, o valor em reais fica
  * `null` e a tela mostra "—".
  */
 @Injectable()
 export class PricesService {
   constructor(
     private readonly router: PriceRouter,
-    private readonly fx: FxRatesService,
+    private readonly fx: FxSource,
   ) {}
 
   async quotesInBrl(

@@ -3,6 +3,7 @@ export {
   type ApplyCategoryRuleJobData,
   type CheckPushReceiptsJobData,
   ConnectionsJob,
+  type FetchPricesJobData,
   type GenerateReportJobData,
   MarketJob,
   NotificationJob,

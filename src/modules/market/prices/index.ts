@@ -1,30 +1,59 @@
+import {
+  ApiPricesReader,
+  FxSource,
+  PricesReader,
+  UsPriceProvider,
+  WorkerPricesReader,
+} from "./access";
 import { BrapiPriceProvider } from "./brapi.provider";
 import { CreditBudgetService } from "./credit-budget.service";
+import { FetchPricesJob } from "./fetch-prices.job";
 import { FxRatesService } from "./fx-rates.service";
+import { PriceFetchRequester } from "./price-fetch.requester";
 import { PriceRouter } from "./price-router";
 import { PricesRepository } from "./prices.repository";
 import { PricesService } from "./prices.service";
+import { QueuedFxSource } from "./queued-fx.source";
+import { QueuedUsPriceProvider } from "./queued-us.provider";
 import { TwelveDataPriceProvider } from "./twelve-data.provider";
 import { UsQuotesLicense } from "./us-quotes-license";
 
+export * from "./access";
 export * from "./convert";
 export * from "./credit-budget.service";
+export * from "./fetch-prices.job";
+export * from "./fx-rates";
 export * from "./fx-rates.service";
+export * from "./price-fetch.requester";
 export * from "./price-provider";
 export * from "./price-router";
 export * from "./prices.repository";
 export * from "./prices.service";
 export * from "./us-quotes-license";
-export { BrapiPriceProvider, TwelveDataPriceProvider };
+export { BrapiPriceProvider, QueuedFxSource, QueuedUsPriceProvider, TwelveDataPriceProvider };
 
-/** Peças de preços de qualquer mercado; entram no módulo do mercado da API e do worker. */
-export const PRICES_PROVIDERS = [
-  PricesRepository,
+const SHARED = [PricesRepository, UsQuotesLicense, BrapiPriceProvider, PriceRouter, PricesService];
+
+/**
+ * Preços no processo HTTP: só lê as tabelas globais (papel `guara_api`) e pede ao worker o que
+ * faltar (`fetch-prices`).
+ */
+export const API_PRICES_PROVIDERS = [
+  ...SHARED,
+  { provide: PricesReader, useClass: ApiPricesReader },
+  PriceFetchRequester,
+  { provide: FxSource, useClass: QueuedFxSource },
+  { provide: UsPriceProvider, useClass: QueuedUsPriceProvider },
+];
+
+/** Preços no worker: busca nas fontes, grava e controla os créditos. */
+export const WORKER_PRICES_PROVIDERS = [
+  ...SHARED,
+  { provide: PricesReader, useClass: WorkerPricesReader },
   CreditBudgetService,
   FxRatesService,
-  UsQuotesLicense,
-  BrapiPriceProvider,
+  { provide: FxSource, useExisting: FxRatesService },
   TwelveDataPriceProvider,
-  PriceRouter,
-  PricesService,
+  { provide: UsPriceProvider, useExisting: TwelveDataPriceProvider },
+  FetchPricesJob,
 ];

@@ -19,11 +19,31 @@ const MACRO_FIXTURES: Record<string, string> = {
 };
 
 type QuotePayload = { results: Array<{ symbol: string }> };
+
+/** Twelve Data falsa: `/quote` e `/symbol_search` com os fixtures de `twelve-data/`. */
+function twelveData(url: URL): Response {
+  const symbol = url.searchParams.get("symbol") ?? "";
+  const market = url.searchParams.get("mic_code") ?? url.searchParams.get("exchange") ?? "";
+  const notFound = () => jsonResponse(fixture("twelve-data/error-404-symbol.json"), 404);
+  if (url.pathname === "/quote") {
+    if (symbol === "AAPL" && market === "NASDAQ")
+      return jsonResponse(fixture("twelve-data/quote-aapl.json"));
+    if (symbol === "SPY" && market === "ARCX")
+      return jsonResponse(fixture("twelve-data/quote-spy.json"));
+    return notFound();
+  }
+  if (url.pathname === "/symbol_search") {
+    if (symbol === "AAPL") return jsonResponse(fixture("twelve-data/symbol-search-aapl.json"));
+    if (symbol === "SPY") return jsonResponse(fixture("twelve-data/symbol-search-spy.json"));
+    return jsonResponse({ data: [], status: "ok" });
+  }
+  return notFound();
+}
 type TickersPayload = { results: unknown[] };
 
 /**
- * `fetch` falso que responde com os fixtures de `test/fixtures`, como se fosse a Brapi,
- * o Expo Push e o Resend. Registra as chamadas e pode simular a fonte fora do ar.
+ * `fetch` falso que responde com os fixtures de `test/fixtures`, como se fosse a Brapi, a
+ * Twelve Data, o Expo Push e o Resend. Registra as chamadas e pode simular a fonte fora do ar.
  */
 export function fixtureFetch() {
   const calls: URL[] = [];
@@ -73,6 +93,7 @@ export function fixtureFetch() {
     const symbols = url.searchParams.get("symbols") ?? "";
     if (url.host === "exp.host") return expo(url.pathname, body);
     if (url.host === "api.resend.com") return jsonResponse(fixture("resend/send-ok.json"));
+    if (url.host === "api.twelvedata.com") return twelveData(url);
     switch (path) {
       case "/v2/stocks/quote": {
         const results = symbols.split(",").flatMap((symbol) => quotes(symbol)?.results ?? []);
@@ -90,6 +111,12 @@ export function fixtureFetch() {
         const file = MACRO_FIXTURES[symbols];
         return file ? jsonResponse(fixture(file)) : jsonResponse({ error: true }, 404);
       }
+      case "/v2/currency":
+        return url.searchParams.get("currency") === "USD-BRL"
+          ? jsonResponse(fixture("brapi/currency-usd-brl.json"))
+          : jsonResponse({ error: true }, 404);
+      case "/v2/currency/historical":
+        return jsonResponse(fixture("brapi/currency-historical-usd-brl.json"));
       case "/v2/tickers": {
         if (url.searchParams.get("page") === "2")
           return jsonResponse(fixture("brapi/tickers-page-2.json"));

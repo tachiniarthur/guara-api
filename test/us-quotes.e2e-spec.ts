@@ -1,0 +1,167 @@
+import type { INestApplication, INestApplicationContext } from "@nestjs/common";
+import { Test } from "@nestjs/testing";
+import request from "supertest";
+import type { App } from "supertest/types";
+import { HTTP_FETCH } from "@/integrations";
+import { CreditBudgetService } from "@/modules/market/prices";
+import { WorkerModule } from "@/worker.module";
+import { fixtureFetch } from "./utils/fixture-fetch";
+import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+
+/**
+ * Cotação de ativos dos EUA (Twelve Data falsa) com câmbio da Brapi (plano Startup falso), a
+ * trava de licença `dev` e o orçamento de créditos no banco de verdade. A API só lê o cache e
+ * pede ao worker (fila `market`) o que faltar: o teste sobe os dois.
+ */
+describe("cotações dos EUA (e2e)", () => {
+  const users = createUserFactory();
+  const fake = fixtureFetch();
+  const env = { ...process.env };
+  let app: INestApplication<App>;
+  let worker: INestApplicationContext;
+  let auth: TestAuth;
+  let allowed: string;
+  let other: string;
+
+  const clean = async () => {
+    await users.sql`delete from public.asset_price_cache where symbol in ('AAPL', 'SPY', 'ZZZQ')`;
+    await users.sql`delete from public.fx_rates where pair = 'USD-BRL'`;
+    await users.sql`delete from public.provider_credit_usage where provider = 'twelve_data'`;
+  };
+
+  beforeAll(async () => {
+    await clean();
+    allowed = await users.create();
+    other = await users.create();
+    Object.assign(process.env, {
+      TWELVE_DATA_API_KEY: "e2e-key",
+      TWELVE_DATA_LICENSE: "dev",
+      TWELVE_DATA_ALLOWED_USER_IDS: allowed,
+      BRAPI_PLAN: "startup",
+    });
+    const workerRef = await Test.createTestingModule({ imports: [WorkerModule] })
+      .overrideProvider(HTTP_FETCH)
+      .useValue(fake.fetchFn)
+      .compile();
+    worker = await workerRef.createNestApplication({ logger: ["error"] }).init();
+    ({ app, auth } = await createTestApp([[HTTP_FETCH, fake.fetchFn]]));
+  });
+
+  afterAll(async () => {
+    process.env = env;
+    await app?.close();
+    await worker?.close();
+    await clean();
+    await users.cleanup();
+  });
+
+  const quote = async (userId: string, path: string) =>
+    request(app.getHttpServer())
+      .get(`/v1/market/assets/${path}`)
+      .set("Authorization", `Bearer ${await auth.sign({ sub: userId })}`);
+
+  it("AAPL (XNAS) e SPY (ARCX): preço em US$, valor em reais, câmbio e asOf", async () => {
+    const aapl = await quote(allowed, "AAPL/quote?mic=XNAS");
+    expect(aapl.status).toBe(200);
+    expect(aapl.body).toEqual({
+      symbol: "AAPL",
+      micCode: "XNAS",
+      currency: "USD",
+      price: "350.79",
+      previousClose: "342.37",
+      changePercent: "2.46",
+      // 350,79 × 5,387 = 1.889,70573
+      priceBrlCents: 188971,
+      fx: { pair: "USD-BRL", rate: "5.387", date: "2026-11-09", kind: "spot" },
+      asOf: new Date(1794241020 * 1000).toISOString(),
+      fetchedAt: expect.any(String) as string,
+      source: "twelve_data",
+      delayed: false,
+    });
+
+    const spy = await quote(allowed, "spy/quote?mic=arcx");
+    expect(spy.status).toBe(200);
+    expect(spy.body).toMatchObject({
+      symbol: "SPY",
+      micCode: "ARCX",
+      currency: "USD",
+      price: "715.33",
+      // 715,33 × 5,387 = 3.853,48271
+      priceBrlCents: 385348,
+      source: "twelve_data",
+    });
+    expect(spy.body.asOf).not.toBeNull();
+
+    // Chave só no header, nunca na URL.
+    const sent = fake.requestsTo("api.twelvedata.com");
+    expect(sent.length).toBeGreaterThan(0);
+    for (const call of sent) {
+      expect(call.headers.Authorization).toBe("apikey e2e-key");
+      expect(call.url.toString()).not.toContain("e2e-key");
+    }
+  });
+
+  it("guarda o preço e o câmbio no banco e não busca de novo enquanto valem", async () => {
+    const before = fake.requestsTo("api.twelvedata.com").length;
+    await quote(allowed, "AAPL/quote?mic=XNAS");
+    expect(fake.requestsTo("api.twelvedata.com")).toHaveLength(before);
+
+    const [cached] = await users.sql<{ price: string; currency: string; source: string }[]>`
+      select price::text, currency, source from public.asset_price_cache
+      where symbol = 'AAPL' and mic_code = 'XNAS'
+    `;
+    expect(cached).toEqual({ price: "350.7900000000", currency: "USD", source: "twelve_data" });
+    const [fx] = await users.sql<{ rate: string; kind: string }[]>`
+      select rate::text, kind from public.fx_rates where pair = 'USD-BRL'
+    `;
+    expect(fx).toEqual({ rate: "5.38700000", kind: "spot" });
+  });
+
+  it("usuário fora da allowlist (licença dev) recebe null, sem gastar crédito", async () => {
+    const before = fake.requestsTo("api.twelvedata.com").length;
+    const response = await quote(other, "SPY/quote?mic=ARCX");
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      symbol: "SPY",
+      micCode: "ARCX",
+      price: null,
+      priceBrlCents: null,
+      asOf: null,
+      source: null,
+    });
+    expect(fake.requestsTo("api.twelvedata.com")).toHaveLength(before);
+  });
+
+  it("símbolo desconhecido e bolsa fora dos EUA: null, nunca 404", async () => {
+    const unknown = await quote(allowed, "ZZZQ/quote?mic=XNAS");
+    expect(unknown.status).toBe(200);
+    expect(unknown.body).toMatchObject({ price: null, priceBrlCents: null });
+
+    const europe = await quote(allowed, "VUAA/quote?mic=XLON");
+    expect(europe.status).toBe(200);
+    expect(europe.body).toMatchObject({ micCode: "XLON", price: null });
+  });
+
+  it("MIC inválido: 422", async () => {
+    const response = await quote(allowed, "AAPL/quote?mic=NASDAQ");
+    expect(response.status).toBe(422);
+  });
+
+  it("orçamento de créditos: a reserva no banco para no teto (80% de 8 por minuto)", async () => {
+    const budget = worker.get(CreditBudgetService);
+    const minute = new Date("2030-01-02T10:00:00Z");
+    const results: boolean[] = [];
+    // Em paralelo, como API e worker ao mesmo tempo: o teto vale mesmo assim.
+    results.push(
+      ...(await Promise.all(
+        Array.from({ length: 10 }, () => budget.reserve("twelve_data", 1, minute)),
+      )),
+    );
+    expect(results.filter(Boolean)).toHaveLength(6);
+    const [row] = await users.sql<{ credits: number }[]>`
+      select credits from public.provider_credit_usage
+      where provider = 'twelve_data' and period = 'minute' and period_start = ${minute}
+    `;
+    expect(row?.credits).toBe(6);
+  });
+});

@@ -5,10 +5,13 @@ import { CurrentUser } from "@/common/auth";
 import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
   type AssetDetailResponse,
+  type AssetQuoteResponse,
   type AssetSearchResponse,
   type HistoryResponse,
   type QuotesResponse,
   assetDetailResponseSchema,
+  assetQuoteQuerySchema,
+  assetQuoteResponseSchema,
   assetSearchQuerySchema,
   assetSearchResponseSchema,
   historyQuerySchema,
@@ -27,6 +30,8 @@ class SymbolParamDto extends createZodDto(symbolParamSchema) {}
 class HistoryQueryDto extends createZodDto(historyQuerySchema) {}
 class HistoryResponseDto extends createZodDto(historyResponseSchema) {}
 class AssetDetailResponseDto extends createZodDto(assetDetailResponseSchema) {}
+class AssetQuoteQueryDto extends createZodDto(assetQuoteQuerySchema) {}
+class AssetQuoteResponseDto extends createZodDto(assetQuoteResponseSchema) {}
 
 @ApiTags("market")
 @Controller("market")
@@ -53,6 +58,23 @@ export class MarketController {
   @ZodResponse({ type: QuotesResponseDto })
   quotes(@CurrentUser() userId: string, @Query() query: QuotesQueryDto): Promise<QuotesResponse> {
     return this.market.getQuotes(userId, query.symbols);
+  }
+
+  @Get("assets/:symbol/quote")
+  @ApiOperation({
+    summary: "Cotação de um ativo da B3 ou dos EUA, na moeda dele e em reais",
+    description:
+      "Sem mic, a B3. Com mic dos EUA (XNAS, XNYS, ARCX, BATS, XASE), ações e ETFs listados lá. " +
+      "Dado ausente vem null: sem cotação, sem câmbio (o câmbio depende do plano da fonte) ou " +
+      "fora da licença dos dados dos EUA. Nunca 404.",
+  })
+  @ZodResponse({ type: AssetQuoteResponseDto })
+  assetQuote(
+    @CurrentUser() userId: string,
+    @Param() params: SymbolParamDto,
+    @Query() query: AssetQuoteQueryDto,
+  ): Promise<AssetQuoteResponse> {
+    return this.market.assetQuote(userId, params.symbol, query.mic ?? null);
   }
 
   @Get("assets/:symbol")
