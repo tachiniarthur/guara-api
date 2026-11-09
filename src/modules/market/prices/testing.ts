@@ -21,6 +21,8 @@ export function memoryPrices() {
     prices: new Map<string, PriceCacheRow>(),
     fx: new Map<string, FxRateRow>(),
     credits: new Map<string, number>(),
+    /** Pares das posições (o que `listHeldForeignListings` devolve). */
+    held: [] as Array<{ symbol: string; micCode: string }>,
   };
   const stamp = new Date("2026-01-01T00:00:00Z");
   const creditKey = (w: { provider: string; period: CreditPeriod; periodStart: Date }) =>
@@ -110,6 +112,7 @@ export function memoryPrices() {
       window: { provider: string; period: CreditPeriod; periodStart: Date },
     ) => Promise.resolve(state.credits.get(creditKey(window)) ?? 0),
     purgeCredits: () => Promise.resolve(0),
+    listHeldForeignListings: () => Promise.resolve(state.held),
   };
 
   const serviceDb = {

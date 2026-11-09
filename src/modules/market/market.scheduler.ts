@@ -5,6 +5,7 @@ import { AppConfig } from "@/config";
 import { MarketJob, QueueName } from "@/infra/queue";
 import { APP_TIME_ZONE, dayKeyInSaoPaulo } from "@/shared/dates";
 import { MarketJobsService } from "./market-jobs.service";
+import { REFRESH_FOREIGN_QUOTES_EVERY_MS } from "./prices";
 import { QuotesService } from "./quotes.service";
 
 /** Catálogo todo dia às 7h de São Paulo, antes do pregão. */
@@ -35,6 +36,12 @@ export class MarketScheduler implements OnApplicationBootstrap {
       MarketJob.REFRESH_QUOTES,
       { every: this.quotes.refreshSeconds * 1000 },
       { name: MarketJob.REFRESH_QUOTES, opts: { attempts: 1 } },
+    );
+    // Cotações dos EUA das posições: idempotente por janela (o scheduler não duplica).
+    await this.queue.upsertJobScheduler(
+      MarketJob.REFRESH_FOREIGN_QUOTES,
+      { every: REFRESH_FOREIGN_QUOTES_EVERY_MS },
+      { name: MarketJob.REFRESH_FOREIGN_QUOTES, opts: { attempts: 1 } },
     );
     await this.queue.upsertJobScheduler(
       MarketJob.SYNC_ASSET_CATALOG,

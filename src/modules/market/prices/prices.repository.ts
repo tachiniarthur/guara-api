@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
-const { assetPriceCache, foreignAssets, fxRates, providerCreditUsage } = schema;
+const { assetPriceCache, foreignAssets, fxRates, investmentPositions, providerCreditUsage } =
+  schema;
 
 export type ForeignAssetRow = typeof foreignAssets.$inferSelect;
 export type NewForeignAsset = Omit<typeof foreignAssets.$inferInsert, "createdAt" | "updatedAt">;
@@ -46,6 +47,30 @@ export class PricesRepository {
           lastSyncedAt: sql`excluded.last_synced_at`,
         },
       });
+  }
+
+  /**
+   * Pares (ticker, bolsa) distintos das posições de fora do Brasil (worker, conexão de serviço).
+   * `userIds` limita aos usuários liberados (licença `dev`); `null` = todos.
+   */
+  async listHeldForeignListings(
+    db: DbExecutor,
+    userIds: string[] | null,
+  ): Promise<Array<{ symbol: string; micCode: string }>> {
+    if (userIds !== null && userIds.length === 0) return [];
+    const rows = await db
+      .selectDistinct({ symbol: investmentPositions.symbol, micCode: investmentPositions.micCode })
+      .from(investmentPositions)
+      .where(
+        and(
+          isNotNull(investmentPositions.micCode),
+          isNotNull(investmentPositions.symbol),
+          userIds === null ? undefined : inArray(investmentPositions.userId, userIds),
+        ),
+      );
+    return rows.flatMap((row) =>
+      row.symbol && row.micCode ? [{ symbol: row.symbol, micCode: row.micCode }] : [],
+    );
   }
 
   /** Preços em cache dos pares (símbolo, MIC) pedidos. */

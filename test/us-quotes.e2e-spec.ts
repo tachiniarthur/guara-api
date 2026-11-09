@@ -3,7 +3,7 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { HTTP_FETCH } from "@/integrations";
-import { CreditBudgetService } from "@/modules/market/prices";
+import { CreditBudgetService, RefreshForeignQuotesJob } from "@/modules/market/prices";
 import { WorkerModule } from "@/worker.module";
 import { fixtureFetch } from "./utils/fixture-fetch";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
@@ -39,6 +39,8 @@ describe("cotações dos EUA (e2e)", () => {
       TWELVE_DATA_LICENSE: "dev",
       TWELVE_DATA_ALLOWED_USER_IDS: allowed,
       BRAPI_PLAN: "startup",
+      // Folga no minuto: o teste faz várias buscas seguidas (80% de 20 = 16 por minuto).
+      TWELVE_DATA_CREDITS_PER_MINUTE: "20",
     });
     const workerRef = await Test.createTestingModule({ imports: [WorkerModule] })
       .overrideProvider(HTTP_FETCH)
@@ -153,22 +155,22 @@ describe("cotações dos EUA (e2e)", () => {
     expect(response.status).toBe(422);
   });
 
-  it("orçamento de créditos: a reserva no banco para no teto (80% de 8 por minuto)", async () => {
+  it("orçamento de créditos: a reserva no banco para no teto (80% de 20 por minuto)", async () => {
     const budget = worker.get(CreditBudgetService);
     const minute = new Date("2030-01-02T10:00:00Z");
     const results: boolean[] = [];
     // Em paralelo, como API e worker ao mesmo tempo: o teto vale mesmo assim.
     results.push(
       ...(await Promise.all(
-        Array.from({ length: 10 }, () => budget.reserve("twelve_data", 1, minute)),
+        Array.from({ length: 25 }, () => budget.reserve("twelve_data", 1, minute)),
       )),
     );
-    expect(results.filter(Boolean)).toHaveLength(6);
+    expect(results.filter(Boolean)).toHaveLength(16);
     const [row] = await users.sql<{ credits: number }[]>`
       select credits from public.provider_credit_usage
       where provider = 'twelve_data' and period = 'minute' and period_start = ${minute}
     `;
-    expect(row?.credits).toBe(6);
+    expect(row?.credits).toBe(16);
   });
 
   describe("posição dos EUA", () => {
@@ -264,6 +266,22 @@ describe("cotações dos EUA (e2e)", () => {
       expect(
         (await post(allowed, "positions", { ...aapl, symbol: "SPY", micCode: "ARCX" })).body,
       ).toMatchObject({ error: { code: "VALIDATION_ERROR", message: "SPY é ETF na bolsa." } });
+    });
+
+    it("worker: atualiza só os pares das posições dos usuários liberados", async () => {
+      await users.sql`delete from public.asset_price_cache where symbol = 'AAPL'`;
+      const result = await worker.get(RefreshForeignQuotesJob).run();
+      expect(result.held).toBe(1);
+      expect(result.fetched).toBe(1);
+      const [row] = await users.sql<{ price: string }[]>`
+        select price::text from public.asset_price_cache where symbol = 'AAPL' and mic_code = 'XNAS'
+      `;
+      expect(row?.price).toBe("350.7900000000");
+      // Logo em seguida, o preço ainda vale: não gasta crédito.
+      await expect(worker.get(RefreshForeignQuotesJob).run()).resolves.toMatchObject({
+        due: 0,
+        fetched: 0,
+      });
     });
 
     it("usuário fora da allowlist (licença dev) não cadastra ativo dos EUA", async () => {

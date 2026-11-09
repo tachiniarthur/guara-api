@@ -16,6 +16,7 @@ import { PricesRepository } from "./prices.repository";
 import { PricesService } from "./prices.service";
 import { QueuedFxSource } from "./queued-fx.source";
 import { QueuedUsPriceProvider } from "./queued-us.provider";
+import { RefreshForeignQuotesJob } from "./refresh-foreign-quotes.job";
 import { TwelveDataPriceProvider } from "./twelve-data.provider";
 import { UsQuotesLicense } from "./us-quotes-license";
 
@@ -31,6 +32,7 @@ export * from "./price-provider";
 export * from "./price-router";
 export * from "./prices.repository";
 export * from "./prices.service";
+export * from "./refresh-foreign-quotes.job";
 export * from "./us-quotes-license";
 export { BrapiPriceProvider, QueuedFxSource, QueuedUsPriceProvider, TwelveDataPriceProvider };
 
@@ -59,4 +61,5 @@ export const WORKER_PRICES_PROVIDERS = [
   TwelveDataPriceProvider,
   { provide: UsPriceProvider, useExisting: TwelveDataPriceProvider },
   FetchPricesJob,
+  RefreshForeignQuotesJob,
 ];
