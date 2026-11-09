@@ -260,6 +260,13 @@
       "when": 1793903365223,
       "tag": "0036_drop_fipe",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1794241475936,
+      "tag": "0037_us_quotes",
+      "breakpoints": true
     }
   ]
 }

@@ -22,6 +22,13 @@ export const NO_PROVIDER_DETAILS = {
   providerType: null,
   providerSubtype: null,
 } satisfies Partial<PositionRow>;
+
+/** Ativo do Brasil: sem bolsa estrangeira, em reais. */
+export const DOMESTIC_LISTING = {
+  micCode: null,
+  currency: "BRL",
+  originalAveragePrice: null,
+} satisfies Partial<PositionRow>;
 export type NewPosition = Omit<
   typeof investmentPositions.$inferInsert,
   "id" | "userId" | "createdAt" | "updatedAt"

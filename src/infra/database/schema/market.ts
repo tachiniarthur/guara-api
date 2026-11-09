@@ -4,8 +4,10 @@ import {
   check,
   date,
   index,
+  integer,
   numeric,
   pgTable,
+  primaryKey,
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
@@ -66,3 +68,121 @@ export const referenceRates = pgTable(
 ).enableRLS();
 
 export type ReferenceRateRow = typeof referenceRates.$inferSelect;
+
+const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
+/**
+ * Ativos listados fora do Brasil (hoje, ações e ETFs dos EUA), tabela global. Ficam fora do
+ * `asset_catalog` porque lá a chave é só o ticker, que colide entre mercados (ex.: `BTC` da NYSE
+ * Arca e a cripto `BTC`). Entram quando alguém cadastra a posição (busca na Twelve Data).
+ * `mic_code` é o da bolsa (ISO 10383): a Nasdaq fica XNAS, nunca o segmento (XNGS, XNMS).
+ */
+export const foreignAssets = pgTable(
+  "foreign_assets",
+  {
+    symbol: text("symbol").notNull(),
+    micCode: text("mic_code").notNull(),
+    name: text("name").notNull(),
+    instrumentType: text("instrument_type").notNull(),
+    currency: text("currency").notNull(),
+    exchange: text("exchange"),
+    lastSyncedAt: instant("last_synced_at").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ name: "foreign_assets_pkey", columns: [t.symbol, t.micCode] }),
+    check("foreign_assets_instrument_type_check", sql`${t.instrumentType} in ('stock', 'etf')`),
+    check("foreign_assets_mic_code_check", sql`${t.micCode} ~ '^[A-Z0-9]{4}$'`),
+    check("foreign_assets_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    globalReadPolicy("foreign_assets"),
+  ],
+).enableRLS();
+
+export type ForeignAssetRow = typeof foreignAssets.$inferSelect;
+
+/**
+ * Último preço conhecido de cada ativo de fora (tabela global), na moeda do ativo. É o cache da
+ * Twelve Data: a cota de créditos é pequena, então o preço fica no banco e sobrevive ao Redis.
+ * `price` nulo = a fonte respondeu sem preço (não busca de novo antes de vencer).
+ */
+export const assetPriceCache = pgTable(
+  "asset_price_cache",
+  {
+    symbol: text("symbol").notNull(),
+    micCode: text("mic_code").notNull(),
+    currency: text("currency").notNull(),
+    price: numeric("price", { precision: 28, scale: 10 }),
+    previousClose: numeric("previous_close", { precision: 28, scale: 10 }),
+    changePct: numeric("change_pct", { precision: 12, scale: 2 }),
+    /** Momento da última negociação, segundo a fonte. */
+    asOf: instant("as_of"),
+    source: text("source").notNull(),
+    delayed: boolean("delayed").notNull(),
+    fetchedAt: instant("fetched_at").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ name: "asset_price_cache_pkey", columns: [t.symbol, t.micCode] }),
+    check("asset_price_cache_source_check", sql`${t.source} in ('twelve_data')`),
+    check("asset_price_cache_price_check", sql`${t.price} > 0`),
+    check("asset_price_cache_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    globalReadPolicy("asset_price_cache"),
+  ],
+).enableRLS();
+
+export type AssetPriceCacheRow = typeof assetPriceCache.$inferSelect;
+
+/**
+ * Câmbio (tabela global): `close` é o fechamento PTAX do dia (série diária da Brapi), usado para
+ * converter compras e aportes pela data; `spot` é a cotação do momento (`/v2/currency`), uma linha
+ * por dia, usada no valor atual. Guarda o câmbio usado e a data dele.
+ */
+export const fxRates = pgTable(
+  "fx_rates",
+  {
+    pair: text("pair").notNull(),
+    rateDate: date("rate_date", { mode: "string" }).notNull(),
+    kind: text("kind").notNull(),
+    rate: numeric("rate", { precision: 18, scale: 8 }).notNull(),
+    /** Momento da cotação na fonte (no `spot`); no `close`, o fim do dia. */
+    quotedAt: instant("quoted_at"),
+    source: text("source").notNull(),
+    fetchedAt: instant("fetched_at").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({ name: "fx_rates_pkey", columns: [t.pair, t.rateDate, t.kind] }),
+    check("fx_rates_pair_check", sql`${t.pair} ~ '^[A-Z]{3}-[A-Z]{3}$'`),
+    check("fx_rates_kind_check", sql`${t.kind} in ('close', 'spot')`),
+    check("fx_rates_source_check", sql`${t.source} in ('brapi')`),
+    check("fx_rates_rate_check", sql`${t.rate} > 0`),
+    globalReadPolicy("fx_rates"),
+  ],
+).enableRLS();
+
+export type FxRateRow = typeof fxRates.$inferSelect;
+
+/**
+ * Créditos gastos por provedor em cada janela (minuto e dia, em UTC), tabela global. A reserva é
+ * atômica (`insert … on conflict … where credits + n <= teto`): a API e o worker dividem a cota
+ * sem passar dela. Só a conexão de serviço escreve.
+ */
+export const providerCreditUsage = pgTable(
+  "provider_credit_usage",
+  {
+    provider: text("provider").notNull(),
+    period: text("period").notNull(),
+    periodStart: instant("period_start").notNull(),
+    credits: integer("credits").notNull(),
+    ...timestamps,
+  },
+  (t) => [
+    primaryKey({
+      name: "provider_credit_usage_pkey",
+      columns: [t.provider, t.period, t.periodStart],
+    }),
+    check("provider_credit_usage_period_check", sql`${t.period} in ('minute', 'day')`),
+    check("provider_credit_usage_credits_check", sql`${t.credits} >= 0`),
+    globalReadPolicy("provider_credit_usage"),
+  ],
+).enableRLS();

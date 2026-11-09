@@ -2,6 +2,7 @@ import type { ServiceDatabase } from "@/infra/database";
 import type { BelongingsTotals } from "@/modules/belongings/belongings-totals.service";
 import type { QuotesService } from "@/modules/market/quotes.service";
 import {
+  DOMESTIC_LISTING,
   type InvestmentsRepository,
   NO_PROVIDER_DETAILS,
   type PositionRow,
@@ -26,6 +27,7 @@ const position = (userId: string, overrides: Partial<PositionRow> = {}): Positio
   source: "manual",
   externalId: null,
   ...NO_PROVIDER_DETAILS,
+  ...DOMESTIC_LISTING,
   createdAt: NOW,
   updatedAt: NOW,
   ...overrides,

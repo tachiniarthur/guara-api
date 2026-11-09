@@ -66,6 +66,14 @@ export const investmentPositions = pgTable(
     providerType: text("provider_type"),
     providerSubtype: text("provider_subtype"),
     country: text("country"),
+    /**
+     * Ativo listado fora do Brasil: bolsa (MIC ISO 10383, ex.: XNAS, ARCX) e moeda dele. Nulo e
+     * BRL para tudo que é do Brasil. O preço médio em reais (`average_price_cents`) é o em US$ ×
+     * dólar do dia da compra; o em US$ fica em `original_average_price`.
+     */
+    micCode: text("mic_code"),
+    currency: text("currency").notNull().default("BRL"),
+    originalAveragePrice: numeric("original_average_price", { precision: 28, scale: 10 }),
     source: text("source").notNull().default("manual"),
     externalId: text("external_id"),
     ...timestamps,
@@ -108,6 +116,12 @@ export const investmentPositions = pgTable(
     check(
       "investment_positions_cost_check",
       sql`(${t.costCents} is null or ${t.costCents} >= 0) and (${t.unitPrice} is null or ${t.unitPrice} >= 0)`,
+    ),
+    // Código ISO 4217. A regra "do Brasil = BRL, de fora = moeda do ativo" fica no service.
+    check("investment_positions_currency_check", sql`${t.currency} ~ '^[A-Z]{3}$'`),
+    check(
+      "investment_positions_foreign_check",
+      sql`(${t.micCode} is null) = (${t.originalAveragePrice} is null) and (${t.originalAveragePrice} is null or ${t.originalAveragePrice} >= 0) and (${t.micCode} is null or ${t.micCode} ~ '^[A-Z0-9]{4}$')`,
     ),
     check(
       "investment_positions_rate_index_check",
