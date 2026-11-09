@@ -5,6 +5,7 @@ import { MarketProcessor } from "./market.processor";
 import { MarketRepository } from "./market.repository";
 import { MarketScheduler } from "./market.scheduler";
 import { QuotedSymbolsRegistry } from "./quoted-symbols.registry";
+import { PRICES_PROVIDERS, PricesService } from "./prices";
 import { QuotesService } from "./quotes.service";
 
 /**
@@ -19,8 +20,9 @@ import { QuotesService } from "./quotes.service";
     MarketRepository,
     MarketCache,
     QuotesService,
+    ...PRICES_PROVIDERS,
     QuotedSymbolsRegistry,
   ],
-  exports: [QuotedSymbolsRegistry, QuotesService],
+  exports: [QuotedSymbolsRegistry, QuotesService, PricesService],
 })
 export class MarketWorkerModule {}
