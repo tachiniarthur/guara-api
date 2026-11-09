@@ -1,0 +1,29 @@
+{
+  "symbol": "SPY",
+  "name": "State Street SPDR S&P 500 ETF Trust",
+  "exchange": "NYSE",
+  "mic_code": "ARCX",
+  "currency": "USD",
+  "datetime": "2026-11-09",
+  "timestamp": 1794234600,
+  "last_quote_at": 1794241020,
+  "open": "712.10000",
+  "high": "716.45000",
+  "low": "711.02000",
+  "close": "715.33000",
+  "volume": "12450331",
+  "previous_close": "709.86000",
+  "change": "5.47000",
+  "percent_change": "0.77057",
+  "average_volume": "61234500",
+  "is_market_open": true,
+  "fifty_two_week": {
+    "low": "561.20000",
+    "high": "720.12000",
+    "low_change": "154.13000",
+    "high_change": "-4.79000",
+    "low_change_percent": "27.46436",
+    "high_change_percent": "-0.66517",
+    "range": "561.200012 - 720.119995"
+  }
+}

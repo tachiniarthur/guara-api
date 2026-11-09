@@ -54,6 +54,13 @@ services:
       # Opcionais no teste: sem a chave, o recurso fica desligado.
       - key: BRAPI_TOKEN
         sync: false
+      # Cotações dos EUA. Plano gratuito: licença dev e só os ids da allowlist (veja o README).
+      - key: TWELVE_DATA_API_KEY
+        sync: false
+      - key: TWELVE_DATA_LICENSE
+        value: dev
+      - key: TWELVE_DATA_ALLOWED_USER_IDS
+        sync: false
       - key: ANTHROPIC_API_KEY
         sync: false
 

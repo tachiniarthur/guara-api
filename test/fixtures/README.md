@@ -19,3 +19,8 @@ Respostas dos serviços externos usadas pelos testes (nenhum teste chama serviç
   no formato da documentação (`https://platform.claude.com/docs/en/build-with-claude/streaming`).
   O client falso (`src/integrations/anthropic/testing.ts`) gera eventos nesse formato e o teste
   dele confere; o mesmo arquivo alimenta o SDK real por um `fetch` falso.
+- `twelve-data/quote-aapl.json`, `symbol-search-aapl.json`, `symbol-search-spy.json`: respostas
+  reais da Twelve Data com a chave pública `demo` (2026-11-09), as buscas aparadas para alguns
+  itens. `quote-spy.json`, `quote-nulls.json`, `error-429.json` e `error-404-symbol.json` foram
+  montadas no mesmo formato (a chave `demo` só cota AAPL), com o corpo de erro da documentação
+  (`https://twelvedata.com/docs/introduction/errors`).

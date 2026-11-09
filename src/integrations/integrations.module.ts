@@ -7,6 +7,7 @@ import { type FetchFn, HTTP_FETCH, refuseFetch } from "./http";
 import { MalvoClient, NotImplementedMalvoClient } from "./malvo/malvo.client";
 import { HttpPushClient, PushClient } from "./push/push.client";
 import { StorageClient, SupabaseStorageClient } from "./storage/storage.client";
+import { HttpTwelveDataClient, TwelveDataClient } from "./twelve-data/twelve-data.client";
 import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-admin.client";
 
 /**
@@ -28,6 +29,7 @@ import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-a
     },
     { provide: MalvoClient, useClass: NotImplementedMalvoClient },
     { provide: BrapiClient, useClass: HttpBrapiClient },
+    { provide: TwelveDataClient, useClass: HttpTwelveDataClient },
     { provide: AnthropicClient, useClass: SdkAnthropicClient },
     { provide: PushClient, useClass: HttpPushClient },
     { provide: EmailClient, useClass: HttpEmailClient },
@@ -38,6 +40,7 @@ import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-a
     HTTP_FETCH,
     MalvoClient,
     BrapiClient,
+    TwelveDataClient,
     AnthropicClient,
     PushClient,
     EmailClient,

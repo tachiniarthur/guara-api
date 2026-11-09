@@ -1,0 +1,14 @@
+{
+  "symbol": "AAPL",
+  "name": null,
+  "exchange": "NASDAQ",
+  "mic_code": "XNGS",
+  "currency": "USD",
+  "datetime": "2026-11-09",
+  "timestamp": null,
+  "last_quote_at": null,
+  "close": null,
+  "previous_close": null,
+  "percent_change": null,
+  "is_market_open": null
+}

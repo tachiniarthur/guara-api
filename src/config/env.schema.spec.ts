@@ -22,6 +22,25 @@ describe("parseEnv", () => {
     expect(env.BRAPI_PLAN).toBe("free");
     expect(env.BRAPI_BASE_URL).toBe("https://brapi.dev/api");
     expect(env.SCHEDULER_ENABLED).toBe(true);
+    expect(env.TWELVE_DATA_API_KEY).toBeUndefined();
+    expect(env.TWELVE_DATA_LICENSE).toBe("dev");
+    expect(env.TWELVE_DATA_ALLOWED_USER_IDS).toEqual([]);
+    expect(env.TWELVE_DATA_CREDITS_PER_MINUTE).toBe(8);
+    expect(env.TWELVE_DATA_CREDITS_PER_DAY).toBe(800);
+    expect(env.TWELVE_DATA_BUDGET_RATIO).toBe(0.8);
+  });
+
+  it("lê a allowlist da Twelve Data como uuids e rejeita licença desconhecida", () => {
+    const id = "6f1c1d3e-8a1b-4c3d-9e2f-0a1b2c3d4e5f";
+    expect(
+      parseEnv({ ...valid, TWELVE_DATA_ALLOWED_USER_IDS: ` ${id} ,` }).TWELVE_DATA_ALLOWED_USER_IDS,
+    ).toEqual([id]);
+    expect(() => parseEnv({ ...valid, TWELVE_DATA_ALLOWED_USER_IDS: "eu" })).toThrow(
+      /TWELVE_DATA_ALLOWED_USER_IDS/,
+    );
+    expect(() => parseEnv({ ...valid, TWELVE_DATA_LICENSE: "free" })).toThrow(
+      /TWELVE_DATA_LICENSE/,
+    );
   });
 
   it("lê SCHEDULER_ENABLED como booleano e rejeita plano da Brapi desconhecido", () => {

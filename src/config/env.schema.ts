@@ -67,6 +67,19 @@ export const envSchema = z
     // Plano contratado: define lote de tickers, histórico máximo e recursos pagos (proventos,
     // balanço, cripto). Recurso fora do plano vira null sem chamar a Brapi.
     BRAPI_PLAN: z.enum(["free", "startup", "pro"]).default("free"),
+    // Twelve Data (ações e ETFs listados nos EUA). Sem chave, as cotações dos EUA ficam null.
+    TWELVE_DATA_API_KEY: optionalString,
+    TWELVE_DATA_BASE_URL: z.url().default("https://api.twelvedata.com"),
+    // Licença do plano contratado. `dev` (plano gratuito: uso interno, sem exibir a terceiros):
+    // só os usuários de TWELVE_DATA_ALLOWED_USER_IDS recebem cotação dos EUA; os demais, null.
+    // `commercial` (plano pago com licença de exibição) libera todos.
+    TWELVE_DATA_LICENSE: z.enum(["dev", "commercial"]).default("dev"),
+    TWELVE_DATA_ALLOWED_USER_IDS: csv.pipe(z.array(z.uuid())).default([]),
+    // Cota do plano (gratuito: 8 créditos por minuto e 800 por dia). A API para antes do teto:
+    // usa no máximo TWELVE_DATA_BUDGET_RATIO de cada cota.
+    TWELVE_DATA_CREDITS_PER_MINUTE: z.coerce.number().int().min(1).default(8),
+    TWELVE_DATA_CREDITS_PER_DAY: z.coerce.number().int().min(1).default(800),
+    TWELVE_DATA_BUDGET_RATIO: z.coerce.number().gt(0).max(1).default(0.8),
     // Agenda dos jobs recorrentes no worker. Desligada nos testes.
     SCHEDULER_ENABLED: booleanFlag.default(true),
     // Sobe o worker no mesmo processo da API. Só para ambiente de teste com uma máquina só

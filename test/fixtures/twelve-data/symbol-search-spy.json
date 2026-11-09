@@ -1,0 +1,45 @@
+{
+  "data": [
+    {
+      "symbol": "SPY",
+      "instrument_name": "State Street SPDR S&P 500 ETF Trust",
+      "exchange": "NYSE",
+      "mic_code": "ARCX",
+      "exchange_timezone": "America/New_York",
+      "instrument_type": "ETF",
+      "country": "United States",
+      "currency": "USD"
+    },
+    {
+      "symbol": "SPY",
+      "instrument_name": "SS SPDR S&P 500 ETF Trust - CEDEAR",
+      "exchange": "BCBA",
+      "mic_code": "XBUE",
+      "exchange_timezone": "America/Argentina/Buenos_Aires",
+      "instrument_type": "ETF",
+      "country": "Argentina",
+      "currency": "ARS"
+    },
+    {
+      "symbol": "SPY",
+      "instrument_name": "State Street SPDR S&P 500 ETF Trust",
+      "exchange": "IEX",
+      "mic_code": "IEXG",
+      "exchange_timezone": "America/New_York",
+      "instrument_type": "ETF",
+      "country": "United States",
+      "currency": "USD"
+    },
+    {
+      "symbol": "SPYM",
+      "instrument_name": "State Street SPDR Portfolio S&P 500 ETF",
+      "exchange": "NASDAQ",
+      "mic_code": "XNMS",
+      "exchange_timezone": "America/New_York",
+      "instrument_type": "ETF",
+      "country": "United States",
+      "currency": "USD"
+    }
+  ],
+  "status": "ok"
+}
