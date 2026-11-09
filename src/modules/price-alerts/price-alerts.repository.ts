@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
 const { priceAlerts } = schema;
@@ -7,6 +7,10 @@ const { priceAlerts } = schema;
 export type PriceAlertRow = typeof priceAlerts.$inferSelect;
 export interface NewPriceAlert {
   symbol: string;
+  /** Bolsa de fora (ex.: XNAS); `null` = B3. */
+  micCode?: string | null;
+  /** Moeda do alvo; padrão BRL. */
+  currency?: string;
   direction: string;
   targetPriceCents: number;
 }
@@ -99,24 +103,61 @@ export class PriceAlertsRepository {
     return rows.length > 0;
   }
 
-  /** Worker: tickers com alerta ativo (fonte do `refresh-quotes`). */
+  /** Worker: tickers da B3 com alerta ativo (fonte do `refresh-quotes`). */
   async listActiveSymbols(db: DbExecutor): Promise<string[]> {
     const rows = await db
       .selectDistinct({ symbol: priceAlerts.symbol })
       .from(priceAlerts)
-      .where(eq(priceAlerts.status, "active"));
+      .where(and(eq(priceAlerts.status, "active"), isNull(priceAlerts.micCode)));
     return rows.map((row) => row.symbol);
   }
 
-  /** Worker: alertas ativos cuja condição o preço satisfaz. */
-  listTriggerable(db: DbExecutor, symbol: string, priceCents: number): Promise<PriceAlertRow[]> {
+  /**
+   * Worker: pares (ticker, bolsa) de fora com alerta ativo (fonte do `refresh-foreign-quotes`).
+   * `userIds` limita aos usuários liberados pela licença dos dados; `null` = todos.
+   */
+  async listActiveForeignListings(
+    db: DbExecutor,
+    userIds: string[] | null,
+  ): Promise<Array<{ symbol: string; micCode: string }>> {
+    if (userIds !== null && userIds.length === 0) return [];
+    const rows = await db
+      .selectDistinct({ symbol: priceAlerts.symbol, micCode: priceAlerts.micCode })
+      .from(priceAlerts)
+      .where(
+        and(
+          eq(priceAlerts.status, "active"),
+          isNotNull(priceAlerts.micCode),
+          userIds === null ? undefined : inArray(priceAlerts.userId, userIds),
+        ),
+      );
+    return rows.flatMap((row) =>
+      row.micCode ? [{ symbol: row.symbol, micCode: row.micCode }] : [],
+    );
+  }
+
+  /**
+   * Worker: alertas ativos cuja condição o preço satisfaz (em centavos da moeda do ativo). Sem
+   * `micCode`, a B3. `userIds` limita aos liberados pela licença; `null` = todos.
+   */
+  listTriggerable(
+    db: DbExecutor,
+    listing: { symbol: string; micCode: string | null },
+    priceCents: number,
+    userIds: string[] | null = null,
+  ): Promise<PriceAlertRow[]> {
+    if (userIds !== null && userIds.length === 0) return Promise.resolve([]);
     return db
       .select()
       .from(priceAlerts)
       .where(
         and(
-          eq(priceAlerts.symbol, symbol),
+          eq(priceAlerts.symbol, listing.symbol),
+          listing.micCode === null
+            ? isNull(priceAlerts.micCode)
+            : eq(priceAlerts.micCode, listing.micCode),
           eq(priceAlerts.status, "active"),
+          userIds === null ? undefined : inArray(priceAlerts.userId, userIds),
           sql`((${priceAlerts.direction} = 'buy' and ${priceAlerts.targetPriceCents} >= ${priceCents})
             or (${priceAlerts.direction} = 'sell' and ${priceAlerts.targetPriceCents} <= ${priceCents}))`,
         ),

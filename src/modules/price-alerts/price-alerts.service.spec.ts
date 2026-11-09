@@ -1,6 +1,12 @@
 import type { PlanLimitsService } from "@/common/plans";
 import type { Database, Tx } from "@/infra/database";
+import { AppConfig, type Env } from "@/config";
 import type { MarketService } from "@/modules/market/market.service";
+import {
+  type ForeignAssetsService,
+  type PricesService,
+  UsQuotesLicense,
+} from "@/modules/market/prices";
 import type { PriceAlertRow, PriceAlertsRepository } from "./price-alerts.repository";
 import { PriceAlertsService } from "./price-alerts.service";
 
@@ -11,6 +17,8 @@ const row = (overrides: Partial<PriceAlertRow> = {}): PriceAlertRow => ({
   id: "a1",
   userId: "u1",
   symbol: "PETR4",
+  micCode: null,
+  currency: "BRL",
   direction: "buy",
   targetPriceCents: 5000,
   status: "active",
@@ -22,7 +30,12 @@ const row = (overrides: Partial<PriceAlertRow> = {}): PriceAlertRow => ({
 });
 
 function setup(
-  options: { priceCents?: number | null; limit?: number | null; allowed?: boolean } = {},
+  options: {
+    priceCents?: number | null;
+    limit?: number | null;
+    allowed?: boolean;
+    usPrice?: string | null;
+  } = {},
 ) {
   const priceCents = options.priceCents === undefined ? 5800 : options.priceCents;
   const database = { withUser: jest.fn((_u: string, fn: (tx: Tx) => unknown) => fn(TX)) };
@@ -64,13 +77,50 @@ function setup(
       Promise.resolve({ allowed: options.allowed ?? true, limit: options.limit ?? null }),
     ),
   };
+  const usPrice = options.usPrice === undefined ? "350.79" : options.usPrice;
+  const prices = {
+    quotesInBrl: jest.fn((_u: string, listings: Array<{ symbol: string; micCode: string }>) =>
+      Promise.resolve(
+        new Map(
+          listings.map((l) => [
+            `${l.symbol}@${l.micCode}`,
+            usPrice === null
+              ? null
+              : {
+                  quote: { price: usPrice, asOf: new Date("2026-10-20T13:57:00Z") },
+                  priceBrlCents: 188971,
+                  fx: null,
+                },
+          ]),
+        ),
+      ),
+    ),
+  };
+  const foreignAssets = {
+    find: jest.fn((symbol: string) =>
+      Promise.resolve(
+        symbol === "ZZZQ"
+          ? null
+          : { symbol, name: "Apple Inc.", currency: "USD", instrumentType: "stock" },
+      ),
+    ),
+  };
+  const license = new UsQuotesLicense(
+    new AppConfig({
+      TWELVE_DATA_LICENSE: "dev",
+      TWELVE_DATA_ALLOWED_USER_IDS: ["u1"],
+    } as unknown as Env),
+  );
   const service = new PriceAlertsService(
     database as unknown as Database,
     repository as unknown as PriceAlertsRepository,
     market as unknown as MarketService,
     plans as unknown as PlanLimitsService,
+    prices as unknown as PricesService,
+    foreignAssets as unknown as ForeignAssetsService,
+    license,
   );
-  return { service, repository };
+  return { service, repository, prices };
 }
 
 describe("PriceAlertsService", () => {
@@ -168,5 +218,81 @@ describe("PriceAlertsService", () => {
         code: "CONFLICT",
       },
     );
+  });
+
+  describe("EUA", () => {
+    const aapl = { symbol: "AAPL", micCode: "XNAS", direction: "buy" as const };
+
+    it("cria com alvo em dólar, preço atual em US$ e distância", async () => {
+      const { service, repository } = setup();
+      const alert = await service.create("u1", { ...aapl, targetPriceCents: 30000 }, NOW);
+      expect(repository.insert).toHaveBeenCalledWith(TX, "u1", {
+        symbol: "AAPL",
+        micCode: "XNAS",
+        currency: "USD",
+        direction: "buy",
+        targetPriceCents: 30000,
+      });
+      expect(alert).toMatchObject({
+        symbol: "AAPL",
+        micCode: "XNAS",
+        currency: "USD",
+        assetName: "Apple Inc.",
+        currentPriceCents: 35079,
+        distanceCents: -5079,
+        quotedAt: "2026-10-20T13:57:00.000Z",
+      });
+    });
+
+    it("recusa alvo já atingido, com o preço em US$ na mensagem", async () => {
+      const { service } = setup();
+      await expect(
+        service.create("u1", { ...aapl, targetPriceCents: 40000 }, NOW),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining("(US$ 350,79)") as string,
+      });
+    });
+
+    it("sem cotação agora, aceita", async () => {
+      const { service } = setup({ usPrice: null });
+      await expect(
+        service.create("u1", { ...aapl, targetPriceCents: 40000 }, NOW),
+      ).resolves.toMatchObject({ currentPriceCents: null });
+    });
+
+    it("fora da allowlist (licença dev), ticker desconhecido ou bolsa fora dos EUA: 422", async () => {
+      const { service, repository } = setup();
+      await expect(
+        service.create("u2", { ...aapl, targetPriceCents: 30000 }, NOW),
+      ).rejects.toMatchObject({
+        message: expect.stringContaining("não estão liberados") as string,
+      });
+      await expect(
+        service.create("u1", { ...aapl, symbol: "ZZZQ", targetPriceCents: 30000 }, NOW),
+      ).rejects.toMatchObject({ message: "Não encontramos esse ativo nessa bolsa dos EUA." });
+      await expect(
+        service.create("u1", { ...aapl, micCode: "XLON", targetPriceCents: 30000 }, NOW),
+      ).rejects.toMatchObject({ message: expect.stringContaining("bolsas dos EUA") as string });
+      expect(repository.insert).not.toHaveBeenCalled();
+    });
+
+    it("lista B3 e EUA juntos, cada um na moeda dele", async () => {
+      const { service, repository } = setup();
+      repository.list.mockResolvedValueOnce([
+        row(),
+        row({
+          id: "a2",
+          symbol: "AAPL",
+          micCode: "XNAS",
+          currency: "USD",
+          targetPriceCents: 30000,
+        }),
+      ]);
+      const { data } = await service.list("u1", {});
+      expect(data.map((a) => [a.symbol, a.currency, a.currentPriceCents, a.assetName])).toEqual([
+        ["PETR4", "BRL", 5800, "PETROBRAS PN"],
+        ["AAPL", "USD", 35079, "Apple Inc."],
+      ]);
+    });
   });
 });

@@ -1,4 +1,6 @@
+import { AppConfig, type Env } from "@/config";
 import type { ServiceDatabase } from "@/infra/database";
+import { ForeignListingsRegistry, type PriceQuote, UsQuotesLicense } from "@/modules/market/prices";
 import type { QuotedSymbolsRegistry } from "@/modules/market/quoted-symbols.registry";
 import type { QuoteSnapshot, QuotesService } from "@/modules/market/quotes.service";
 import type { Notifier } from "@/modules/notifications/notifier.service";
@@ -11,6 +13,8 @@ const alert = (id: string, overrides: Partial<PriceAlertRow> = {}): PriceAlertRo
   id,
   userId: "u1",
   symbol: "PETR4",
+  micCode: null,
+  currency: "BRL",
   direction: "buy",
   targetPriceCents: 6000,
   status: "active",
@@ -56,6 +60,13 @@ function setup() {
     { registerSource: jest.fn(), onQuotesRefreshed: jest.fn() } as unknown as QuotedSymbolsRegistry,
     { refreshSeconds: 1800 } as unknown as QuotesService,
     notifier as unknown as Notifier,
+    new ForeignListingsRegistry(),
+    new UsQuotesLicense(
+      new AppConfig({
+        TWELVE_DATA_LICENSE: "dev",
+        TWELVE_DATA_ALLOWED_USER_IDS: ["u1"],
+      } as unknown as Env),
+    ),
   );
   return { checker, repository, notifier };
 }
@@ -78,6 +89,8 @@ describe("PriceAlertsChecker", () => {
         direction: "buy",
         targetPriceCents: 6000,
         priceCents: 5800,
+        currency: "BRL",
+        micCode: null,
       },
       dedupeKey: "price-alert:a1",
     });
@@ -106,6 +119,68 @@ describe("PriceAlertsChecker", () => {
     await expect(checker.check(new Map([["PETR4", snapshot(5800)]]), NOW)).resolves.toEqual({
       checkedSymbols: 1,
       triggered: 1,
+    });
+  });
+
+  describe("EUA", () => {
+    const usQuote = (price: string | null, fetchedAt: Date | null = NOW): PriceQuote => ({
+      symbol: "AAPL",
+      micCode: "XNAS",
+      price,
+      previousClose: null,
+      changePercent: null,
+      currency: "USD",
+      asOf: NOW,
+      fetchedAt,
+      source: "twelve_data",
+      delayed: false,
+    });
+
+    it("dispara pelo preço em dólar, só para os usuários liberados, e avisa em US$", async () => {
+      const { checker, repository, notifier } = setup();
+      const us = { symbol: "AAPL", micCode: "XNAS", currency: "USD", targetPriceCents: 30000 };
+      repository.listTriggerable.mockResolvedValueOnce([alert("a1", us)]);
+      repository.markTriggered.mockResolvedValueOnce(
+        alert("a1", { ...us, status: "triggered", triggeredPriceCents: 29950 }),
+      );
+      await expect(
+        checker.checkForeign(new Map([["AAPL@XNAS", usQuote("299.5")]]), NOW),
+      ).resolves.toEqual({ checkedSymbols: 1, triggered: 1 });
+      expect(repository.listTriggerable).toHaveBeenCalledWith(
+        {},
+        { symbol: "AAPL", micCode: "XNAS" },
+        29950,
+        ["u1"],
+      );
+      expect(notifier.notify).toHaveBeenCalledWith({}, "u1", {
+        type: "price_alert_triggered",
+        data: {
+          alertId: "a1",
+          symbol: "AAPL",
+          direction: "buy",
+          targetPriceCents: 30000,
+          priceCents: 29950,
+          currency: "USD",
+          micCode: "XNAS",
+        },
+        dedupeKey: "price-alert:a1",
+      });
+    });
+
+    it("cópia antiga ou sem preço não dispara", async () => {
+      const { checker, repository } = setup();
+      const old = new Date(NOW.getTime() - 31 * 60_000);
+      await expect(
+        checker.checkForeign(
+          new Map<string, PriceQuote | null>([
+            ["AAPL@XNAS", usQuote("299.5", old)],
+            ["SPY@ARCX", usQuote(null)],
+            ["VOO@ARCX", null],
+          ]),
+          NOW,
+        ),
+      ).resolves.toEqual({ checkedSymbols: 0, triggered: 0 });
+      expect(repository.listTriggerable).not.toHaveBeenCalled();
     });
   });
 });

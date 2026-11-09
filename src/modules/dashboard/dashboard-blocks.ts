@@ -64,6 +64,8 @@ export function priceAlertsBlock(alerts: PriceAlert[], activeCount: number): Dat
     nearTarget: near.slice(0, 3).map(({ alert, currentPriceCents, distancePct }) => ({
       id: alert.id,
       symbol: alert.symbol,
+      micCode: alert.micCode,
+      currency: alert.currency,
       assetName: alert.assetName,
       direction: alert.direction,
       targetPriceCents: alert.targetPriceCents,

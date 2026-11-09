@@ -3,7 +3,11 @@ import { Test } from "@nestjs/testing";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { HTTP_FETCH } from "@/integrations";
-import { CreditBudgetService, RefreshForeignQuotesJob } from "@/modules/market/prices";
+import {
+  CreditBudgetService,
+  ForeignListingsRegistry,
+  RefreshForeignQuotesJob,
+} from "@/modules/market/prices";
 import { WorkerModule } from "@/worker.module";
 import { fixtureFetch } from "./utils/fixture-fetch";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
@@ -288,6 +292,95 @@ describe("cotações dos EUA (e2e)", () => {
       const response = await post(other, "positions", aapl);
       expect(response.status).toBe(422);
       expect(JSON.stringify(response.body)).toContain("não estão liberados");
+    });
+  });
+
+  describe("alertas de preço dos EUA", () => {
+    const api = async (userId: string, method: "get" | "post", path: string, body?: object) => {
+      const req = request(app.getHttpServer())
+        [method](`/v1/${path}`)
+        .set("Authorization", `Bearer ${await auth.sign({ sub: userId })}`);
+      return body ? req.send(body) : req;
+    };
+    let alertId: string;
+
+    it("cria com alvo em dólar e mostra o preço atual em US$", async () => {
+      const response = await api(allowed, "post", "price-alerts", {
+        symbol: "SPY",
+        micCode: "ARCX",
+        direction: "buy",
+        targetPriceCents: 70000,
+      });
+      expect(response.status).toBe(201);
+      alertId = (response.body as { id: string }).id;
+      expect(response.body).toMatchObject({
+        symbol: "SPY",
+        micCode: "ARCX",
+        currency: "USD",
+        assetName: "State Street SPDR S&P 500 ETF Trust",
+        targetPriceCents: 70000,
+        currentPriceCents: 71533,
+        distanceCents: -1533,
+        status: "active",
+      });
+    });
+
+    it("alvo já atingido: 422 com o preço em US$", async () => {
+      const response = await api(allowed, "post", "price-alerts", {
+        symbol: "SPY",
+        micCode: "ARCX",
+        direction: "sell",
+        targetPriceCents: 70000,
+      });
+      expect(response.status).toBe(422);
+      expect(JSON.stringify(response.body)).toContain("US$ 715,33");
+    });
+
+    it("fora da allowlist: 422", async () => {
+      const response = await api(other, "post", "price-alerts", {
+        symbol: "SPY",
+        micCode: "ARCX",
+        direction: "buy",
+        targetPriceCents: 70000,
+      });
+      expect(response.status).toBe(422);
+    });
+
+    it("o worker acompanha o par do alerta e dispara com o preço novo, avisando em US$", async () => {
+      // A fonte do alerta entra no job das cotações dos EUA (SPY não está em nenhuma posição).
+      const listings = await worker.get(ForeignListingsRegistry).collect();
+      expect(listings).toContainEqual({ symbol: "SPY", micCode: "ARCX" });
+
+      // Cotação nova abaixo do alvo, como se o job tivesse acabado de buscar.
+      await worker.get(ForeignListingsRegistry).notify(
+        new Map([
+          [
+            "SPY@ARCX",
+            {
+              symbol: "SPY",
+              micCode: "ARCX",
+              price: "699.5",
+              previousClose: null,
+              changePercent: null,
+              currency: "USD",
+              asOf: new Date(),
+              fetchedAt: new Date(),
+              source: "twelve_data" as const,
+              delayed: false,
+            },
+          ],
+        ]),
+      );
+      const fired = await api(allowed, "get", `price-alerts/${alertId}`);
+      expect(fired.body).toMatchObject({ status: "triggered", triggeredPriceCents: 69950 });
+      const inbox = await api(allowed, "get", "notifications");
+      expect(inbox.body.data).toContainEqual(
+        expect.objectContaining({
+          type: "price_alert_triggered",
+          body: "SPY está cotado a US$ 699,50. Seu alerta de compra era em US$ 700,00.",
+          data: expect.objectContaining({ currency: "USD", micCode: "ARCX", priceCents: 69950 }),
+        }),
+      );
     });
   });
 });

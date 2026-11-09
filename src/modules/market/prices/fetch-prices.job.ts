@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { ServiceDatabase } from "@/infra/database";
 import type { FetchPricesJobData } from "@/infra/queue";
+import { ForeignListingsRegistry } from "./foreign-listings.registry";
 import { FxRatesService } from "./fx-rates.service";
 import { PricesRepository } from "./prices.repository";
 import { TwelveDataPriceProvider } from "./twelve-data.provider";
@@ -24,6 +25,7 @@ export class FetchPricesJob {
     private readonly fx: FxRatesService,
     private readonly serviceDb: ServiceDatabase,
     private readonly repository: PricesRepository,
+    private readonly registry: ForeignListingsRegistry,
   ) {}
 
   async run(data: FetchPricesJobData, now = new Date()): Promise<FetchPricesResult> {
@@ -32,6 +34,7 @@ export class FetchPricesJob {
       const quotes = await this.twelveData.getQuotes(data.quotes, now);
       result.quotes = data.quotes.length;
       result.quoted = [...quotes.values()].filter(Boolean).length;
+      await this.registry.notify(quotes);
     }
     if (data.fxCurrent && (await this.fx.current("USD-BRL", now))) result.fx += 1;
     for (const day of data.fxDays ?? []) {

@@ -2,6 +2,7 @@ import { AppConfig, type Env } from "@/config";
 import { BRAPI_CAPABILITIES, type BrapiClient, type TwelveDataClient } from "@/integrations";
 import { CreditBudgetService } from "./credit-budget.service";
 import { FxRatesService } from "./fx-rates.service";
+import { ForeignListingsRegistry } from "./foreign-listings.registry";
 import { RefreshForeignQuotesJob } from "./refresh-foreign-quotes.job";
 import { memoryPrices } from "./testing";
 import { TwelveDataPriceProvider } from "./twelve-data.provider";
@@ -43,6 +44,7 @@ function setup({ perDay = 800, license = "commercial" } = {}) {
     prices.repository,
   );
   const brapi = { capabilities: BRAPI_CAPABILITIES.free } as unknown as BrapiClient;
+  const registry = new ForeignListingsRegistry();
   const job = new RefreshForeignQuotesJob(
     prices.serviceDb,
     prices.repository,
@@ -51,8 +53,9 @@ function setup({ perDay = 800, license = "commercial" } = {}) {
     budget,
     new FxRatesService(prices.serviceDb, prices.repository, brapi),
     new UsQuotesLicense(config),
+    registry,
   );
-  return { ...prices, client, job };
+  return { ...prices, client, job, registry };
 }
 
 describe("RefreshForeignQuotesJob", () => {
@@ -88,6 +91,24 @@ describe("RefreshForeignQuotesJob", () => {
     const later = new Date(OPEN.getTime() + 20 * 60_000);
     await expect(job.run(later)).resolves.toMatchObject({ fetched: 0, creditsLeft: 0 });
     expect(client.getQuote).toHaveBeenCalledTimes(2);
+  });
+
+  it("junta os pares das outras fontes (alertas) e avisa os ouvintes", async () => {
+    const { job, state, registry } = setup();
+    state.held = [{ symbol: "AAPL", micCode: "XNAS" }];
+    registry.registerSource("e2e", () =>
+      Promise.resolve([
+        { symbol: "aapl", micCode: "xnas" },
+        { symbol: "SPY", micCode: "ARCX" },
+      ]),
+    );
+    const heard: string[][] = [];
+    registry.onQuotesRefreshed("e2e", (quotes) => {
+      heard.push([...quotes.keys()]);
+      return Promise.resolve();
+    });
+    await expect(job.run(OPEN)).resolves.toMatchObject({ held: 2, fetched: 2 });
+    expect(heard).toEqual([["AAPL@XNAS", "SPY@ARCX"]]);
   });
 
   it("licença dev sem ninguém liberado: não busca nada", async () => {

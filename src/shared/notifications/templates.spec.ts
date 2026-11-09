@@ -22,6 +22,17 @@ describe("templates de notificação", () => {
       priceCents: 7012,
     });
     expect(sell.title).toBe("VALE3 chegou ao seu preço de venda");
+
+    const usd = renderNotification("price_alert_triggered", {
+      alertId: "a",
+      symbol: "AAPL",
+      direction: "buy",
+      targetPriceCents: 30000,
+      priceCents: 29950,
+      currency: "USD",
+      micCode: "XNAS",
+    });
+    expect(usd.body).toBe("AAPL está cotado a US$ 299,50. Seu alerta de compra era em US$ 300,00.");
   });
 
   it("avisos de teto: faixa e estouro, por categoria e do mês", () => {

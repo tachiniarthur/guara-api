@@ -15,3 +15,8 @@ export function toBrlCents(
   if (fx === null || fx.pair !== `${currency}-BRL`) return null;
   return reaisToCents(dec(amount).times(fx.rate));
 }
+
+/** Preço em texto decimal ("350.79") para centavos da própria moeda (35079), meio para o par. */
+export function toMinorUnits(amount: string | null): number | null {
+  return amount === null ? null : reaisToCents(amount);
+}

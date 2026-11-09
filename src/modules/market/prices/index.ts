@@ -9,6 +9,7 @@ import { BrapiPriceProvider } from "./brapi.provider";
 import { CreditBudgetService } from "./credit-budget.service";
 import { FetchPricesJob } from "./fetch-prices.job";
 import { ForeignAssetsService } from "./foreign-assets.service";
+import { ForeignListingsRegistry } from "./foreign-listings.registry";
 import { FxRatesService } from "./fx-rates.service";
 import { PriceFetchRequester } from "./price-fetch.requester";
 import { PriceRouter } from "./price-router";
@@ -25,6 +26,7 @@ export * from "./convert";
 export * from "./credit-budget.service";
 export * from "./fetch-prices.job";
 export * from "./foreign-assets.service";
+export * from "./foreign-listings.registry";
 export * from "./fx-rates";
 export * from "./fx-rates.service";
 export * from "./price-fetch.requester";
@@ -62,4 +64,5 @@ export const WORKER_PRICES_PROVIDERS = [
   { provide: UsPriceProvider, useExisting: TwelveDataPriceProvider },
   FetchPricesJob,
   RefreshForeignQuotesJob,
+  ForeignListingsRegistry,
 ];

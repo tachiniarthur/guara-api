@@ -1,7 +1,7 @@
 import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { z } from "zod";
 import { ToolRegistry, defineTool } from "@/modules/ai";
-import { brl, pct } from "@/shared/ai";
+import { money, pct } from "@/shared/ai";
 import { alertStatusSchema } from "@/shared/schemas";
 import { PriceAlertsService } from "./price-alerts.service";
 
@@ -18,7 +18,7 @@ export class PriceAlertsAiTools implements OnModuleInit {
       defineTool({
         name: "list_price_alerts",
         description:
-          "Alertas de preço do usuário: ticker, preço alvo, quando avisa (when: falls_to_target " +
+          "Alertas de preço do usuário (B3 em reais; EUA em dólares): ticker, bolsa, preço alvo, quando avisa (when: falls_to_target " +
           "= quando cair até o alvo; rises_to_target = quando subir até ele), status (active ou " +
           "triggered), preço atual e distância até o alvo. Filtro opcional por status.",
         inputSchema: z.object({ status: alertStatusSchema.optional() }),
@@ -27,15 +27,16 @@ export class PriceAlertsAiTools implements OnModuleInit {
           return {
             alerts: data.map((alert) => ({
               symbol: alert.symbol,
+              exchange: alert.micCode ?? "B3",
               assetName: alert.assetName,
               // Neutro de propósito: "buy"/"sell" levaria o modelo a falar em comprar e vender.
               when: alert.direction === "buy" ? "falls_to_target" : "rises_to_target",
-              target: brl(alert.targetPriceCents),
+              target: money(alert.targetPriceCents, alert.currency),
               status: alert.status,
-              currentPrice: brl(alert.currentPriceCents),
+              currentPrice: money(alert.currentPriceCents, alert.currency),
               distancePct: pct(alert.distancePct),
               triggeredAt: alert.triggeredAt,
-              triggeredPrice: brl(alert.triggeredPriceCents),
+              triggeredPrice: money(alert.triggeredPriceCents, alert.currency),
             })),
           };
         },

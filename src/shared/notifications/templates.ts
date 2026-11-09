@@ -7,7 +7,7 @@
  *
  * TS puro, sem Nest.
  */
-import { formatBRL } from "../money/money";
+import { formatBRL, formatMoney } from "../money/money";
 import { brDate } from "../reports/csv";
 import {
   REPORT_TTL_DAYS,
@@ -40,8 +40,13 @@ export interface NotificationData {
     symbol: string;
     /** `buy`: avisar quando cair até o alvo; `sell`: quando subir até o alvo. */
     direction: "buy" | "sell";
+    /** Alvo e preço em centavos da moeda do ativo (`currency`). */
     targetPriceCents: number;
     priceCents: number;
+    /** Moeda do ativo; ausente nos avisos antigos = BRL. */
+    currency?: string;
+    /** Bolsa de fora (ex.: XNAS); ausente ou `null` = B3. */
+    micCode?: string | null;
   };
   test: Record<string, never>;
   /** Gasto do mês chegou numa faixa de aviso do teto (80%). */
@@ -147,12 +152,12 @@ export const NOTIFICATION_TEMPLATES: { [T in NotificationType]: NotificationTemp
   price_alert_triggered: {
     category: "price_alerts",
     channels: ["push", "email"],
-    render({ symbol, direction, targetPriceCents, priceCents }) {
+    render({ symbol, direction, targetPriceCents, priceCents, currency = "BRL" }) {
       const kind = direction === "buy" ? "compra" : "venda";
       const title = `${symbol} chegou ao seu preço de ${kind}`;
       const body =
-        `${symbol} está cotado a ${formatBRL(priceCents)}. ` +
-        `Seu alerta de ${kind} era em ${formatBRL(targetPriceCents)}.`;
+        `${symbol} está cotado a ${formatMoney(priceCents, currency)}. ` +
+        `Seu alerta de ${kind} era em ${formatMoney(targetPriceCents, currency)}.`;
       return {
         title,
         body,

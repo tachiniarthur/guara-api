@@ -1,5 +1,12 @@
 import { Injectable, Logger, type OnModuleInit } from "@nestjs/common";
 import { ServiceDatabase } from "@/infra/database";
+import {
+  ForeignListingsRegistry,
+  type PriceQuote,
+  REFRESH_FOREIGN_QUOTES_EVERY_MS,
+  UsQuotesLicense,
+  toMinorUnits,
+} from "@/modules/market/prices";
 import { QuotedSymbolsRegistry } from "@/modules/market/quoted-symbols.registry";
 import { type QuoteSnapshot, QuotesService } from "@/modules/market/quotes.service";
 import { Notifier } from "@/modules/notifications/notifier.service";
@@ -13,8 +20,9 @@ export interface AlertCheckResult {
 
 /**
  * Disparo dos alertas, no worker (conexão de serviço, sem RLS: o SQL filtra por `user_id`).
- * Registra os tickers com alerta ativo no `refresh-quotes` e, a cada atualização, dispara os
- * alertas cuja condição o preço novo satisfaz. Cada disparo é uma transação: `active` →
+ * Registra os tickers com alerta ativo no `refresh-quotes` (B3) e no `refresh-foreign-quotes`
+ * (EUA) e, a cada atualização, dispara os alertas cuja condição o preço novo satisfaz (na moeda
+ * do ativo: alvo de AAPL em dólar). Com a licença `dev`, os dos EUA só para os liberados. Cada disparo é uma transação: `active` →
  * `triggered` (`WHERE status = 'active'`) e `notify()` com `dedupeKey` `price-alert:{id}`.
  * Quem perde a corrida (outro worker, outra rodada) não notifica: nunca dispara duas vezes.
  */
@@ -28,6 +36,8 @@ export class PriceAlertsChecker implements OnModuleInit {
     private readonly registry: QuotedSymbolsRegistry,
     private readonly quotes: QuotesService,
     private readonly notifier: Notifier,
+    private readonly foreign: ForeignListingsRegistry,
+    private readonly license: UsQuotesLicense,
   ) {}
 
   onModuleInit(): void {
@@ -38,6 +48,45 @@ export class PriceAlertsChecker implements OnModuleInit {
       const result = await this.check(quotes);
       if (result.triggered > 0) this.logger.log(result, "alertas de preço disparados");
     });
+    this.foreign.registerSource("price-alerts", () =>
+      this.serviceDb.db.transaction((tx) =>
+        this.repository.listActiveForeignListings(tx, this.license.allowlist),
+      ),
+    );
+    this.foreign.onQuotesRefreshed("price-alerts", async (quotes) => {
+      const result = await this.checkForeign(quotes);
+      if (result.triggered > 0) this.logger.log(result, "alertas de preço dos EUA disparados");
+    });
+  }
+
+  /**
+   * Alertas de ativos de fora, com as cotações recém-buscadas (preço na moeda do ativo). Cópia
+   * antiga não dispara: só o que foi buscado nos últimos 2 ciclos do job.
+   */
+  async checkForeign(
+    quotes: Map<string, PriceQuote | null>,
+    now = new Date(),
+  ): Promise<AlertCheckResult> {
+    const freshSince = now.getTime() - 2 * REFRESH_FOREIGN_QUOTES_EVERY_MS;
+    const result: AlertCheckResult = { checkedSymbols: 0, triggered: 0 };
+    for (const quote of quotes.values()) {
+      const priceCents = toMinorUnits(quote?.price ?? null);
+      if (!quote?.micCode || priceCents === null) continue;
+      if (!quote.fetchedAt || quote.fetchedAt.getTime() < freshSince) continue;
+      result.checkedSymbols += 1;
+      const listing = { symbol: quote.symbol, micCode: quote.micCode };
+      const candidates = await this.serviceDb.db.transaction((tx) =>
+        this.repository.listTriggerable(tx, listing, priceCents, this.license.allowlist),
+      );
+      for (const alert of candidates) {
+        try {
+          if (await this.trigger(alert.userId, alert.id, priceCents, now)) result.triggered += 1;
+        } catch (error) {
+          this.logger.error({ alertId: alert.id, err: error }, "falha ao disparar alerta");
+        }
+      }
+    }
+    return result;
   }
 
   async check(
@@ -52,7 +101,7 @@ export class PriceAlertsChecker implements OnModuleInit {
       const priceCents = quote.priceCents;
       result.checkedSymbols += 1;
       const candidates = await this.serviceDb.db.transaction((tx) =>
-        this.repository.listTriggerable(tx, symbol, priceCents),
+        this.repository.listTriggerable(tx, { symbol, micCode: null }, priceCents),
       );
       for (const alert of candidates) {
         try {
@@ -78,6 +127,8 @@ export class PriceAlertsChecker implements OnModuleInit {
           direction: alert.direction as AlertDirection,
           targetPriceCents: alert.targetPriceCents,
           priceCents,
+          currency: alert.currency,
+          micCode: alert.micCode,
         },
         dedupeKey: `price-alert:${alert.id}`,
       });

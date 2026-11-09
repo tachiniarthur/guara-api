@@ -216,6 +216,8 @@ describe("alertas de preço (e2e)", () => {
           direction: "buy",
           targetPriceCents: 6000,
           priceCents: 5800,
+          currency: "BRL",
+          micCode: null,
         },
       }),
     ]);

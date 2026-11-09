@@ -118,6 +118,8 @@ export const dashboardResponseSchema = z.object({
           z.object({
             id: z.uuid(),
             symbol: z.string(),
+            micCode: z.string().nullable().describe("null = B3"),
+            currency: z.string().describe("moeda do alvo e do preço (BRL ou USD)"),
             assetName: z.string().nullable(),
             direction: z.enum(["buy", "sell"]),
             targetPriceCents: cents,

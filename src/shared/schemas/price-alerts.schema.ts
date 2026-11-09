@@ -1,20 +1,25 @@
 import { z } from "zod";
 import { ALERT_DIRECTIONS, ALERT_STATUSES } from "../price-alerts";
 import { percentSchema } from "./investor-profile.schema";
-import { tickerSchema } from "./market.schema";
+import { micCodeSchema, tickerSchema } from "./market.schema";
 
 export const alertDirectionSchema = z.enum(ALERT_DIRECTIONS);
 export const alertStatusSchema = z.enum(ALERT_STATUSES);
-/** Preço-alvo em centavos (até R$ 100 milhões por unidade). */
+/** Preço-alvo em centavos da moeda do ativo (até 100 milhões por unidade). */
 const targetPriceSchema = z.number().int().min(1).max(10_000_000_000);
 
 /** Body de `POST /v1/price-alerts`. */
 export const createPriceAlertRequestSchema = z.strictObject({
   symbol: tickerSchema,
+  micCode: micCodeSchema
+    .optional()
+    .describe("Bolsa dos EUA (XNAS, XNYS, ARCX, BATS, XASE). Ausente = B3"),
   direction: alertDirectionSchema.describe(
     "buy: avisar quando cair até o alvo; sell: quando subir",
   ),
-  targetPriceCents: targetPriceSchema,
+  targetPriceCents: targetPriceSchema.describe(
+    "Centavos da moeda do ativo: reais na B3, dólares nos EUA (30000 = US$ 300,00)",
+  ),
 });
 export type CreatePriceAlertRequest = z.output<typeof createPriceAlertRequestSchema>;
 
@@ -37,6 +42,8 @@ export type PriceAlertListQuery = z.output<typeof priceAlertListQuerySchema>;
 export const priceAlertSchema = z.object({
   id: z.uuid(),
   symbol: z.string(),
+  micCode: z.string().nullable().describe("Bolsa de fora (ISO 10383); null = B3"),
+  currency: z.string().describe("Moeda do alvo e dos preços (BRL ou USD)"),
   assetName: z.string().nullable(),
   direction: alertDirectionSchema,
   targetPriceCents: z.number().int(),

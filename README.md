@@ -155,6 +155,11 @@ FIIs, ETFs, BDRs e a cripto continuam pela Brapi.
   da compra (`purchasedOn`). O preço médio em reais é calculado pelo PTAX desse dia, então a
   rentabilidade em reais inclui a variação do dólar. A resposta traz também o valor em US$
   (`originalPrice`, `originalValue`) e o câmbio usado (`fx`).
+- **Alertas de preço:** `POST /v1/price-alerts` aceita `micCode` (bolsa dos EUA). O alvo fica
+  em centavos de dólar (`targetPriceCents: 30000` = US$ 300,00), assim a variação do câmbio não
+  dispara o alerta sozinha; a resposta traz `currency`. O par entra no `refresh-foreign-quotes`
+  (pelo `ForeignListingsRegistry`) e o worker confere os alertas a cada cotação nova; o aviso
+  sai em US$. Valem a mesma trava de licença e o mesmo orçamento de créditos.
 - **Rota:** `GET /v1/market/assets/:symbol/quote?mic=XNAS` devolve o preço na moeda do ativo, o
   valor em centavos de real, o câmbio, `asOf` e `source`. Dado ausente é `null`, nunca 404.
 

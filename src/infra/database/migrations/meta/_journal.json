@@ -267,6 +267,13 @@
       "when": 1794241475936,
       "tag": "0037_us_quotes",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1794244868459,
+      "tag": "0038_us_price_alerts",
+      "breakpoints": true
     }
   ]
 }
