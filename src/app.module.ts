@@ -1,3 +1,4 @@
+import { LayoutsModule } from "@/modules/layouts/layouts.module";
 import { Module } from "@nestjs/common";
 import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod";
@@ -73,6 +74,7 @@ import { UsersModule } from "@/modules/users/users.module";
     AccountsHttpModule,
     TransactionsHttpModule,
     AccountDeletionModule,
+    LayoutsModule,
   ],
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },

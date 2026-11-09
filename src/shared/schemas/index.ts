@@ -22,3 +22,4 @@ export * from "./simulations.schema";
 export * from "./subscriptions.schema";
 export * from "./transactions.schema";
 export * from "./users.schema";
+export * from "./layouts.schema";

@@ -6,6 +6,7 @@ export * from "./categories";
 export * from "./chat";
 export * from "./investments";
 export * from "./investor-profile";
+export * from "./layouts";
 export * from "./market";
 export * from "./notifications";
 export * from "./onboarding";
