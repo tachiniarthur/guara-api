@@ -12,6 +12,14 @@ export type LayoutScreen = z.output<typeof layoutScreenSchema>;
 export const LAYOUT_SIZES = ["xs", "s", "m", "l", "xl"] as const;
 export const layoutSizeSchema = z.enum(LAYOUT_SIZES);
 
+/**
+ * Altura do bloco: `short` (baixo, o resto rola dentro do bloco ou esmaece), `auto` (a do
+ * conteúdo) ou `tall` (mais alto). Opcional: layouts salvos antes valem `auto` (ou `short` com
+ * `compact`).
+ */
+export const LAYOUT_HEIGHTS = ["short", "auto", "tall"] as const;
+export const layoutHeightSchema = z.enum(LAYOUT_HEIGHTS);
+
 export const layoutBlockSchema = z.strictObject({
   id: z
     .string()
@@ -19,8 +27,9 @@ export const layoutBlockSchema = z.strictObject({
     .describe('Id do bloco no app (ex.: "metas")'),
   size: layoutSizeSchema,
   hidden: z.boolean(),
-  /** Celular: bloco com altura reduzida. */
+  /** Celular: bloco com altura reduzida (formato antigo; o novo usa `height`). */
   compact: z.boolean(),
+  height: layoutHeightSchema.optional(),
 });
 export type LayoutBlock = z.output<typeof layoutBlockSchema>;
 

@@ -36,7 +36,7 @@ describe("layouts das telas (e2e)", () => {
     version: 1,
     blocks: [
       { id: "metas", size: "m", hidden: false, compact: false },
-      { id: "resumo", size: "l", hidden: false, compact: true },
+      { id: "resumo", size: "l", hidden: false, compact: true, height: "short" },
       { id: "investimentos", size: "xs", hidden: true, compact: false },
     ],
   };
@@ -80,6 +80,9 @@ describe("layouts das telas (e2e)", () => {
       .expect(422);
     await api
       .put("/v1/me/layouts/home", { version: 1, blocks: [{ ...block, chart: "novo" }] })
+      .expect(422);
+    await api
+      .put("/v1/me/layouts/home", { version: 1, blocks: [{ ...block, height: "gigante" }] })
       .expect(422);
   });
 });
