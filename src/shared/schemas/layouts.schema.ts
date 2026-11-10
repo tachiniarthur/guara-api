@@ -30,6 +30,16 @@ export const layoutBlockSchema = z.strictObject({
   /** Celular: bloco com altura reduzida (formato antigo; o novo usa `height`). */
   compact: z.boolean(),
   height: layoutHeightSchema.optional(),
+  /**
+   * Largura livre no desktop, em colunas da grade de 12 (vale no lugar de `size`, que fica com
+   * o tamanho mais próximo para quem ainda não lê este campo). Ausente: a de `size`.
+   */
+  columns: z.number().int().min(1).max(12).optional(),
+  /**
+   * Altura mínima escolhida, em px (o bloco nunca corta o conteúdo; gráficos crescem até ela).
+   * Ausente: a altura do conteúdo.
+   */
+  minHeight: z.number().int().min(80).max(2000).optional(),
 });
 export type LayoutBlock = z.output<typeof layoutBlockSchema>;
 
