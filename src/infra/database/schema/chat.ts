@@ -23,7 +23,7 @@ import {
 
 const tsvector = customType<{ data: string }>({ dataType: () => "tsvector" });
 
-/** Conversa do chat com os assistentes. `last_message_at` ordena a lista. */
+/** Conversa do chat com o Lobo Guará. `last_message_at` ordena a lista. */
 export const conversations = pgTable(
   "conversations",
   {
@@ -59,10 +59,6 @@ export const chatMessages = pgTable(
       .notNull()
       .references(() => conversations.id, { onDelete: "cascade" }),
     role: text("role").notNull(),
-    /** Quem respondeu (mensagens do assistente). */
-    assistant: text("assistant"),
-    /** Quem chamou o assistente (ex.: a Capivara encaminhou para o Pacu). */
-    calledBy: text("called_by"),
     blocks: jsonb("blocks").$type<unknown[]>().notNull(),
     contentText: text("content_text").notNull(),
     status: text("status").notNull(),
@@ -77,7 +73,7 @@ export const chatMessages = pgTable(
     check("chat_messages_role_check", sql`${t.role} in ('user', 'assistant')`),
     check(
       "chat_messages_status_check",
-      sql`${t.status} in ('complete', 'interrupted', 'truncated', 'limit_reached', 'refused', 'unavailable', 'error')`,
+      sql`${t.status} in ('complete', 'interrupted', 'truncated', 'limit_reached', 'refused', 'error')`,
     ),
     ...ownerPolicies("chat_messages", t.userId),
     ...ownedParentPolicies("chat_messages", t.conversationId, {
@@ -102,7 +98,6 @@ export const aiUsage = pgTable(
       onDelete: "set null",
     }),
     messageId: uuid("message_id").references(() => chatMessages.id, { onDelete: "set null" }),
-    assistant: text("assistant").notNull(),
     model: text("model").notNull(),
     inputTokens: integer("input_tokens").notNull(),
     outputTokens: integer("output_tokens").notNull(),

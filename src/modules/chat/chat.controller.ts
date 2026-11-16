@@ -18,13 +18,11 @@ import { CurrentUser } from "@/common/auth";
 import { DEFAULT_MESSAGES, ErrorCode } from "@/common/errors";
 import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
-  type AssistantListResponse,
   type ChatMessageListResponse,
   type ChatSearchResponse,
   type ChatUsageResponse,
   type Conversation,
   type ConversationListResponse,
-  assistantListResponseSchema,
   chatMessageListQuerySchema,
   chatMessageListResponseSchema,
   chatSearchQuerySchema,
@@ -38,10 +36,9 @@ import {
   sendChatMessageRequestSchema,
   updateConversationRequestSchema,
 } from "@/shared/schemas";
-import type { ChatEvent, ChatSink } from "./assistant-runner";
+import type { ChatEvent, ChatSink } from "./chat-runner";
 import { ChatService } from "./chat.service";
 
-class AssistantListDto extends createZodDto(assistantListResponseSchema) {}
 class ConversationDto extends createZodDto(conversationSchema) {}
 class ConversationListDto extends createZodDto(conversationListResponseSchema) {}
 class ConversationListQueryDto extends createZodDto(conversationListQuerySchema) {}
@@ -58,16 +55,15 @@ class ChatUsageDto extends createZodDto(chatUsageResponseSchema) {}
 const STREAM_DESCRIPTION = `Resposta em Server-Sent Events (\`event:\` + \`data:\` JSON), nesta ordem:
 
 - \`message\` \`{ message }\`: a mensagem do usuário, já gravada;
-- \`assistant\` \`{ assistant, name, calledBy }\`: um assistente começa a responder (o chat do Guará pode encaminhar: vem um segundo \`assistant\` com \`calledBy: "guara"\`);
 - \`delta\` \`{ text }\`: pedaço do texto;
-- \`tool\` \`{ assistant, name }\`: o assistente está consultando dados (ex.: \`list_goals\`);
+- \`tool\` \`{ name }\`: o Guará está consultando dados (ex.: \`list_goals\`);
 - \`reply\` \`{ message }\`: a resposta gravada, com \`status\` e avisos em blocos \`notice\`;
 - \`done\` \`{ usage: { usedTokens, limitTokens, questionsUsed, questionsLimit } }\`: fim (perguntas do mês já contando esta);
 - \`error\` \`{ code, message }\`: só para falha inesperada; limites e falhas do modelo terminam numa \`reply\`.
 
-Fechar a conexão cancela a chamada ao modelo; o que já tinha sido gerado fica gravado como \`interrupted\`. Teto diário estourado antes de começar: 429 \`AI_USAGE_LIMIT_REACHED\`, sem streaming. Perguntas do mês esgotadas: 403 \`PLAN_LIMIT_REACHED\` (\`ai_questions\`), sem gravar a mensagem. Assistente fora do plano: o chat do Guará atende, sem encaminhar. Uma mensagem por vez por usuário: com outra em andamento, 409 \`CONFLICT\`, sem gravar a nova.`;
+Fechar a conexão cancela a chamada ao modelo; o que já tinha sido gerado fica gravado como \`interrupted\`. Teto diário estourado antes de começar: 429 \`AI_USAGE_LIMIT_REACHED\`, sem streaming. Perguntas do mês esgotadas: 403 \`PLAN_LIMIT_REACHED\` (\`ai_questions\`), sem gravar a mensagem. Uma mensagem por vez por usuário: com outra em andamento, 409 \`CONFLICT\`, sem gravar a nova.`;
 
-/** Chat com os assistentes. Todas as rotas exigem o recurso `ai_assistant` do plano. */
+/** Chat com o Lobo Guará. Todas as rotas exigem o recurso `ai_assistant` do plano. */
 @ApiTags("chat")
 @Controller("chat")
 @RequiresFeature(PlanFeature.AI_ASSISTANT)
@@ -76,15 +72,8 @@ export class ChatController {
 
   constructor(private readonly chat: ChatService) {}
 
-  @Get("assistants")
-  @ApiOperation({ summary: "Os assistentes e quais já estão disponíveis" })
-  @ZodResponse({ type: AssistantListDto })
-  assistants(): AssistantListResponse {
-    return this.chat.assistants();
-  }
-
   @Get("usage")
-  @ApiOperation({ summary: "Uso dos assistentes hoje (tokens) e o teto diário" })
+  @ApiOperation({ summary: "Uso do chat hoje (tokens) e o teto diário" })
   @ZodResponse({ type: ChatUsageDto })
   usage(@CurrentUser() userId: string): Promise<ChatUsageResponse> {
     return this.chat.usage(userId);

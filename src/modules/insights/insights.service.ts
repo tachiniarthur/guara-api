@@ -109,8 +109,8 @@ export interface TransactionSearchResult {
 /**
  * Análises de gastos (E06): para onde foi o dinheiro no mês e ao longo do tempo. Lê só pelos
  * services do C1; a regra de gasto e receita é a de `shared/spending`. Sem nenhuma conta
- * conectada, os totais são `null` (não zero). Exportado para o painel, as tools do Tamanduá
- * (E12) e o simulador com gastos (E16).
+ * conectada, os totais são `null` (não zero). Exportado para o painel, as tools do Lobo
+ * Guará (E12) e o simulador com gastos (E16).
  */
 @Injectable()
 export class InsightsService {
@@ -296,7 +296,7 @@ export class InsightsService {
   }
 
   /**
-   * Busca de lançamentos para as tools dos assistentes (E12): período, categoria (com as
+   * Busca de lançamentos para as tools do Lobo Guará (E12): período, categoria (com as
    * subcategorias), texto e sentido, do mais recente ao mais antigo.
    */
   async search(

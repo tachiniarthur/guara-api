@@ -8,7 +8,7 @@ import { InvestmentsService } from "./investments.service";
 
 const MAX_POSITIONS = 50;
 
-/** Tools da carteira para os assistentes. Só os campos que respondem as perguntas. */
+/** Tools da carteira para o Lobo Guará. Só os campos que respondem as perguntas. */
 @Injectable()
 export class InvestmentsAiTools implements OnModuleInit {
   constructor(

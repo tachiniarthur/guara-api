@@ -8,7 +8,6 @@ import {
   type PlanListResponse,
   activatePlanRequestSchema,
   changeBillingPeriodRequestSchema,
-  chooseAssistantsRequestSchema,
   myPlanResponseSchema,
   planListResponseSchema,
 } from "@/shared/schemas";
@@ -17,7 +16,6 @@ import { PlansService } from "./plans.service";
 class PlanListDto extends createZodDto(planListResponseSchema) {}
 class MyPlanDto extends createZodDto(myPlanResponseSchema) {}
 class ActivatePlanDto extends createZodDto(activatePlanRequestSchema) {}
-class ChooseAssistantsDto extends createZodDto(chooseAssistantsRequestSchema) {}
 class ChangeBillingPeriodDto extends createZodDto(changeBillingPeriodRequestSchema) {}
 
 @ApiTags("plans")
@@ -36,7 +34,7 @@ export class PlansController {
   @Get("me/plan")
   @WithoutPlan()
   @ApiOperation({
-    summary: "Plano do usuário, uso do mês e assistentes escolhidos",
+    summary: "Plano do usuário e uso do mês",
     description: "Sem plano em vigor, tudo vem null: o app mostra a tela de planos.",
   })
   @ZodResponse({ type: MyPlanDto })
@@ -69,19 +67,5 @@ export class PlansController {
     @Body() body: ChangeBillingPeriodDto,
   ): Promise<MyPlanResponse> {
     return this.plans.changeBillingPeriod(userId, body.billingPeriod);
-  }
-
-  @Put("me/plan/assistants")
-  @ApiOperation({
-    summary: "Escolhe os assistentes especializados",
-    description:
-      "A escolha inteira, na ordem de preferência; a Capivara atende sempre e não entra. Mais do que o plano permite: 403 `PLAN_LIMIT_REACHED` (`assistants`).",
-  })
-  @ZodResponse({ type: MyPlanDto })
-  chooseAssistants(
-    @CurrentUser() userId: string,
-    @Body() body: ChooseAssistantsDto,
-  ): Promise<MyPlanResponse> {
-    return this.plans.chooseAssistants(userId, body.assistants);
   }
 }

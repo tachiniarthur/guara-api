@@ -21,7 +21,6 @@ export interface SearchHit {
   conversationTitle: string;
   messageId: string;
   role: string;
-  assistant: string | null;
   snippet: string;
   createdAt: Date;
 }
@@ -141,7 +140,6 @@ export class ChatRepository {
         conversationTitle: conversations.title,
         messageId: chatMessages.id,
         role: chatMessages.role,
-        assistant: chatMessages.assistant,
         snippet: sql<string>`ts_headline('portuguese', ${chatMessages.contentText}, ${query}, 'StartSel=«, StopSel=», MaxWords=30, MinWords=10, MaxFragments=2')`,
         createdAt: chatMessages.createdAt,
       })

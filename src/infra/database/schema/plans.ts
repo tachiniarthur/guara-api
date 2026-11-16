@@ -1,6 +1,6 @@
 import { sql } from "drizzle-orm";
 import { check, date, integer, pgTable, primaryKey, text, timestamp } from "drizzle-orm/pg-core";
-import { createdAtOnly, ownerPolicies, timestamps, userIdColumn } from "./_shared";
+import { ownerPolicies, timestamps, userIdColumn } from "./_shared";
 
 /**
  * Assinatura do plano (E18): uma por usuário. Sem linha, ou com o período vencido, o usuário
@@ -51,27 +51,6 @@ export const planSubscriptions = pgTable(
       sql`${t.currentPeriodEnd} is not null or (${t.status} = 'active' and ${t.source} in ('manual', 'dev'))`,
     ),
     ...ownerPolicies("plan_subscriptions", t.userId),
-  ],
-).enableRLS();
-
-/**
- * Assistentes especializados escolhidos pelo usuário (só inserção e exclusão: trocar a escolha
- * apaga e insere de novo). A Capivara não entra: atende sempre.
- */
-export const planAssistants = pgTable(
-  "plan_assistants",
-  {
-    userId: userIdColumn(),
-    assistant: text("assistant").notNull(),
-    ...createdAtOnly,
-  },
-  (t) => [
-    primaryKey({ name: "plan_assistants_pkey", columns: [t.userId, t.assistant] }),
-    check(
-      "plan_assistants_assistant_check",
-      sql`${t.assistant} in ('capivara', 'pacu', 'caramelo', 'onca', 'tamandua', 'quero_quero')`,
-    ),
-    ...ownerPolicies("plan_assistants", t.userId),
   ],
 ).enableRLS();
 

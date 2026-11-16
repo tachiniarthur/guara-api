@@ -4,10 +4,10 @@ const user = (text: string): HistoryMessage => ({ role: "user", text });
 const bot = (text: string): HistoryMessage => ({ role: "assistant", text });
 
 describe("janela do histórico", () => {
-  it("cabe tudo: junta respostas seguidas (Capivara e quem ela chamou)", () => {
+  it("cabe tudo: junta respostas seguidas", () => {
     expect(
-      historyWindow([user("oi"), bot("Olá!"), bot("Sou o Pacu."), user("e aí?")], 1_000),
-    ).toEqual([user("oi"), bot("Olá!\n\nSou o Pacu."), user("e aí?")]);
+      historyWindow([user("oi"), bot("Olá!"), bot("Sou o Lobo Guará."), user("e aí?")], 1_000),
+    ).toEqual([user("oi"), bot("Olá!\n\nSou o Lobo Guará."), user("e aí?")]);
   });
 
   it("corta turnos inteiros, dos mais antigos, e começa numa mensagem do usuário", () => {

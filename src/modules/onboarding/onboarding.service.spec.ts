@@ -38,12 +38,12 @@ const issueCode = async (promise: Promise<unknown>) => {
 
 describe("OnboardingService", () => {
   it("etapas sem linha estão pendentes e o onboarding não terminou", async () => {
-    const { service } = setup([row("assistants_and_channels", "skipped")]);
+    const { service } = setup([row("notification_channels", "skipped")]);
     await expect(service.getState(USER_ID)).resolves.toEqual({
       steps: [
         { step: "bank_connection", status: "pending", updatedAt: null },
         { step: "investor_profile", status: "pending", updatedAt: null },
-        { step: "assistants_and_channels", status: "skipped", updatedAt: NOW.toISOString() },
+        { step: "notification_channels", status: "skipped", updatedAt: NOW.toISOString() },
       ],
       finished: false,
     });
@@ -53,7 +53,7 @@ describe("OnboardingService", () => {
     const { service } = setup([
       row("bank_connection", "skipped"),
       row("investor_profile", "completed"),
-      row("assistants_and_channels", "completed"),
+      row("notification_channels", "completed"),
     ]);
     expect((await service.getState(USER_ID)).finished).toBe(true);
   });
@@ -75,23 +75,21 @@ describe("OnboardingService", () => {
   });
 
   it("etapa concluída não volta a ser pulada; repetir o status não grava", async () => {
-    const { service, repository } = setup([row("assistants_and_channels", "completed")]);
+    const { service, repository } = setup([row("notification_channels", "completed")]);
     expect(
-      await issueCode(
-        service.updateStep(USER_ID, "assistants_and_channels", { status: "skipped" }),
-      ),
+      await issueCode(service.updateStep(USER_ID, "notification_channels", { status: "skipped" })),
     ).toBe("step_already_completed");
-    await service.updateStep(USER_ID, "assistants_and_channels", { status: "completed" });
+    await service.updateStep(USER_ID, "notification_channels", { status: "completed" });
     expect(repository.upsertStep).not.toHaveBeenCalled();
   });
 
   it("etapa pulada pode ser concluída depois", async () => {
-    const { service, repository } = setup([row("assistants_and_channels", "skipped")]);
-    await service.updateStep(USER_ID, "assistants_and_channels", { status: "completed" });
+    const { service, repository } = setup([row("notification_channels", "skipped")]);
+    await service.updateStep(USER_ID, "notification_channels", { status: "completed" });
     expect(repository.upsertStep).toHaveBeenCalledWith(
       TX,
       USER_ID,
-      "assistants_and_channels",
+      "notification_channels",
       "completed",
     );
   });

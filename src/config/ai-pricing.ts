@@ -6,7 +6,7 @@ import type { ModelPricing } from "@/shared/ai";
  * minutos, o `ephemeral` padrão. O custo de cada chamada vai para `ai_usage.cost_usd`; modelo
  * fora desta tabela grava custo `null`.
  *
- * Revise quando trocar `AI_ROUTER_MODEL` ou `AI_ASSISTANT_MODEL` ou quando a tabela mudar.
+ * Revise quando trocar `AI_ASSISTANT_MODEL` ou quando a tabela mudar.
  */
 export const AI_PRICES_CHECKED_ON = "2026-10-22";
 

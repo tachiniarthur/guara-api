@@ -10,31 +10,21 @@ import {
   type LlmMessage,
   type LlmRequest,
   type LlmResponse,
-  type LlmTool,
   type LlmToolResult,
   type LlmToolUseBlock,
   type LlmUsage,
   isUpstreamError,
   llmErrorKind,
 } from "@/integrations";
-import { ASSISTANTS, type AssistantDefinition, ToolRegistry } from "@/modules/ai";
-import {
-  type AssistantId,
-  ROUTER_ID,
-  SPECIALIST_IDS,
-  type TokenUsage,
-  costUsd,
-  countedTokens,
-  estimateTokens,
-  findPricing,
-} from "@/shared/ai";
+import { GUARA, ToolRegistry } from "@/modules/ai";
+import { type TokenUsage, costUsd, countedTokens, estimateTokens, findPricing } from "@/shared/ai";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import type { ChatBlock, ChatMessageStatus } from "@/shared/schemas";
 import { ChatRepository, type NewAiUsage } from "./chat.repository";
 import { toChatMessage } from "./chat.views";
 
 /** Eventos do SSE da rota de mensagens (veja a descrição da rota no controller). */
-export type ChatEvent = "message" | "assistant" | "delta" | "tool" | "reply" | "done" | "error";
+export type ChatEvent = "message" | "delta" | "tool" | "reply" | "done" | "error";
 
 export interface ChatSink {
   send(event: ChatEvent, data: unknown): void;
@@ -43,10 +33,6 @@ export interface ChatSink {
 export interface RunInput {
   userId: string;
   conversationId: string;
-  /** Quem atende: o do body, o da @menção ou o chat do Guará (que encaminha). */
-  target: AssistantId;
-  /** Assistentes do plano do usuário: o chat do Guará só encaminha para eles. */
-  specialists: AssistantId[];
   /** Janela do histórico, terminando na mensagem nova do usuário. */
   history: LlmMessage[];
   now: Date;
@@ -55,36 +41,16 @@ export interface RunInput {
 /** Avisos do Guará gravados na mensagem (bloco `notice`), em pt-BR. */
 export const CHAT_NOTICES = {
   interrupted: "A conexão caiu antes do fim e a resposta ficou incompleta.",
-  timeout: "O assistente demorou demais para responder. Tente de novo em instantes.",
+  timeout: "O Guará demorou demais para responder. Tente de novo em instantes.",
   truncated: "A resposta ficou longa demais e foi cortada. Tente pedir uma parte de cada vez.",
   rounds:
     "Parei por aqui: essa pergunta precisou de mais consultas do que o limite de uma mensagem. " +
     "Tente uma pergunta mais específica.",
   daily: DEFAULT_MESSAGES[ErrorCode.AI_USAGE_LIMIT_REACHED],
   refused: "Não posso ajudar com esse pedido.",
-  busy: "Os assistentes estão com muita procura agora. Tente de novo em alguns minutos.",
-  unavailable: "Os assistentes estão indisponíveis agora. Tente de novo em alguns minutos.",
+  busy: "O Guará está com muita procura agora. Tente de novo em alguns minutos.",
+  unavailable: "O Guará está indisponível agora. Tente de novo em alguns minutos.",
 } as const;
-
-const CALL_ASSISTANT = "call_assistant";
-
-/** A única tool do chat do Guará: passar a conversa para um dos assistentes do plano. */
-function callAssistantTool(specialists: AssistantId[]): LlmTool {
-  return {
-    name: CALL_ASSISTANT,
-    description:
-      "Passa a pergunta do usuário para o assistente especialista do assunto, que responde com " +
-      "os dados da conta. Use em vez de responder quando o pedido precisa de dados.",
-    input_schema: {
-      type: "object",
-      properties: {
-        assistant: { type: "string", enum: specialists },
-        reason: { type: "string", description: "Em poucas palavras, por que esse assistente" },
-      },
-      required: ["assistant"],
-    },
-  };
-}
 
 /** Estado de uma mensagem do usuário: cancelamento, prazo e tokens ainda não gravados. */
 interface Run {
@@ -104,19 +70,17 @@ interface Outcome {
   blocks: ChatBlock[];
   status: ChatMessageStatus;
   usage: Omit<NewAiUsage, "conversationId" | "messageId">[];
-  delegateTo: AssistantId | null;
 }
 
 /**
- * Responde uma mensagem do usuário com os assistentes, em streaming. O chat do Guará (modelo menor)
- * responde ou encaminha (`call_assistant`); o especialista roda o loop de tools. Travas: tokens
+ * Responde uma mensagem do usuário com o Lobo Guará, em streaming, rodando o loop de tools. Travas: tokens
  * por resposta, rodadas de tool por mensagem, prazo total e teto diário. Cliente que fecha a
  * conexão cancela a chamada; o que já veio é gravado como `interrupted`. Nenhuma falha vira
  * 500: tudo termina numa mensagem gravada com um aviso em pt-BR.
  */
 @Injectable()
-export class AssistantRunner {
-  private readonly logger = new Logger(AssistantRunner.name);
+export class ChatRunner {
+  private readonly logger = new Logger(ChatRunner.name);
 
   constructor(
     private readonly anthropic: AnthropicClient,
@@ -147,57 +111,29 @@ export class AssistantRunner {
       calls: 0,
     };
     try {
-      const delegateTo = await this.reply(run, ASSISTANTS[input.target], null);
-      if (delegateTo) await this.reply(run, ASSISTANTS[delegateTo], ROUTER_ID);
+      await this.reply(run);
     } finally {
       clearTimeout(timer);
       clientSignal.removeEventListener("abort", onClose);
     }
   }
 
-  /** Uma resposta de um assistente. Devolve o assistente, se o chat do Guará encaminhou. */
-  private async reply(
-    run: Run,
-    assistant: AssistantDefinition,
-    calledBy: AssistantId | null,
-  ): Promise<AssistantId | null> {
-    run.sink.send("assistant", { assistant: assistant.id, name: assistant.name, calledBy });
-    const outcome: Outcome = {
-      texts: [],
-      blocks: [],
-      status: "complete",
-      usage: [],
-      delegateTo: null,
-    };
-
-    if (assistant.unavailable) {
-      // Sem chamada ao modelo: nada a gastar.
-      run.sink.send("delta", { text: assistant.unavailable });
-      outcome.texts.push(assistant.unavailable);
-      outcome.blocks.push({ type: "text", text: assistant.unavailable });
-      outcome.status = "unavailable";
-      await this.save(run, assistant.id, calledBy, outcome);
-      return null;
-    }
-
+  /** A resposta do Guará: chamadas ao modelo e às tools até a resposta final. */
+  private async reply(run: Run): Promise<void> {
+    const outcome: Outcome = { texts: [], blocks: [], status: "complete", usage: [] };
     const messages: LlmMessage[] = [
       ...run.input.history,
-      { role: "system", content: this.contextNote(run.input, assistant, calledBy) },
+      { role: "system", content: this.contextNote(run.input) },
     ];
     const maxRounds = this.config.get("AI_MAX_TOOL_ROUNDS");
     for (let round = 1; ; round += 1) {
-      // A primeira chamada já passou pela checagem do `prepareMessage`; as outras (rodadas de
-      // tool e o assistente chamado pelo chat do Guará) checam de novo.
+      // A primeira chamada já passou pela checagem do `prepareMessage`; as rodadas de tool
+      // checam de novo.
       if (run.calls > 0 && (await this.overDailyLimit(run))) {
         this.stop(outcome, "limit_reached", CHAT_NOTICES.daily);
         break;
       }
-      const message = await this.call(
-        run,
-        assistant,
-        this.request(assistant, messages, run.input.specialists),
-        outcome,
-      );
+      const message = await this.call(run, this.request(messages), outcome);
       if (!message) break;
 
       if (
@@ -217,82 +153,43 @@ export class AssistantRunner {
       );
       if (message.stop_reason !== "tool_use" || toolUses.length === 0) break;
 
-      if (assistant.tier === "router") {
-        outcome.delegateTo = delegation(toolUses, run.input.specialists);
-        break;
-      }
       if (round >= maxRounds) {
         this.stop(outcome, "limit_reached", CHAT_NOTICES.rounds);
         break;
       }
       messages.push({ role: "assistant", content: message.content });
-      const results = await Promise.all(
-        toolUses.map((block) => this.execute(run, assistant, block)),
-      );
+      const results = await Promise.all(toolUses.map((block) => this.execute(run, block)));
       messages.push({ role: "user", content: results });
     }
 
-    await this.save(run, assistant.id, calledBy, outcome);
-    return outcome.delegateTo;
+    await this.save(run, outcome);
   }
 
-  private request(
-    assistant: AssistantDefinition,
-    messages: LlmMessage[],
-    specialists: AssistantId[],
-  ): LlmRequest {
-    const router = assistant.tier === "router";
-    const tools = router
-      ? specialists.length > 0
-        ? [callAssistantTool(specialists)]
-        : []
-      : this.registry.definitions(assistant.tools);
+  private request(messages: LlmMessage[]): LlmRequest {
+    const tools = this.registry.definitions(GUARA.tools);
     return {
-      model: this.config.get(router ? "AI_ROUTER_MODEL" : "AI_ASSISTANT_MODEL"),
-      max_tokens: this.config.get(router ? "AI_ROUTER_MAX_TOKENS" : "AI_ASSISTANT_MAX_TOKENS"),
+      model: this.config.get("AI_ASSISTANT_MODEL"),
+      max_tokens: this.config.get("AI_ASSISTANT_MAX_TOKENS"),
       // Prefixo estável (tools em ordem de nome, sistema sem data): ponto de cache no sistema e
       // cache automático no fim da conversa.
-      system: [{ type: "text", text: assistant.system, cache_control: { type: "ephemeral" } }],
+      system: [{ type: "text", text: GUARA.system, cache_control: { type: "ephemeral" } }],
       cache_control: { type: "ephemeral" },
       messages,
       ...(tools.length > 0 ? { tools } : {}),
-      // O chat do Guará só conversa e encaminha: sem pensamento e esforço baixo. Assistentes:
-      // pensamento só entre as tools (o mínimo do modelo de assistentes) e esforço médio.
-      thinking: router ? { type: "disabled" } : { type: "between_tools" },
-      output_config: { effort: router ? "low" : "medium" },
+      // Pensamento só entre as tools (o mínimo do modelo) e esforço médio.
+      thinking: { type: "between_tools" },
+      output_config: { effort: "medium" },
     };
   }
 
-  /**
-   * Data de hoje (e, para quem encaminha, os assistentes fora do plano) numa mensagem de sistema
-   * no fim, para não mudar o prefixo em cache.
-   */
-  private contextNote(
-    input: RunInput,
-    assistant: AssistantDefinition,
-    calledBy: AssistantId | null,
-  ): string {
+  /** Data de hoje numa mensagem de sistema no fim, para não mudar o prefixo em cache. */
+  private contextNote(input: RunInput): string {
     const [year, month, day] = dayKeyInSaoPaulo(input.now).split("-");
-    const note = `Hoje é ${day}/${month}/${year} (horário de Brasília).`;
-    if (calledBy) {
-      return `${note} O chat do ${ASSISTANTS[calledBy].name} passou esta conversa para você: responda a última mensagem do usuário.`;
-    }
-    const offPlan = SPECIALIST_IDS.filter((id) => !input.specialists.includes(id));
-    if (assistant.tier !== "router" || offPlan.length === 0) return note;
-    const names = offPlan.map((id) => `${ASSISTANTS[id].name} (${ASSISTANTS[id].role})`);
-    return (
-      `${note} Fora do plano do usuário: ${names.join("; ")}. Sobre esses assuntos, responda ` +
-      "você mesmo, de forma simples e geral, sem dados da conta e sem encaminhar."
-    );
+    return `Hoje é ${day}/${month}/${year} (horário de Brasília).`;
   }
 
   /** Uma chamada ao modelo em streaming. `null` se falhou (o motivo fica em `outcome`). */
-  private async call(
-    run: Run,
-    assistant: AssistantDefinition,
-    request: LlmRequest,
-    outcome: Outcome,
-  ): Promise<LlmResponse | null> {
+  private async call(run: Run, request: LlmRequest, outcome: Outcome): Promise<LlmResponse | null> {
     if (run.signal.aborted) {
       this.stopAborted(run, outcome);
       return null;
@@ -312,21 +209,19 @@ export class AssistantRunner {
           event.type === "content_block_start" &&
           event.content_block.type === "tool_use"
         ) {
-          if (event.content_block.name !== CALL_ASSISTANT) {
-            run.sink.send("tool", { assistant: assistant.id, name: event.content_block.name });
-          }
+          run.sink.send("tool", { name: event.content_block.name });
         } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
           streamed += event.delta.text;
           run.sink.send("delta", { text: event.delta.text });
         }
       }
       const message = await stream.finalMessage();
-      this.track(run, outcome, assistant.id, message.model, usageOf(message.usage), false);
+      this.track(run, outcome, message.model, usageOf(message.usage), false);
       for (const block of message.content) {
         if (block.type === "text" && block.text) {
           outcome.texts.push(block.text);
           outcome.blocks.push({ type: "text", text: block.text });
-        } else if (block.type === "tool_use" && block.name !== CALL_ASSISTANT) {
+        } else if (block.type === "tool_use") {
           outcome.blocks.push({ type: "tool_call", name: block.name });
         }
       }
@@ -340,7 +235,6 @@ export class AssistantRunner {
         this.track(
           run,
           outcome,
-          assistant.id,
           request.model,
           {
             ...(started
@@ -362,7 +256,7 @@ export class AssistantRunner {
       if (kind === "aborted" && !run.timedOut()) this.stopAborted(run, outcome);
       else this.stop(outcome, "error", noticeFor(run.timedOut() ? "timeout" : kind));
       if (kind !== "aborted") {
-        this.logger.warn({ kind, assistant: assistant.id }, "falha na chamada ao modelo");
+        this.logger.warn({ kind }, "falha na chamada ao modelo");
       }
       return null;
     }
@@ -378,17 +272,9 @@ export class AssistantRunner {
     outcome.blocks.push({ type: "notice", text: notice });
   }
 
-  private track(
-    run: Run,
-    outcome: Outcome,
-    assistant: AssistantId,
-    model: string,
-    usage: TokenUsage,
-    estimated: boolean,
-  ) {
+  private track(run: Run, outcome: Outcome, model: string, usage: TokenUsage, estimated: boolean) {
     run.pendingTokens += countedTokens(usage);
     outcome.usage.push({
-      assistant,
       model,
       ...usage,
       estimated,
@@ -409,19 +295,15 @@ export class AssistantRunner {
    * Executa uma tool pedida pelo modelo, sempre com o `userId` da sessão. Erro volta ao modelo
    * como `is_error` (ele explica ao usuário); nada aqui derruba a resposta.
    */
-  private async execute(
-    run: Run,
-    assistant: AssistantDefinition,
-    block: LlmToolUseBlock,
-  ): Promise<LlmToolResult> {
+  private async execute(run: Run, block: LlmToolUseBlock): Promise<LlmToolResult> {
     const failure = (content: string): LlmToolResult => ({
       type: "tool_result",
       tool_use_id: block.id,
       is_error: true,
       content,
     });
-    if (!assistant.tools.includes(block.name)) {
-      return failure(`A ferramenta ${block.name} não está disponível para este assistente.`);
+    if (!GUARA.tools.includes(block.name)) {
+      return failure(`A ferramenta ${block.name} não está disponível.`);
     }
     try {
       const result = await this.registry.execute(
@@ -449,41 +331,28 @@ export class AssistantRunner {
     }
   }
 
-  /**
-   * Grava a resposta e o uso numa transação e manda a mensagem gravada (`reply`). O chat do
-   * Guará que só encaminhou, sem texto, não vira mensagem; o uso dele fica sem `message_id`.
-   */
-  private async save(
-    run: Run,
-    assistant: AssistantId,
-    calledBy: AssistantId | null,
-    outcome: Outcome,
-  ): Promise<void> {
+  /** Grava a resposta e o uso numa transação e manda a mensagem gravada (`reply`). */
+  private async save(run: Run, outcome: Outcome): Promise<void> {
     const { userId, conversationId } = run.input;
     const text = outcome.texts.join("\n\n").trim();
-    const keep = outcome.blocks.length > 0 || !outcome.delegateTo;
     const message = await this.database.withUser(userId, async (tx) => {
-      const row = keep
-        ? await this.repository.insertMessage(tx, userId, conversationId, {
-            role: "assistant",
-            assistant,
-            calledBy,
-            blocks: outcome.blocks.length > 0 ? outcome.blocks : [{ type: "text", text: "" }],
-            contentText: text,
-            status: outcome.status,
-          })
-        : null;
+      const row = await this.repository.insertMessage(tx, userId, conversationId, {
+        role: "assistant",
+        blocks: outcome.blocks.length > 0 ? outcome.blocks : [{ type: "text", text: "" }],
+        contentText: text,
+        status: outcome.status,
+      });
       await this.repository.insertUsage(
         tx,
         userId,
-        outcome.usage.map((usage) => ({ ...usage, conversationId, messageId: row?.id ?? null })),
+        outcome.usage.map((usage) => ({ ...usage, conversationId, messageId: row.id })),
       );
       await this.repository.updateConversation(tx, userId, conversationId, {
         lastMessageAt: new Date(),
       });
       return row;
     });
-    if (message) run.sink.send("reply", { message: toChatMessage(message) });
+    run.sink.send("reply", { message: toChatMessage(message) });
   }
 }
 
@@ -494,16 +363,6 @@ function usageOf(usage: LlmUsage): TokenUsage {
     cacheReadInputTokens: usage.cache_read_input_tokens ?? 0,
     outputTokens: usage.output_tokens ?? 0,
   };
-}
-
-/**
- * O especialista pedido no `call_assistant`; `null` se a chamada não faz sentido ou se ele não
- * está no plano.
- */
-function delegation(toolUses: LlmToolUseBlock[], specialists: AssistantId[]): AssistantId | null {
-  const call = toolUses.find((block) => block.name === CALL_ASSISTANT);
-  const target = (call?.input as { assistant?: unknown } | undefined)?.assistant;
-  return specialists.find((id) => id === target) ?? null;
 }
 
 function noticeFor(kind: LlmErrorKind): string {

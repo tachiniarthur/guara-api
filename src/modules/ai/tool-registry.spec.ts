@@ -1,8 +1,8 @@
 import { z } from "zod";
-import type { AgentTool } from "./agent-tool";
+import type { AiTool } from "./ai-tool";
 import { ToolRegistry, ToolRegistryError } from "./tool-registry";
 
-const echoTool: AgentTool<z.ZodObject<{ text: z.ZodString }>, { userId: string; text: string }> = {
+const echoTool: AiTool<z.ZodObject<{ text: z.ZodString }>, { userId: string; text: string }> = {
   name: "echo_text",
   description: "Devolve o texto recebido",
   inputSchema: z.object({ text: z.string().min(1) }),
@@ -69,7 +69,7 @@ describe("ToolRegistry", () => {
   it("rejeita nome inválido, duplicado ou desconhecido", async () => {
     const registry = new ToolRegistry();
     registry.register(echoTool);
-    expect(() => registry.register(echoTool as AgentTool)).toThrow(ToolRegistryError);
+    expect(() => registry.register(echoTool as AiTool)).toThrow(ToolRegistryError);
     expect(() => registry.register({ ...echoTool, name: "Echo Text" })).toThrow(ToolRegistryError);
     await expect(registry.execute("nao_existe", { userId: "u1" }, {})).rejects.toBeInstanceOf(
       ToolRegistryError,

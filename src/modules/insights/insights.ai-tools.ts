@@ -12,7 +12,7 @@ const month = z
   .describe("Mês YYYY-MM; padrão: o atual");
 const day = z.iso.date().describe("Dia YYYY-MM-DD");
 
-/** Tools de gastos para os assistentes (Tamanduá e Quero-quero; só leitura). */
+/** Tools de gastos para o Lobo Guará (só leitura). */
 @Injectable()
 export class InsightsAiTools implements OnModuleInit {
   constructor(

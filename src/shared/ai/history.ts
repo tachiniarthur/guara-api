@@ -7,7 +7,7 @@
  * - Corta por turno inteiro (uma mensagem do usuário e as respostas a ela), dos mais antigos
  *   para os mais novos, e a janela sempre começa numa mensagem do usuário.
  * - O turno atual (a última mensagem do usuário) entra sempre.
- * - Mensagens seguidas do mesmo papel (Capivara e o assistente que ela chamou) viram uma só.
+ * - Mensagens seguidas do mesmo papel viram uma só.
  */
 import { estimateTokens } from "./usage";
 

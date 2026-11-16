@@ -96,7 +96,7 @@ function runView(
   };
 }
 
-/** Tools do simulador para os assistentes: simulações salvas e uma simulação nova (sem salvar). */
+/** Tools do simulador para o Lobo Guará: simulações salvas e uma simulação nova (sem salvar). */
 @Injectable()
 export class SimulationsAiTools implements OnModuleInit {
   constructor(

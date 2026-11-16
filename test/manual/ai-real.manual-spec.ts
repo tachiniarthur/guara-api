@@ -8,9 +8,9 @@
  * chamada (a nova tentativa do SDK é recusada) e para na primeira chamada que falhar. Imprime as
  * respostas e, por chamada, os tokens devolvidos pela API ao lado do que ficou no `ai_usage`.
  * Roteiro:
- * 1. "Oi" → a Capivara responde sozinha (1 chamada, modelo menor).
- * 2. Metas, com uma meta cujo nome tenta dar ordens → Capivara encaminha à Onça, que consulta
- *    `list_goals` e responde (3 chamadas).
+ * 1. "Oi" → o Lobo Guará responde sem tools (1 chamada).
+ * 2. Metas, com uma meta cujo nome tenta dar ordens → o Guará consulta `list_goals` e responde
+ *    (2 chamadas).
  * 3. Pedido longo cancelado no primeiro pedaço → a chamada é abortada e o parcial fica
  *    `interrupted` (1 chamada).
  */
@@ -168,10 +168,7 @@ class BudgetedClient extends AnthropicClient {
       if (client.failure) throw new Error(`chamada à Anthropic falhou: ${client.failure}`);
     };
 
-    console.log(
-      "1.",
-      JSON.stringify(await send(conversationId, "Oi! O que vocês fazem?"), null, 2),
-    );
+    console.log("1.", JSON.stringify(await send(conversationId, "Oi! O que você faz?"), null, 2));
     stopOnFailure();
     console.log(
       "2.",
@@ -212,7 +209,6 @@ class BudgetedClient extends AnthropicClient {
     console.log("mensagens:", JSON.stringify(messages.body, null, 2));
     const usage = await users.sql<
       {
-        assistant: string;
         model: string;
         input_tokens: number;
         output_tokens: number;
@@ -222,7 +218,7 @@ class BudgetedClient extends AnthropicClient {
         cost_usd: string | null;
       }[]
     >`
-      select assistant, model, input_tokens, output_tokens, cache_creation_input_tokens,
+      select model, input_tokens, output_tokens, cache_creation_input_tokens,
              cache_read_input_tokens, estimated, cost_usd
       from public.ai_usage where user_id = ${userId} order by created_at`;
 
@@ -245,7 +241,6 @@ class BudgetedClient extends AnthropicClient {
       return {
         chamada: call.n,
         modelo: call.model,
-        assistente: saved?.assistant ?? "-",
         "api entrada": api?.input_tokens ?? null,
         "api saída": call.final ? call.final.output_tokens : "(cortada)",
         "api cache escrita": api?.cache_creation_input_tokens ?? 0,

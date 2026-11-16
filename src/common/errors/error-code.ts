@@ -13,7 +13,7 @@ export enum ErrorCode {
   INTERNAL_ERROR = "INTERNAL_ERROR",
   /** Um serviço externo (ex.: cotações) falhou e não havia cópia em cache para servir. */
   UPSTREAM_UNAVAILABLE = "UPSTREAM_UNAVAILABLE",
-  /** O teto diário de uso dos assistentes (tokens) acabou; volta no dia seguinte. */
+  /** O teto diário de uso do chat (tokens) acabou; volta no dia seguinte. */
   AI_USAGE_LIMIT_REACHED = "AI_USAGE_LIMIT_REACHED",
   /** O usuário não tem plano em vigor (todos os planos são pagos). */
   SUBSCRIPTION_REQUIRED = "SUBSCRIPTION_REQUIRED",
@@ -61,7 +61,7 @@ export const DEFAULT_MESSAGES: Record<ErrorCode, string> = {
   [ErrorCode.UPSTREAM_UNAVAILABLE]:
     "Não conseguimos buscar esses dados agora. Tente de novo em alguns minutos.",
   [ErrorCode.AI_USAGE_LIMIT_REACHED]:
-    "Você chegou ao limite de uso dos assistentes por hoje. Ele volta amanhã.",
+    "Você chegou ao limite de uso do Guará por hoje. Ele volta amanhã.",
   [ErrorCode.SUBSCRIPTION_REQUIRED]: "Escolha um plano para continuar usando o Guará.",
   [ErrorCode.RATE_LIMITED]: "Muitas tentativas em pouco tempo. Espere um minuto e tente de novo.",
   [ErrorCode.INVALID_CREDENTIALS]: "E-mail, CPF ou senha incorretos.",

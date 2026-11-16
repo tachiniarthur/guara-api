@@ -8,19 +8,17 @@ import {
   checkFeature,
 } from "@/common/plans";
 import { AppConfig } from "@/config";
-import type { SpecialistId } from "@/shared/ai";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   AVAILABLE_PLANS,
   type BillingPeriod,
   type PlanDefinition,
   type PlanId,
-  activeSpecialists,
   planPricing,
 } from "@/shared/plans";
 import type { MyPlanResponse, Plan, PlanListResponse } from "@/shared/schemas";
 
-/** Planos para os fronts: o catálogo, o plano do usuário com o uso do mês e a escolha de assistentes. */
+/** Planos para os fronts: o catálogo e o plano do usuário com o uso do mês. */
 @Injectable()
 export class PlansService {
   constructor(
@@ -35,12 +33,9 @@ export class PlansService {
 
   async mine(userId: string, now = new Date()): Promise<MyPlanResponse> {
     const current = await this.plans.current(userId, now);
-    if (!current) return { plan: null, subscription: null, usage: null, assistants: null };
+    if (!current) return { plan: null, subscription: null, usage: null };
     const { limits } = current.plan;
-    const [usage, chosen] = await Promise.all([
-      this.plans.usage(userId, now),
-      this.plans.chosenSpecialists(userId),
-    ]);
+    const usage = await this.plans.usage(userId, now);
     return {
       plan: toPlan(current.plan),
       subscription: {
@@ -61,11 +56,6 @@ export class PlansService {
           used: usage.simulation_runs,
           limit: checkFeature(limits, PlanFeature.SIMULATION_RUNS).limit,
         },
-      },
-      assistants: {
-        chosen,
-        active: activeSpecialists(limits, chosen),
-        limit: limits.specialists,
       },
     };
   }
@@ -103,11 +93,6 @@ export class PlansService {
     if (!this.config.get("ALLOW_PLAN_SELF_SERVICE")) {
       throw AppException.forbidden("A assinatura ainda não pode ser feita por aqui.");
     }
-  }
-
-  async chooseAssistants(userId: string, assistants: SpecialistId[]): Promise<MyPlanResponse> {
-    await this.plans.chooseSpecialists(userId, assistants);
-    return this.mine(userId);
   }
 }
 

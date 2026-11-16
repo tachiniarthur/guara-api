@@ -1,4 +1,4 @@
-export { type AgentTool, type AgentToolContext, defineTool } from "./agent-tool";
+export { type AiTool, type AiToolContext, defineTool } from "./ai-tool";
 export { AiModule } from "./ai.module";
 export { ToolRegistry, ToolRegistryError } from "./tool-registry";
-export { ASSISTANTS, type AssistantDefinition } from "./assistants";
+export { GUARA, type AssistantDefinition } from "./guara";

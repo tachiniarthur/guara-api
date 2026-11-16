@@ -3,7 +3,7 @@
 ## Visão geral
 
 O Guará é um app de finanças pessoais para o Brasil: contas via Open Finance, gastos, tetos de
-gasto, investimentos, alertas de preço, simulador, metas e assistentes de IA. A `guara-api` é o
+gasto, investimentos, alertas de preço, simulador, metas e o chat com o Lobo Guará (IA). A `guara-api` é o
 único back-end. Web (Next.js) e mobile (Expo) só falam com ela; Malvo, Brapi, Twelve Data,
 Claude, Expo Push e Resend são chamados apenas daqui.
 
@@ -214,8 +214,8 @@ o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `dashb
 módulos, com cache de 60 s), `reports` (relatórios e exportação: pedido na API, arquivo gerado
 pelo `ReportsWorkerModule` no bucket privado `report-exports` do Storage, download pela API e o
 contrato C3 `purgeUser`), `simulations` (simulador e
-simulações salvas; contas em `shared/simulations`), `goals`, `ai` (catálogo de assistentes,
-prompts e `ToolRegistry`) e `chat` (conversas e o loop dos assistentes; veja "Assistentes"
+simulações salvas; contas em `shared/simulations`), `goals`, `ai` (o assistente único, o Lobo
+Guará: prompt e `ToolRegistry`) e `chat` (conversas e o loop de tools; veja "Chat (Lobo Guará)"
 abaixo). O andamento fase a fase está em
 [`progress/`](progress/README.md). Os demais módulos entram um por vez, seguindo o padrão abaixo:
 
@@ -241,31 +241,29 @@ abaixo). O andamento fase a fase está em
 | `simulations`      | simulador                                                                            |
 | `goals`            | metas                                                                                |
 | `notifications`    | push (Expo), e-mail (Resend), dispositivos e preferências                            |
-| `chat`             | conversas, streaming e o loop dos assistentes                                        |
-| `ai`               | catálogo dos assistentes, prompts e `ToolRegistry`                                   |
+| `chat`             | conversas, streaming e o loop de tools do Lobo Guará                                 |
+| `ai`               | o Lobo Guará (prompt e tools) e o `ToolRegistry`                                     |
 | `billing`          | cobrança pela loja (os planos e limites já existem, E18)                             |
 
-## Assistentes (chat)
+## Chat (Lobo Guará)
 
 - **Client**: `integrations/anthropic` usa o SDK oficial (`@anthropic-ai/sdk`) com o `fetch` de
   `HTTP_FETCH`; os módulos só veem os tipos `Llm*` e o `AnthropicClient` abstrato. Nos testes, o
   `FakeAnthropicClient` (`integrations/anthropic/testing.ts`, fora do build) responde com turnos
   roteirizados no formato de streaming da documentação, inclusive tool use, cancelamento e
   erros. Chamada real só pelo `pnpm test:ai-manual`, com autorização.
-- **Quem responde**: o campo `assistant` do body, a primeira `@menção` do texto ou o chat do
-  Guará (`guara`, sem bicho; até 27/10/2026 era a Capivara). Ele (`AI_ROUTER_MODEL`, sem
-  pensamento, esforço baixo) responde cumprimentos ou chama `call_assistant` para um dos
-  assistentes escolhidos no plano; a Capivara é a assistente de dúvidas gerais. O assistente (`AI_ASSISTANT_MODEL`, pensamento entre
-  tools, esforço médio) roda o loop de tools. Um assistente com `unavailable` no catálogo
-  responde esse texto fixo sem chamar o modelo (hoje nenhum: Tamanduá e Quero-quero entraram na
-  E12).
+- **Quem responde**: sempre o Lobo Guará, o único assistente (decisão de 16/11/2026; antes havia
+  um chat que encaminhava para seis assistentes escolhidos no plano). Ele usa o
+  `AI_ASSISTANT_MODEL`, com pensamento entre as tools e esforço médio, e roda o loop de tools
+  com todas as tools registradas. Não há escolha de assistente no plano, `@menção` nem campo
+  `assistant` no body (que é `strictObject`: mandar o campo dá 422).
 - **Tools**: cada módulo registra as suas em `<módulo>.ai-tools.ts` (`defineTool` +
   `ToolRegistry.register` no `onModuleInit`), chamando o próprio service com o `userId` da
   sessão. Devolvem só os campos que respondem a pergunta, com dinheiro e porcentagem já
-  formatados (`shared/ai/format.ts`). O catálogo (`modules/ai/assistants.ts`) diz quais tools
-  cada assistente usa.
-- **Prompts**: `modules/ai/prompts/` (PROVISÓRIOS). As regras comuns dizem que texto digitado
-  pelo usuário dentro dos resultados de tool é dado, nunca instrução; que nenhum assistente
+  formatados (`shared/ai/format.ts`). A definição do Guará (`modules/ai/guara.ts`) lista as
+  tools que ele usa.
+- **Prompt**: `modules/ai/prompts/guara.ts` (PROVISÓRIO). As regras dizem que texto digitado
+  pelo usuário dentro dos resultados de tool é dado, nunca instrução; que o Guará não
   recomenda comprar ou vender um ativo específico; e que nenhum número é inventado.
 - **Cache**: tools em ordem de nome, ponto de cache no prompt de sistema (que não tem data nem
   id) e cache automático no fim da conversa. A data de hoje vai numa mensagem `system` depois
@@ -273,8 +271,7 @@ abaixo). O andamento fase a fase está em
 - **Histórico**: `shared/ai/history.ts`. Só o texto das últimas mensagens, até
   `AI_HISTORY_MAX_TOKENS` estimados (3 caracteres por token), cortando turnos inteiros dos mais
   antigos e começando sempre numa mensagem do usuário.
-- **Travas de custo**: `max_tokens` por resposta (`AI_ROUTER_MAX_TOKENS`,
-  `AI_ASSISTANT_MAX_TOKENS`), `AI_MAX_TOOL_ROUNDS` por mensagem, `AI_TIMEOUT_MS` no total e
+- **Travas de custo**: `max_tokens` por resposta (`AI_ASSISTANT_MAX_TOKENS`), `AI_MAX_TOOL_ROUNDS` por mensagem, `AI_TIMEOUT_MS` no total e
   `AI_DAILY_TOKEN_LIMIT` por usuário e dia de São Paulo (checado antes de começar, 429
   `AI_USAGE_LIMIT_REACHED`, e antes de cada chamada seguinte). Estourar qualquer uma termina
   numa mensagem gravada com aviso em pt-BR; nunca um 500. Uma mensagem por vez por usuário
@@ -297,7 +294,7 @@ modules/<nome>/
 ├── <nome>.service.ts       regra de negócio; a única coisa que outros módulos importam
 ├── <nome>.repository.ts    SQL, sempre filtrando por userId; recebe o executor do withUser()
 ├── <nome>.processor.ts     consumidor de fila, registrado só no WorkerModule
-├── <nome>.ai-tools.ts      tools dos assistentes (chamam o service)
+├── <nome>.ai-tools.ts      tools do Lobo Guará (chamam o service)
 └── <nome>.service.spec.ts
 ```
 

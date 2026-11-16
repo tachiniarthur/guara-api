@@ -6,7 +6,7 @@ import request from "supertest";
 import type { App } from "supertest/types";
 import { AnthropicClient, type LlmMessage, type LlmRequest, type LlmTool } from "@/integrations";
 import { FakeAnthropicClient, type FakeTurn, fakeApiError } from "@/integrations/anthropic/testing";
-import { AssistantRunner, CHAT_NOTICES } from "@/modules/chat/assistant-runner";
+import { ChatRunner, CHAT_NOTICES } from "@/modules/chat/chat-runner";
 import { ChatService } from "@/modules/chat/chat.service";
 import type { ChatMessage } from "@/shared/schemas";
 import { createSpendingRig } from "./utils/spending";
@@ -65,10 +65,23 @@ const text = (value: string): FakeTurn => ({ content: [{ type: "text", text: val
 const tool = (name: string, input: unknown = {}): FakeTurn => ({
   content: [{ type: "thinking" }, { type: "tool_use", name, input }],
 });
-const delegate = (assistant: string): FakeTurn =>
-  tool("call_assistant", { assistant, reason: "teste" });
+/** Todas as tools do Lobo Guará, na ordem de nome (a do pedido ao modelo). */
+const GUARA_TOOLS = [
+  "get_portfolio_summary",
+  "get_quotes",
+  "get_spending_summary",
+  "list_budgets",
+  "list_goals",
+  "list_positions",
+  "list_price_alerts",
+  "list_simulations",
+  "list_subscriptions",
+  "list_unusual_transactions",
+  "run_simulation",
+  "search_transactions",
+];
 
-describe("chat e assistentes (e2e)", () => {
+describe("chat do Lobo Guará (e2e)", () => {
   const users = createUserFactory();
   const anthropic = new FakeAnthropicClient();
   const original = { ...process.env };
@@ -137,7 +150,6 @@ describe("chat e assistentes (e2e)", () => {
   const usageRows = (userId: string) =>
     users.sql<
       {
-        assistant: string;
         model: string;
         input_tokens: number;
         output_tokens: number;
@@ -146,20 +158,12 @@ describe("chat e assistentes (e2e)", () => {
         message_id: string | null;
         conversation_id: string | null;
       }[]
-    >`select assistant, model, input_tokens, output_tokens, estimated, cost_usd, message_id, conversation_id
+    >`select model, input_tokens, output_tokens, estimated, cost_usd, message_id, conversation_id
       from public.ai_usage where user_id = ${userId} order by created_at, id`;
 
-  it("lista os assistentes e documenta as rotas no OpenAPI", async () => {
+  it("documenta as rotas no OpenAPI, sem lista nem escolha de assistentes", async () => {
     const api = await as(await users.create());
-    const { body } = await api.get("/v1/chat/assistants").expect(200);
-    expect(body.data).toEqual([
-      expect.objectContaining({ id: "capivara", available: true }),
-      expect.objectContaining({ id: "pacu", available: true }),
-      expect.objectContaining({ id: "caramelo", available: true }),
-      expect.objectContaining({ id: "onca", available: true }),
-      expect.objectContaining({ id: "tamandua", available: true }),
-      expect.objectContaining({ id: "quero_quero", available: true }),
-    ]);
+    await api.get("/v1/chat/assistants").expect(404);
     const doc = (await request(app.getHttpServer()).get("/docs-json").expect(200)).body as {
       paths: Record<string, Record<string, { description?: string; responses: object }>>;
     };
@@ -169,6 +173,8 @@ describe("chat e assistentes (e2e)", () => {
     expect(Object.keys(doc.paths)).toEqual(
       expect.arrayContaining(["/v1/chat/conversations", "/v1/chat/search", "/v1/chat/usage"]),
     );
+    expect(Object.keys(doc.paths)).not.toContain("/v1/chat/assistants");
+    expect(Object.keys(doc.paths)).not.toContain("/v1/me/plan/assistants");
   });
 
   it("conversas: criar, listar por cursor, renomear, apagar; outra conta não enxerga", async () => {
@@ -200,12 +206,12 @@ describe("chat e assistentes (e2e)", () => {
     await owner.post(`/v1/chat/conversations/${second}/messages`, { content: "" }).expect(422);
   });
 
-  it("o chat do Guará responde sozinho: streaming, prompt em cache, data no fim, uso e custo", async () => {
+  it("o Lobo Guará responde: streaming, prompt em cache, data no fim, uso e custo", async () => {
     const userId = await users.create();
     const api = await as(userId);
     const conversationId = await api.conversation();
     anthropic.reply({
-      content: [{ type: "text", text: "Oi! Eu sou o chat do Guará e chamo o assistente certo." }],
+      content: [{ type: "text", text: "Oi! Eu sou o Lobo Guará." }],
       usage: { input_tokens: 100, output_tokens: 20 },
     });
 
@@ -213,21 +219,20 @@ describe("chat e assistentes (e2e)", () => {
     expect(res.headers["content-type"]).toContain("text/event-stream");
     expect(events.map((e) => e.event)).toEqual([
       "message",
-      "assistant",
       ...events.filter((e) => e.event === "delta").map(() => "delta"),
       "reply",
       "done",
     ]);
     expect(events.filter((e) => e.event === "delta").length).toBeGreaterThan(1);
-    expect(textOf(events)).toBe("Oi! Eu sou o chat do Guará e chamo o assistente certo.");
-    expect(events[1]!.data).toEqual({ assistant: "guara", name: "Guará", calledBy: null });
+    expect(textOf(events)).toBe("Oi! Eu sou o Lobo Guará.");
     const [reply] = replies(events);
     expect(reply).toMatchObject({
       role: "assistant",
-      assistant: "guara",
       status: "complete",
-      text: "Oi! Eu sou o chat do Guará e chamo o assistente certo.",
+      text: "Oi! Eu sou o Lobo Guará.",
     });
+    expect(reply).not.toHaveProperty("assistant");
+    expect(reply).not.toHaveProperty("calledBy");
     expect(events.at(-1)!.data).toEqual({
       usage: { usedTokens: 120, limitTokens: 300_000, questionsUsed: 1, questionsLimit: 70 },
     });
@@ -235,14 +240,15 @@ describe("chat e assistentes (e2e)", () => {
     const [call] = anthropic.calls;
     const req = call!.request;
     expect(req).toMatchObject({
-      model: "claude-haiku-5-5",
-      max_tokens: 1024,
-      thinking: { type: "disabled" },
-      output_config: { effort: "low" },
+      model: "claude-sonnet-5-5",
+      max_tokens: 4096,
+      thinking: { type: "between_tools" },
+      output_config: { effort: "medium" },
       cache_control: { type: "ephemeral" },
       system: [{ type: "text", cache_control: { type: "ephemeral" } }],
     });
-    expect(toolNames(req)).toEqual(["call_assistant"]);
+    expect(toolNames(req)).toEqual(GUARA_TOOLS);
+    expect(JSON.stringify(req.system)).toContain("Lobo Guará");
     expect(JSON.stringify(req.system)).not.toMatch(/\d{2}\/\d{2}\/\d{4}/);
     expect(req.messages).toEqual([
       { role: "user", content: "Oi, quem é você?" },
@@ -256,13 +262,12 @@ describe("chat e assistentes (e2e)", () => {
     expect((await api.messages(conversationId)).map((m) => m.role)).toEqual(["assistant", "user"]);
     expect(await usageRows(userId)).toEqual([
       {
-        assistant: "guara",
-        model: "claude-haiku-5-5",
+        model: "claude-sonnet-5-5",
         input_tokens: 100,
         output_tokens: 20,
         estimated: false,
-        // (100 × 0,10 + 20 × 0,50) / 1e6
-        cost_usd: "0.00002000",
+        // (100 × 2 + 20 × 10) / 1e6 no Sonnet.
+        cost_usd: "0.00040000",
         message_id: reply!.id,
         conversation_id: conversationId,
       },
@@ -274,31 +279,24 @@ describe("chat e assistentes (e2e)", () => {
     });
   });
 
-  it("o chat do Guará encaminha ao Pacu, que usa tools e responde com os dados", async () => {
+  it("o Guará usa tools e responde com os dados", async () => {
     const userId = await users.create();
     const api = await as(userId);
     const conversationId = await api.conversation();
     anthropic.reply(
-      delegate("pacu"),
       tool("get_portfolio_summary"),
       tool("run_simulation", { kind: "goal" }),
       text("Sua carteira está vazia por enquanto: R$ 0,00 investidos."),
     );
 
     const { events } = await api.send(conversationId, { content: "Quanto tenho investido?" });
-    expect(events.filter((e) => e.event === "assistant").map((e) => e.data)).toEqual([
-      { assistant: "guara", name: "Guará", calledBy: null },
-      { assistant: "pacu", name: "Pacu", calledBy: "guara" },
-    ]);
-    expect(events.filter((e) => e.event === "tool").map((e) => e.data.name)).toEqual([
-      "get_portfolio_summary",
-      "run_simulation",
+    expect(events.filter((e) => e.event === "tool").map((e) => e.data)).toEqual([
+      { name: "get_portfolio_summary" },
+      { name: "run_simulation" },
     ]);
     const saved = replies(events);
     expect(saved).toHaveLength(1);
     expect(saved[0]).toMatchObject({
-      assistant: "pacu",
-      calledBy: "guara",
       status: "complete",
       text: "Sua carteira está vazia por enquanto: R$ 0,00 investidos.",
       blocks: [
@@ -308,73 +306,54 @@ describe("chat e assistentes (e2e)", () => {
       ],
     });
 
-    const [, pacu1, pacu2, pacu3] = anthropic.calls.map((c) => c.request);
-    expect(pacu1).toMatchObject({
-      model: "claude-sonnet-5-5",
-      max_tokens: 4096,
-      thinking: { type: "between_tools" },
-      output_config: { effort: "medium" },
-    });
-    expect(toolNames(pacu1)).toEqual([
-      "get_portfolio_summary",
-      "get_quotes",
-      "list_positions",
-      "list_simulations",
-      "run_simulation",
-    ]);
-    expect((pacu1!.messages.at(-1) as LlmMessage).content).toContain(
-      "O chat do Guará passou esta conversa",
-    );
+    const [first, second, third] = anthropic.calls.map((c) => c.request);
+    expect(toolNames(first)).toEqual(GUARA_TOOLS);
+    expect((first!.messages.at(-1) as LlmMessage).content).toMatch(/^Hoje é /);
     // O resultado da tool volta como dado (JSON), com o bloco de pensamento preservado antes.
-    const [summary] = toolResults(pacu2!);
+    const [summary] = toolResults(second!);
     expect(JSON.parse(summary!.content as string)).toMatchObject({
       invested: "R$ 0,00",
       positionsWithoutValue: 0,
     });
     expect(
-      (pacu2!.messages.at(-2) as { content: Array<{ type: string }> }).content.map((b) => b.type),
+      (second!.messages.at(-2) as { content: Array<{ type: string }> }).content.map((b) => b.type),
     ).toEqual(["thinking", "tool_use"]);
     // Entrada inválida volta ao modelo como erro, sem derrubar a resposta.
-    const [invalid] = toolResults(pacu3!).slice(-1);
+    const [invalid] = toolResults(third!).slice(-1);
     expect(invalid).toMatchObject({ is_error: true });
     expect(invalid!.content).toMatch(/Entrada inválida/);
 
     const rows = await usageRows(userId);
-    expect(rows.map((r) => [r.assistant, r.model, r.message_id === null])).toEqual([
-      ["guara", "claude-haiku-5-5", true],
-      ["pacu", "claude-sonnet-5-5", false],
-      ["pacu", "claude-sonnet-5-5", false],
-      ["pacu", "claude-sonnet-5-5", false],
+    expect(rows.map((r) => [r.model, r.message_id])).toEqual([
+      ["claude-sonnet-5-5", saved[0]!.id],
+      ["claude-sonnet-5-5", saved[0]!.id],
+      ["claude-sonnet-5-5", saved[0]!.id],
     ]);
-    // (100 × 2 + 20 × 10) / 1e6 no Sonnet.
-    expect(rows[1]!.cost_usd).toBe("0.00040000");
   });
 
-  it("@menção e o campo assistant vão direto ao assistente, sem passar pelo chat do Guará", async () => {
+  it("@ no texto é só texto: o Guará responde, e escolher assistente no body é recusado", async () => {
     const api = await as(await users.create());
     const conversationId = await api.conversation();
     anthropic.reply(text("Você ainda não tem metas."));
-    const mention = await api.send(conversationId, { content: "@Onça como estão minhas metas?" });
-    expect(replies(mention.events)[0]).toMatchObject({ assistant: "onca", calledBy: null });
-    expect(anthropic.calls[0]!.request.model).toBe("claude-sonnet-5-5");
+    const mention = await api.send(conversationId, { content: "@Guará como estão minhas metas?" });
+    expect(replies(mention.events)[0]).toMatchObject({ status: "complete" });
+    expect(toolNames(anthropic.calls[0]!.request)).toEqual(GUARA_TOOLS);
 
-    anthropic.reply(text("Você não tem alertas."));
-    const field = await api.send(conversationId, {
-      content: "e os alertas?",
-      assistant: "caramelo",
-    });
-    expect(replies(field.events)[0]).toMatchObject({ assistant: "caramelo" });
-    expect(toolNames(anthropic.calls[1]!.request)).toEqual(["get_quotes", "list_price_alerts"]);
+    await api
+      .post(`/v1/chat/conversations/${conversationId}/messages`, {
+        content: "e os alertas?",
+        assistant: "outro",
+      })
+      .expect(422);
   });
 
-  it("o chat do Guará encaminha ao Tamanduá, que usa as tools de gastos com os dados do seed", async () => {
+  it("o Guará usa as tools de gastos com os dados do seed", async () => {
     const userId = await users.create();
     await rig.seedAndSync(userId);
     const api = await as(userId);
     await api.post("/v1/budgets", { categoryId: null, limitCents: 1_000_000 }).expect(201);
     const conversationId = await api.conversation();
     anthropic.reply(
-      delegate("tamandua"),
       tool("get_spending_summary"),
       tool("list_budgets"),
       tool("list_subscriptions"),
@@ -383,18 +362,9 @@ describe("chat e assistentes (e2e)", () => {
     );
 
     const { events } = await api.send(conversationId, { content: "Para onde foi meu dinheiro?" });
-    expect(replies(events)[0]).toMatchObject({
-      assistant: "tamandua",
-      calledBy: "guara",
-      status: "complete",
-    });
+    expect(replies(events)[0]).toMatchObject({ status: "complete" });
     const calls = anthropic.calls.map((c) => c.request);
-    expect(toolNames(calls[1])).toEqual([
-      "get_spending_summary",
-      "list_budgets",
-      "list_subscriptions",
-      "search_transactions",
-    ]);
+    expect(toolNames(calls[0])).toEqual(GUARA_TOOLS);
     const results = toolResults(calls.at(-1)!).map((result) => {
       expect(result.is_error).toBeUndefined();
       return JSON.parse(result.content as string) as Record<string, unknown>;
@@ -422,7 +392,7 @@ describe("chat e assistentes (e2e)", () => {
     );
   });
 
-  it("Quero-quero lista as compras fora do padrão; entrada inválida volta como erro", async () => {
+  it("compras fora do padrão; entrada inválida volta como erro", async () => {
     const userId = await users.create();
     await rig.seedAndSync(userId);
     const api = await as(userId);
@@ -435,14 +405,10 @@ describe("chat e assistentes (e2e)", () => {
     );
 
     const { events } = await api.send(conversationId, {
-      content: "@quero-quero tem algo estranho nos meus gastos?",
+      content: "tem algo estranho nos meus gastos?",
     });
-    expect(replies(events)[0]).toMatchObject({ assistant: "quero_quero", calledBy: null });
+    expect(replies(events)[0]).toMatchObject({ status: "complete" });
     const last = anthropic.calls.at(-1)!.request;
-    expect(toolNames(anthropic.calls[0]!.request)).toEqual([
-      "list_unusual_transactions",
-      "search_transactions",
-    ]);
     const [unusual, invalid, unknown] = toolResults(last);
     const data = JSON.parse(unusual!.content as string) as {
       unusual: Array<{ reasons: string[]; status: string; amount: string }>;
@@ -467,7 +433,7 @@ describe("chat e assistentes (e2e)", () => {
       tool("search_transactions"),
       text("Conecte um banco para eu ver seus gastos."),
     );
-    await api.send(conversationId, { content: "@tamandua quanto gastei?" });
+    await api.send(conversationId, { content: "quanto gastei?" });
     const [summary, search] = toolResults(anthropic.calls.at(-1)!.request).map(
       (result) => JSON.parse(result.content as string) as Record<string, unknown>,
     );
@@ -493,7 +459,7 @@ describe("chat e assistentes (e2e)", () => {
       text("Achei um lançamento da Uber."),
     );
 
-    await api.send(conversationId, { content: "@tamandua procure o lançamento estranho" });
+    await api.send(conversationId, { content: "procure o lançamento estranho" });
     const [result] = toolResults(anthropic.calls[1]!.request);
     const data = JSON.parse(result!.content as string) as {
       transactions: Array<{ description: string }>;
@@ -517,7 +483,7 @@ describe("chat e assistentes (e2e)", () => {
     const conversationId = await api.conversation();
     anthropic.reply(tool("list_goals"), text("Você tem uma meta de R$ 10.000,00 para 01/01/2030."));
 
-    await api.send(conversationId, { content: "@onca quais são minhas metas?" });
+    await api.send(conversationId, { content: "quais são minhas metas?" });
     const second = anthropic.calls[1]!.request;
     const [result] = toolResults(second);
     expect(result!.is_error).toBeUndefined();
@@ -537,7 +503,6 @@ describe("chat e assistentes (e2e)", () => {
     anthropic.reply(...Array.from({ length: 8 }, () => tool("list_goals")));
     const { res, events } = await api.send(conversationId, {
       content: "olhe minhas metas sem parar",
-      assistant: "onca",
     });
     expect(res.status).toBe(200);
     expect(anthropic.calls).toHaveLength(8);
@@ -553,7 +518,7 @@ describe("chat e assistentes (e2e)", () => {
       content: [{ type: "text", text: "Uma resposta muito long" }],
       stopReason: "max_tokens",
     });
-    const cut = await api.send(conversationId, { content: "explique tudo", assistant: "pacu" });
+    const cut = await api.send(conversationId, { content: "explique tudo" });
     expect(replies(cut.events)[0]).toMatchObject({
       status: "truncated",
       text: "Uma resposta muito long",
@@ -564,7 +529,7 @@ describe("chat e assistentes (e2e)", () => {
     });
 
     anthropic.reply({ ...tool("run_simulation", { kind: "goal" }), stopReason: "max_tokens" });
-    const toolCut = await api.send(conversationId, { content: "simule", assistant: "pacu" });
+    const toolCut = await api.send(conversationId, { content: "simule" });
     expect(anthropic.calls).toHaveLength(2);
     expect(replies(toolCut.events)[0]).toMatchObject({ status: "truncated" });
   });
@@ -573,7 +538,7 @@ describe("chat e assistentes (e2e)", () => {
     const api = await as(await users.create());
     const conversationId = await api.conversation();
     anthropic.reply({ content: [], stopReason: "refusal" });
-    const refused = await api.send(conversationId, { content: "algo proibido", assistant: "pacu" });
+    const refused = await api.send(conversationId, { content: "algo proibido" });
     expect(replies(refused.events)[0]).toMatchObject({ status: "refused" });
     expect(replies(refused.events)[0]!.blocks).toContainEqual({
       type: "notice",
@@ -584,7 +549,6 @@ describe("chat e assistentes (e2e)", () => {
     const busy = await api.send(conversationId, { content: "oi" });
     expect(busy.res.status).toBe(200);
     expect(replies(busy.events)[0]).toMatchObject({
-      assistant: "guara",
       status: "error",
       blocks: [{ type: "notice", text: CHAT_NOTICES.busy }],
     });
@@ -601,7 +565,6 @@ describe("chat e assistentes (e2e)", () => {
     });
     const { events } = await api.send(conversationId, {
       content: "pergunta lenta",
-      assistant: "pacu",
     });
     expect(anthropic.calls[0]!.aborted).toBe(true);
     expect(replies(events)[0]).toMatchObject({
@@ -650,7 +613,7 @@ describe("chat e assistentes (e2e)", () => {
       req.on("error", (error) =>
         error.message.includes("socket hang up") ? resolve() : reject(error),
       );
-      req.end(JSON.stringify({ content: "conte uma história longa", assistant: "pacu" }));
+      req.end(JSON.stringify({ content: "conte uma história longa" }));
     });
 
     let saved: ChatMessage | undefined;
@@ -660,7 +623,6 @@ describe("chat e assistentes (e2e)", () => {
     }
     expect(anthropic.calls[0]!.aborted).toBe(true);
     expect(saved).toMatchObject({
-      assistant: "pacu",
       status: "interrupted",
       text: "Primeira parte",
       blocks: [
@@ -708,7 +670,6 @@ describe("chat e assistentes (e2e)", () => {
     anthropic.reply({ ...tool("list_goals"), usage: { input_tokens: 300_000, output_tokens: 10 } });
     const { events } = await api.send(conversationId, {
       content: "minhas metas",
-      assistant: "onca",
     });
     expect(anthropic.calls).toHaveLength(1);
     expect(replies(events)[0]).toMatchObject({
@@ -726,7 +687,7 @@ describe("chat e assistentes (e2e)", () => {
     };
     expect(body.error).toEqual({
       code: "AI_USAGE_LIMIT_REACHED",
-      message: "Você chegou ao limite de uso dos assistentes por hoje. Ele volta amanhã.",
+      message: "Você chegou ao limite de uso do Guará por hoje. Ele volta amanhã.",
       details: null,
     });
     expect(anthropic.calls).toHaveLength(1);
@@ -765,9 +726,7 @@ describe("chat e assistentes (e2e)", () => {
       const userId = await users.create();
       const api = await as(userId);
       const conversationId = await api.conversation();
-      jest
-        .spyOn(app.get(AssistantRunner), "run")
-        .mockRejectedValueOnce(new Error("falha inesperada"));
+      jest.spyOn(app.get(ChatRunner), "run").mockRejectedValueOnce(new Error("falha inesperada"));
 
       const failed = await api.send(conversationId, { content: "primeira" });
       expect(failed.events.at(-1)).toEqual({
@@ -800,55 +759,6 @@ describe("chat e assistentes (e2e)", () => {
     });
   });
 
-  it("teto diário: o assistente chamado pelo chat do Guará também confere antes de chamar", async () => {
-    const userId = await users.create();
-    const api = await as(userId);
-    const conversationId = await api.conversation();
-    anthropic.reply({ ...delegate("onca"), usage: { input_tokens: 300_000, output_tokens: 10 } });
-    const { events } = await api.send(conversationId, { content: "minhas metas" });
-    expect(anthropic.calls).toHaveLength(1);
-    expect(replies(events)).toEqual([
-      expect.objectContaining({
-        assistant: "onca",
-        calledBy: "guara",
-        status: "limit_reached",
-        blocks: [{ type: "notice", text: CHAT_NOTICES.daily }],
-      }),
-    ]);
-  });
-
-  it("plano: assistente fora do plano vai para o chat do Guará, que só encaminha aos escolhidos", async () => {
-    const userId = await users.create({ plan: "basic" });
-    const api = await as(userId);
-    await request(app.getHttpServer())
-      .put("/v1/me/plan/assistants")
-      .set("Authorization", api.authorization)
-      .send({ assistants: ["pacu"] })
-      .expect(200);
-    const conversationId = await api.conversation();
-
-    anthropic.reply(text("Metas ficam com a Onça, que não está no seu plano. Em geral…"));
-    const { events } = await api.send(conversationId, { content: "@Onça como vão minhas metas?" });
-    expect(replies(events)[0]).toMatchObject({ assistant: "guara", calledBy: null });
-    const req = anthropic.calls[0]!.request;
-    expect(req.tools).toEqual([
-      expect.objectContaining({
-        name: "call_assistant",
-        input_schema: expect.objectContaining({
-          properties: expect.objectContaining({ assistant: { type: "string", enum: ["pacu"] } }),
-        }),
-      }),
-    ]);
-    expect(JSON.stringify(req.messages.at(-1))).toContain("Fora do plano do usuário");
-    expect(JSON.stringify(req.messages.at(-1))).toContain("Onça");
-    expect(events.at(-1)!.data).toMatchObject({ usage: { questionsUsed: 1, questionsLimit: 20 } });
-
-    // Encaminhar para quem não está no plano não chama ninguém.
-    anthropic.reply(delegate("tamandua"));
-    const forwarded = await api.send(conversationId, { content: "quanto gastei?" });
-    expect(replies(forwarded.events).map((m) => m.assistant)).toEqual(["guara"]);
-  });
-
   it("plano: perguntas do mês esgotadas respondem 403 sem gravar nem chamar o modelo", async () => {
     const userId = await users.create({ plan: "basic" });
     const api = await as(userId);
@@ -873,7 +783,7 @@ describe("chat e assistentes (e2e)", () => {
     anthropic.reply(text(`Resposta 1 ${long}`));
     await api.send(conversationId, { content: "Pergunta 1" });
     anthropic.reply(tool("list_goals"), text("Resposta 2"));
-    await api.send(conversationId, { content: "Pergunta 2", assistant: "onca" });
+    await api.send(conversationId, { content: "Pergunta 2" });
     anthropic.reply(text("Resposta 3"));
     await api.send(conversationId, { content: "Pergunta 3" });
 
@@ -902,7 +812,6 @@ describe("chat e assistentes (e2e)", () => {
         conversationId,
         conversationTitle: "Planos",
         role: "assistant",
-        assistant: "guara",
         snippet: expect.stringContaining("«investimentos»"),
       }),
     ]);

@@ -4,7 +4,7 @@ import { ToolRegistry, defineTool } from "@/modules/ai";
 import { brl, pct } from "@/shared/ai";
 import { BudgetsService } from "./budgets.service";
 
-/** Tools de tetos de gasto para os assistentes (só leitura). */
+/** Tools de tetos de gasto para o Lobo Guará (só leitura). */
 @Injectable()
 export class BudgetsAiTools implements OnModuleInit {
   constructor(

@@ -18,7 +18,7 @@ export const onboardingSteps = pgTable(
     primaryKey({ name: "onboarding_steps_pkey", columns: [t.userId, t.step] }),
     check(
       "onboarding_steps_step_check",
-      sql`${t.step} in ('bank_connection', 'investor_profile', 'assistants_and_channels')`,
+      sql`${t.step} in ('bank_connection', 'investor_profile', 'notification_channels')`,
     ),
     check("onboarding_steps_status_check", sql`${t.status} in ('completed', 'skipped')`),
     ...ownerPolicies("onboarding_steps", t.userId),

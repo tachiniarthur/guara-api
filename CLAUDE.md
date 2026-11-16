@@ -74,8 +74,10 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - Segredos só no `.env`. Integrações externas só pelos clients de `src/integrations`, com o
   `fetch` de `HTTP_FETCH` (em `NODE_ENV=test` ele recusa qualquer chamada). Testes usam fixtures
   de `test/fixtures` (e2e: `test/utils/fixture-fetch.ts` no lugar do `HTTP_FETCH`).
-- Assistentes: tools em `<módulo>.ai-tools.ts` (só campos necessários, valores formatados),
-  prompts em `modules/ai/prompts` (PROVISÓRIOS), catálogo em `modules/ai/assistants.ts`. Testes
+- Chat: um assistente só, o **Lobo Guará** (sem turma de bichos, escolha de assistentes no plano
+  nem `@menção`, desde 16/11/2026; não reintroduza). Tools em `<módulo>.ai-tools.ts` (só campos
+  necessários, valores formatados), prompt em `modules/ai/prompts/guara.ts` (PROVISÓRIO) e a
+  lista de tools dele em `modules/ai/guara.ts` (tool nova entra nela). Testes
   só com o `FakeAnthropicClient`; chamada real à Anthropic (`pnpm test:ai-manual`) só com
   autorização do dono do projeto, mostrando antes quantas chamadas e o custo estimado.
 - Falha de serviço externo chega como `UpstreamError`; o service decide entre `null`, cópia em

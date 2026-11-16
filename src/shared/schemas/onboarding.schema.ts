@@ -8,7 +8,7 @@ import { z } from "zod";
 export const ONBOARDING_STEPS = [
   "bank_connection",
   "investor_profile",
-  "assistants_and_channels",
+  "notification_channels",
 ] as const;
 export const onboardingStepSchema = z.enum(ONBOARDING_STEPS);
 export type OnboardingStep = z.output<typeof onboardingStepSchema>;

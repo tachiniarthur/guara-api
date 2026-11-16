@@ -5,7 +5,7 @@ import { brl } from "@/shared/ai";
 import { anomalyStatusSchema } from "@/shared/schemas";
 import { AnomaliesService } from "./anomalies.service";
 
-/** Tools de compras fora do padrão para os assistentes (só leitura). */
+/** Tools de compras fora do padrão para o Lobo Guará (só leitura). */
 @Injectable()
 export class AnomaliesAiTools implements OnModuleInit {
   constructor(

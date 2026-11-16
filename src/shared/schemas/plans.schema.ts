@@ -1,12 +1,10 @@
 import { z } from "zod";
-import { SPECIALIST_IDS } from "../ai/assistants";
 import { BILLING_PERIODS, PLAN_IDS, SUPPORT_CHANNELS } from "../plans/catalog";
 
 const limit = (what: string) => z.number().int().nullable().describe(`${what}; null = sem limite`);
 
 export const planLimitsSchema = z.object({
   bankConnections: z.number().int().describe("Conexões com bancos pela Malvo"),
-  specialists: limit("Assistentes especializados à escolha, além da Capivara"),
   aiQuestionsPerMonth: z.number().int().describe("Perguntas ao chat no mês (recomeça no dia 1)"),
   budgets: limit("Tetos de gasto"),
   priceAlerts: limit("Alertas de preço ativos"),
@@ -74,15 +72,6 @@ export const myPlanResponseSchema = z.object({
       simulationRuns: usageSchema,
     })
     .nullable(),
-  assistants: z
-    .object({
-      chosen: z.array(z.enum(SPECIALIST_IDS)).describe("Escolhidos, na ordem da escolha"),
-      active: z
-        .array(z.enum(SPECIALIST_IDS))
-        .describe("Os que atendem agora (os primeiros escolhidos, até o limite do plano)"),
-      limit: limit("Quantos o plano permite"),
-    })
-    .nullable(),
 });
 export type MyPlanResponse = z.output<typeof myPlanResponseSchema>;
 
@@ -95,12 +84,6 @@ export const activatePlanRequestSchema = z.strictObject({
     .describe("Mensal ou anual (10% de desconto); sem o campo, mensal"),
 });
 export type ActivatePlanRequest = z.output<typeof activatePlanRequestSchema>;
-
-/** Body de `PUT /v1/me/plan/assistants`: a escolha inteira, na ordem de preferência. */
-export const chooseAssistantsRequestSchema = z.strictObject({
-  assistants: z.array(z.enum(SPECIALIST_IDS)).max(SPECIALIST_IDS.length),
-});
-export type ChooseAssistantsRequest = z.output<typeof chooseAssistantsRequestSchema>;
 
 /** Body de `PUT /v1/me/plan/billing-period`: trocar entre mensal e anual. */
 export const changeBillingPeriodRequestSchema = z.strictObject({

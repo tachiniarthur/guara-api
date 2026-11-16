@@ -32,7 +32,7 @@ describe("onboarding e perfil de investidor (e2e)", () => {
   const answers = (index: number) =>
     Object.fromEntries(Q.questions.map((q) => [q.id, q.options[index]!.id]));
 
-  it("onboarding: começa pendente, pula bancos e conclui assistentes", async () => {
+  it("onboarding: começa pendente, pula bancos e conclui canais de aviso", async () => {
     const api = await as(await users.create());
 
     const initial = await api.get("/v1/onboarding").expect(200);
@@ -50,12 +50,12 @@ describe("onboarding e perfil de investidor (e2e)", () => {
 
     await api.patch("/v1/onboarding/steps/bank_connection", { status: "skipped" }).expect(200);
     const after = await api
-      .patch("/v1/onboarding/steps/assistants_and_channels", { status: "completed" })
+      .patch("/v1/onboarding/steps/notification_channels", { status: "completed" })
       .expect(200);
     expect(after.body.steps).toEqual([
       { step: "bank_connection", status: "skipped", updatedAt: expect.any(String) },
       { step: "investor_profile", status: "pending", updatedAt: null },
-      { step: "assistants_and_channels", status: "completed", updatedAt: expect.any(String) },
+      { step: "notification_channels", status: "completed", updatedAt: expect.any(String) },
     ]);
 
     await api.patch("/v1/onboarding/steps/inexistente", { status: "skipped" }).expect(422);

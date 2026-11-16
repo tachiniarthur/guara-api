@@ -5,7 +5,7 @@ import { money, pct } from "@/shared/ai";
 import { alertStatusSchema } from "@/shared/schemas";
 import { PriceAlertsService } from "./price-alerts.service";
 
-/** Tools de alertas de preço para os assistentes (só leitura). */
+/** Tools de alertas de preço para o Lobo Guará (só leitura). */
 @Injectable()
 export class PriceAlertsAiTools implements OnModuleInit {
   constructor(

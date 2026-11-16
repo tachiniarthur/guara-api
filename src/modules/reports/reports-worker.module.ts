@@ -19,7 +19,7 @@ import { ReportsScheduler } from "./reports.scheduler";
  * Relatórios no worker: o processor da fila `reports` e a limpeza diária. Os relatórios usam os
  * mesmos services da API (gastos, carteira), que leem como o usuário pelo `Database` (com RLS):
  * por isso este módulo abre o `DatabaseModule` no worker, e o `AiModule`, porque os módulos da
- * API registram as tools dos assistentes ao subir.
+ * API registram as tools do Lobo Guará ao subir.
  */
 @Module({
   imports: [

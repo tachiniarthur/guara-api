@@ -1,6 +1,5 @@
 import { ErrorCode } from "@/common/errors";
 import type { Database } from "@/infra/database";
-import type { SpecialistId } from "@/shared/ai";
 import type { PlanId } from "@/shared/plans";
 import { PlanFeature } from "./plan-feature";
 import { PlanLimitsService, checkFeature } from "./plan-limits.service";
@@ -28,8 +27,6 @@ function serviceWith(row: Partial<PlanSubscriptionRow> | null, increment: number
       },
     ),
     increment: jest.fn().mockResolvedValue(increment),
-    listAssistants: jest.fn().mockResolvedValue([]),
-    replaceAssistants: jest.fn().mockResolvedValue(undefined),
   };
   const database = { withUser: (_: string, fn: (tx: unknown) => unknown) => fn({}) };
   const service = new PlanLimitsService(
@@ -109,23 +106,6 @@ describe("PlanLimitsService", () => {
     ).resolves.toBeUndefined();
     await expect(serviceWith({ planId: "basic" }).service.historyStart("u1", NOW)).resolves.toBe(
       "2026-08-01",
-    );
-  });
-
-  it("escolha de assistentes: no máximo o do plano, a Capivara conta", async () => {
-    const { service, repository } = serviceWith({ planId: "basic" });
-    await service.chooseSpecialists("u1", ["onca", "pacu"]);
-    expect(repository.replaceAssistants).toHaveBeenCalledWith({}, "u1", ["onca", "pacu"]);
-    await expect(
-      service.chooseSpecialists("u1", ["onca", "pacu", "tamandua"]),
-    ).rejects.toMatchObject({ details: { feature: "assistants", limit: 2 } });
-    // A Capivara agora é escolhida como os outros; id desconhecido é recusado.
-    await service.chooseSpecialists("u1", ["capivara", "onca"]);
-    expect(repository.replaceAssistants).toHaveBeenLastCalledWith({}, "u1", ["capivara", "onca"]);
-    await expect(service.chooseSpecialists("u1", ["jacare" as SpecialistId])).rejects.toMatchObject(
-      {
-        code: ErrorCode.VALIDATION_ERROR,
-      },
     );
   });
 

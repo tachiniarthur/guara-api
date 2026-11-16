@@ -1,14 +1,12 @@
-import type { AssistantId } from "@/shared/ai";
 import type { Random } from "./random";
 
 /*
- * Conversas de exemplo com os assistentes. As respostas são qualitativas (sem números que
+ * Conversas de exemplo com o Lobo Guará. As respostas são qualitativas (sem números que
  * possam contradizer os dados semeados); quem quiser os números pergunta no chat de verdade.
  */
 
 export interface DemoMessage {
   role: "user" | "assistant";
-  assistant: AssistantId | null;
   text: string;
 }
 
@@ -23,16 +21,14 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Para onde foi o dinheiro do mês",
     messages: [
-      { role: "user", assistant: null, text: "Onde eu mais gastei este mês?" },
+      { role: "user", text: "Onde eu mais gastei este mês?" },
       {
         role: "assistant",
-        assistant: "tamandua",
         text: "Alimentação lidera, puxada por restaurantes e delivery. Transporte vem logo atrás, quase tudo em corridas de app. Quer que eu monte um teto para alimentação?",
       },
-      { role: "user", assistant: null, text: "Quero sim, mas com folga." },
+      { role: "user", text: "Quero sim, mas com folga." },
       {
         role: "assistant",
-        assistant: "tamandua",
         text: "Combinado: sugiro um teto um pouco acima da sua média dos últimos 3 meses. Eu aviso quando chegar perto.",
       },
     ],
@@ -40,10 +36,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Rebalancear a carteira",
     messages: [
-      { role: "user", assistant: null, text: "Minha carteira está de acordo com meu perfil?" },
+      { role: "user", text: "Minha carteira está de acordo com meu perfil?" },
       {
         role: "assistant",
-        assistant: "pacu",
         text: "Está perto. A renda fixa está um pouco acima do alvo do seu perfil e a renda variável um pouco abaixo. Não precisa vender nada: dá para ajustar direcionando os próximos aportes.",
       },
     ],
@@ -51,10 +46,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Quanto sobra para viajar?",
     messages: [
-      { role: "user", assistant: null, text: "Consigo juntar para a viagem até a data da meta?" },
+      { role: "user", text: "Consigo juntar para a viagem até a data da meta?" },
       {
         role: "assistant",
-        assistant: "onca",
         text: "No ritmo atual, chega perto, mas fica um pouco curto. Aumentando um pouco o aporte mensal, você fecha a meta no prazo. Quer simular?",
       },
     ],
@@ -62,10 +56,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Compra de madrugada",
     messages: [
-      { role: "user", assistant: null, text: "Que compra é essa de madrugada no cartão?" },
+      { role: "user", text: "Que compra é essa de madrugada no cartão?" },
       {
         role: "assistant",
-        assistant: "quero_quero",
         text: 'Foi uma compra online fora do seu horário de costume e com valor bem acima da sua média. Se não reconhece, marque como "não reconheço" e fale com o banco pelo app dele.',
       },
     ],
@@ -73,10 +66,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Alerta da ação",
     messages: [
-      { role: "user", assistant: null, text: "Me avisa se a ação cair mais?" },
+      { role: "user", text: "Me avisa se a ação cair mais?" },
       {
         role: "assistant",
-        assistant: "caramelo",
         text: "Criei o alerta: aviso por notificação e e-mail quando a cotação chegar no alvo. Cada alerta dispara uma vez só.",
       },
     ],
@@ -84,10 +76,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Aposentadoria",
     messages: [
-      { role: "user", assistant: null, text: "Quanto preciso guardar por mês para me aposentar?" },
+      { role: "user", text: "Quanto preciso guardar por mês para me aposentar?" },
       {
         role: "assistant",
-        assistant: "pacu",
         text: "Depende da renda que você quer e da idade. Usei sua carteira atual como ponto de partida e as taxas de referência de hoje; a simulação ficou salva no simulador.",
       },
     ],
@@ -95,10 +86,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Dúvida sobre CDB",
     messages: [
-      { role: "user", assistant: null, text: "CDB tem garantia?" },
+      { role: "user", text: "CDB tem garantia?" },
       {
         role: "assistant",
-        assistant: "capivara",
         text: "Tem: o FGC garante até um limite por CPF e por instituição. Vale olhar também o prazo de resgate antes de aplicar.",
       },
     ],
@@ -106,10 +96,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   {
     title: "Assinaturas que subiram",
     messages: [
-      { role: "user", assistant: null, text: "Alguma assinatura ficou mais cara?" },
+      { role: "user", text: "Alguma assinatura ficou mais cara?" },
       {
         role: "assistant",
-        assistant: "tamandua",
         text: "Sim, uma delas subiu nos últimos meses. As outras seguem com o mesmo valor. Quer ver a lista completa em Assinaturas?",
       },
     ],

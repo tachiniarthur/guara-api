@@ -3,12 +3,10 @@
  * `PLAN_LIMIT_REACHED` e o front decide o texto e a oferta de troca de plano por ele.
  */
 export const PlanFeature = {
-  /** O chat com os assistentes (todos os planos têm). */
+  /** O chat com o Lobo Guará (todos os planos têm). */
   AI_ASSISTANT: "ai_assistant",
   /** Perguntas ao chat no mês. */
   AI_QUESTIONS: "ai_questions",
-  /** Assistentes especializados escolhidos, além da Capivara. */
-  ASSISTANTS: "assistants",
   OPEN_FINANCE_CONNECTIONS: "open_finance_connections",
   BUDGETS: "budgets",
   PRICE_ALERTS: "price_alerts",

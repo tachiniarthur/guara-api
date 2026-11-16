@@ -4,7 +4,7 @@ import { ToolRegistry, defineTool } from "@/modules/ai";
 import { brl, pct } from "@/shared/ai";
 import { MarketService } from "./market.service";
 
-/** Tools de mercado para os assistentes: cotação de tickers da B3. */
+/** Tools de mercado para o Lobo Guará: cotação de tickers da B3. */
 @Injectable()
 export class MarketAiTools implements OnModuleInit {
   constructor(

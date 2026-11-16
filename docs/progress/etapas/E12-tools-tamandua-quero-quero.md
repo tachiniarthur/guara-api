@@ -10,6 +10,12 @@
 <!-- Status: não iniciada | em andamento | em revisão (PR aberto) | concluída. Só o responsável
 edita este arquivo. Ao concluir, preencha as seções abaixo e o PR da etapa leva junto. -->
 
+> **Assistente único (16/11/2026):** a turma de assistentes saiu. O chat é só o **Lobo Guará**,
+> com todas as tools; não há escolha de assistentes no plano (`plan_assistants`,
+> `PUT /v1/me/plan/assistants`, `limits.specialists` e `assistants` do `GET /v1/me/plan`
+> foram removidos), nem `@menção`, nem `call_assistant` (migração `0040_single_assistant`).
+> O texto abaixo é o registro da época.
+
 ## Entregue
 
 - Tools (uma por módulo, `<módulo>.ai-tools.ts`, entrada em zod, dinheiro e porcentagem já

@@ -4,9 +4,9 @@ import { AppConfig } from "@/config";
 import { type FetchFn, HTTP_FETCH } from "../http";
 
 /**
- * Anthropic (Claude) para os assistentes, pelo SDK oficial (`@anthropic-ai/sdk`). Os tipos do
- * SDK são reexportados com nomes `Llm*`, para os módulos não importarem o SDK direto. Os
- * modelos vêm de configuração (`AI_ROUTER_MODEL`, `AI_ASSISTANT_MODEL`), nunca do código.
+ * Anthropic (Claude) para o chat do Lobo Guará, pelo SDK oficial (`@anthropic-ai/sdk`). Os tipos
+ * do SDK são reexportados com nomes `Llm*`, para os módulos não importarem o SDK direto. O modelo
+ * vem de configuração (`AI_ASSISTANT_MODEL`), nunca do código.
  */
 
 export type LlmRequest = Anthropic.MessageStreamParams;
@@ -36,7 +36,7 @@ export abstract class AnthropicClient {
   abstract stream(request: LlmRequest, options?: LlmStreamOptions): LlmStream;
 }
 
-/** Sem `ANTHROPIC_API_KEY` (dev): os assistentes respondem que estão indisponíveis. */
+/** Sem `ANTHROPIC_API_KEY` (dev): o Guará responde que está indisponível. */
 export class AnthropicNotConfiguredError extends Error {
   constructor() {
     super("ANTHROPIC_API_KEY não configurada");

@@ -4,7 +4,7 @@ import { ToolRegistry, defineTool } from "@/modules/ai";
 import { brl, pct } from "@/shared/ai";
 import { GoalsService } from "./goals.service";
 
-/** Tools de metas para os assistentes (só leitura). */
+/** Tools de metas para o Lobo Guará (só leitura). */
 @Injectable()
 export class GoalsAiTools implements OnModuleInit {
   constructor(

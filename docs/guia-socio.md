@@ -12,7 +12,7 @@ inteiro uma vez; depois, use as seções 6 e 8 no dia a dia.
 ## 1. Visão geral
 
 O **Guará** é um app de finanças pessoais para o Brasil: contas e cartões pelo Open Finance,
-gastos, orçamento, investimentos, metas, simulador e uma equipe de assistentes de IA. Tem um
+gastos, orçamento, investimentos, metas, simulador e um assistente de IA, o Lobo Guará. Tem um
 front web (Next.js) e um mobile (Expo).
 
 A **guara-api** é o único back-end. Os fronts só falam com ela (e com o Supabase Auth para o
@@ -26,7 +26,7 @@ Arquitetura em poucas linhas:
   e **worker** (`src/worker.ts`, jobs das filas).
 - Um módulo por domínio em `src/modules/<domínio>`: controller (só HTTP), service (regra, o
   único export), repository (SQL sempre filtrado por `userId`), processor (jobs) e
-  `ai-tools` (tools dos assistentes).
+  `ai-tools` (tools do Lobo Guará).
 - `src/shared/` é TypeScript puro (contas, schemas zod, textos); `src/integrations/` tem os
   clients dos serviços externos; `src/infra/` tem banco, cache, filas e logger.
 - O banco só é acessado pela API, com o papel `guara_api` e RLS em toda tabela; a Data API do
@@ -36,17 +36,17 @@ Detalhes em [`docs/architecture.md`](architecture.md).
 
 ## 2. O que já foi feito
 
-| Fase                    | O quê                                                                                                                                   | Onde olhar                                                          |
-| ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
-| Base                    | Bootstrap, auth por JWKS, erros, paginação, filas, cache, idempotência, logger                                                          | `src/common`, `src/infra`, `src/config`                             |
-| 1. Perfil e conta       | `/v1/me`, aparelhos, preferências de notificação, onboarding, perfil de investidor (questionário provisório)                            | `modules/users`, `onboarding`, `investor-profile`, `notifications`  |
-| 2. Mercado              | Brapi (catálogo, cotação, histórico, página do ativo com métricas), CDI/Selic/IPCA pela Brapi (`/v2/macro`), cache por pregão           | `modules/market`, `integrations/brapi`, `shared/finance`            |
-| 3. Notificações         | Inbox, `notify()`, entrega por push (Expo) e e-mail (Resend) num job, idempotência, textos num lugar só                                 | `modules/notifications`, `shared/notifications/templates.ts`        |
-| 4. Investimentos e bens | Posições manuais, aportes e resgates, resumo, evolução × CDI, alocação × alvo, foto diária; imóveis e veículos com valor manual         | `modules/investments`, `modules/belongings`, `shared/portfolio`     |
-| 5. Alertas de preço     | Alertas de compra/venda, checagem depois de cada atualização de cotação, disparo + notificação                                          | `modules/price-alerts`, `shared/price-alerts`                       |
-| Correção                | Banco só pela API (papel `guara_api`, Data API fechada, teste de saúde do schema)                                                       | migração `0009_api_role`, `test/schema-health.e2e-spec.ts`          |
-| 6. Simulador e metas    | Aposentadoria, objetivo e cortar um gasto; premissas pelas taxas de referência e por prazo; metas com progresso manual ou por posições  | `modules/simulations`, `modules/goals`, `shared/simulations`        |
-| 7. Chat e assistentes   | Conversas por SSE, Capivara (encaminha) + Pacu, Caramelo e Onça com tools, travas de custo, uso e custo por chamada, busca em português | `modules/chat`, `modules/ai`, `integrations/anthropic`, `shared/ai` |
+| Fase                    | O quê                                                                                                                                  | Onde olhar                                                          |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------- |
+| Base                    | Bootstrap, auth por JWKS, erros, paginação, filas, cache, idempotência, logger                                                         | `src/common`, `src/infra`, `src/config`                             |
+| 1. Perfil e conta       | `/v1/me`, aparelhos, preferências de notificação, onboarding, perfil de investidor (questionário provisório)                           | `modules/users`, `onboarding`, `investor-profile`, `notifications`  |
+| 2. Mercado              | Brapi (catálogo, cotação, histórico, página do ativo com métricas), CDI/Selic/IPCA pela Brapi (`/v2/macro`), cache por pregão          | `modules/market`, `integrations/brapi`, `shared/finance`            |
+| 3. Notificações         | Inbox, `notify()`, entrega por push (Expo) e e-mail (Resend) num job, idempotência, textos num lugar só                                | `modules/notifications`, `shared/notifications/templates.ts`        |
+| 4. Investimentos e bens | Posições manuais, aportes e resgates, resumo, evolução × CDI, alocação × alvo, foto diária; imóveis e veículos com valor manual        | `modules/investments`, `modules/belongings`, `shared/portfolio`     |
+| 5. Alertas de preço     | Alertas de compra/venda, checagem depois de cada atualização de cotação, disparo + notificação                                         | `modules/price-alerts`, `shared/price-alerts`                       |
+| Correção                | Banco só pela API (papel `guara_api`, Data API fechada, teste de saúde do schema)                                                      | migração `0009_api_role`, `test/schema-health.e2e-spec.ts`          |
+| 6. Simulador e metas    | Aposentadoria, objetivo e cortar um gasto; premissas pelas taxas de referência e por prazo; metas com progresso manual ou por posições | `modules/simulations`, `modules/goals`, `shared/simulations`        |
+| 7. Chat e assistentes   | Conversas por SSE, travas de custo, uso e custo por chamada, busca em português; desde 16/11/2026 um assistente só, o Lobo Guará       | `modules/chat`, `modules/ai`, `integrations/anthropic`, `shared/ai` |
 
 O registro completo de cada fase (o que foi entregue, decisões e provisórios) está em
 [`docs/progress/fases/`](progress/fases/).
@@ -492,6 +492,9 @@ Faça a etapa E09 conforme a seção 8 do guia, na branch feat/api-anomalies, em
 
 **Tools do Tamanduá e do Quero-quero** (M, `feat/api-ai-spending`)
 
+> Registro da época: desde 16/11/2026 esses assistentes não existem mais. As tools ficaram e
+> são todas do Lobo Guará (`modules/ai/guara.ts`).
+
 - **Objetivo**: ligar os dois assistentes que hoje respondem "ainda não disponível".
 - **Escopo e regras**:
   - Tamanduá (gastos e orçamento): `get_spending_summary` (E06), `list_budgets` (E08),
@@ -695,7 +698,7 @@ Decisões em aberto (do Tachini, como dono do produto):
 - **Banco remoto**: projeto novo só para a API ou zerar o `GuaraDados` depois de confirmar que
   ele pode ser descartado (`docs/progress/deploy.md`).
 - **Planos**: quais existem, o que cada um libera (`PlanFeature`), os limites (alertas ativos,
-  teto diário dos assistentes, conexões) e o meio de pagamento. Hoje o `PlanLimitsService`
+  teto diário do chat, conexões) e o meio de pagamento. Hoje o `PlanLimitsService`
   libera tudo.
 - **Plano da Brapi** para produção e **remetente de e-mail** verificado no Resend.
 - **Malvo**: contrato, sandbox e preço por conexão.
@@ -710,7 +713,6 @@ Provisórios já no código, para revisar (detalhes no registro de cada fase):
 - Simulador: renda até os 90 anos, CDI até 5 anos e 4% reais acima disso, `stale` em 48 h,
   imposto e taxas fora da conta, textos e `disclaimer`. Metas: progresso manual ou por
   posições.
-- Assistentes: prompts e personalidades, modelos (Haiku 5.5 na Capivara, Sonnet 5.5 nos
-  especialistas), travas (tokens por resposta, 8 rodadas, 60 s, 300 mil tokens por dia,
+- Chat do Lobo Guará: prompt, modelo (Sonnet 5.5), travas (tokens por resposta, 8 rodadas, 60 s, 300 mil tokens por dia,
   histórico de 8 mil tokens), tabela de preços e textos dos avisos.
 - Tudo o que as etapas novas marcarem como provisório, no arquivo de cada etapa.

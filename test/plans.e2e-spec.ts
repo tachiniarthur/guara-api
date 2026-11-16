@@ -75,7 +75,6 @@ describe("planos e limites (e2e)", () => {
       plan: null,
       subscription: null,
       usage: null,
-      assistants: null,
     });
 
     // Período vencido é o mesmo que não ter plano.
@@ -88,7 +87,7 @@ describe("planos e limites (e2e)", () => {
     await api.get("/v1/budgets").expect(402);
   });
 
-  it("Básico: tetos, metas, página do ativo, exportação, simulação e assistentes no limite", async () => {
+  it("Básico: tetos, metas, página do ativo, exportação e simulação no limite", async () => {
     const userId = await users.create({ plan: "basic" });
     const api = await as(userId);
 
@@ -118,12 +117,11 @@ describe("planos e limites (e2e)", () => {
     // Entrada inválida não gasta a simulação do mês (e aqui nem chega ao limite).
     await api.post("/v1/simulations/run", { kind: "goal", input: {} }).expect(422);
 
-    await api
-      .put("/v1/me/plan/assistants", { assistants: ["onca", "pacu", "tamandua"] })
-      .expect(403);
-    await api.put("/v1/me/plan/assistants", { assistants: ["jacare"] }).expect(422);
-    const mine = await api.put("/v1/me/plan/assistants", { assistants: ["onca", "pacu"] });
-    expect(mine.status).toBe(200);
+    // A escolha de assistentes saiu do plano: o chat é só o Lobo Guará.
+    await api.put("/v1/me/plan/assistants", { assistants: ["guara"] }).expect(404);
+    const mine = await api.get("/v1/me/plan").expect(200);
+    expect(mine.body).not.toHaveProperty("assistants");
+    expect(mine.body.plan.limits).not.toHaveProperty("specialists");
     expect(mine.body).toMatchObject({
       plan: { id: "basic" },
       subscription: { status: "active", currentPeriodEnd: null },
@@ -132,19 +130,13 @@ describe("planos e limites (e2e)", () => {
         aiQuestions: { used: 0, limit: 20 },
         simulationRuns: { used: 1, limit: 1 },
       },
-      assistants: { chosen: ["onca", "pacu"], active: ["onca", "pacu"], limit: 2 },
     });
 
-    // Plano maior: os mesmos recursos liberam; a escolha continua guardada.
+    // Plano maior: os mesmos recursos liberam.
     await users.setPlan(userId, "pro");
     await api.post("/v1/budgets", { categoryId: "leisure", limitCents: 50_000 }).expect(201);
     await api.get("/v1/goals").expect(200);
     await api.post("/v1/simulations/run", goalRun).expect(200);
-    expect((await api.get("/v1/me/plan").expect(200)).body.assistants).toMatchObject({
-      chosen: ["onca", "pacu"],
-      limit: null,
-    });
-    expect((await api.get("/v1/me/plan").expect(200)).body.assistants.active).toHaveLength(6);
   });
 
   it("histórico: Básico só o mês atual no relatório e 3 meses de lançamentos; Plus 12", async () => {

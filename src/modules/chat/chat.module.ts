@@ -1,16 +1,16 @@
 import { Module } from "@nestjs/common";
-import { AssistantRunner } from "./assistant-runner";
+import { ChatRunner } from "./chat-runner";
 import { ChatController } from "./chat.controller";
 import { ChatRepository } from "./chat.repository";
 import { ChatService } from "./chat.service";
 
 /**
- * Chat do Guará (que encaminha) com os seis assistentes (Capivara, Pacu, Caramelo, Onça, Tamanduá e
- * Quero-quero). As tools vêm do `ToolRegistry`, registradas por cada módulo de domínio.
+ * Chat com o Lobo Guará, o único assistente. As tools vêm do `ToolRegistry`, registradas por cada
+ * módulo de domínio.
  */
 @Module({
   controllers: [ChatController],
-  providers: [ChatService, ChatRepository, AssistantRunner],
+  providers: [ChatService, ChatRepository, ChatRunner],
   exports: [ChatService],
 })
 export class ChatModule {}

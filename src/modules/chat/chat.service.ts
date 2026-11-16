@@ -6,11 +6,9 @@ import { decodeCursor, toCursorPage } from "@/common/http";
 import { AppConfig } from "@/config";
 import { CacheService } from "@/infra/cache";
 import { Database } from "@/infra/database";
-import { ASSISTANTS } from "@/modules/ai";
-import { type HistoryMessage, ROUTER_ID, historyWindow, mentionedAssistant } from "@/shared/ai";
+import { type HistoryMessage, historyWindow } from "@/shared/ai";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import type {
-  AssistantListResponse,
   ChatMessage,
   ChatMessageListResponse,
   ChatSearchQuery,
@@ -22,7 +20,7 @@ import type {
   CursorPaginationQuery,
   SendChatMessageRequest,
 } from "@/shared/schemas";
-import { AssistantRunner, type ChatSink, type RunInput } from "./assistant-runner";
+import { ChatRunner, type ChatSink, type RunInput } from "./chat-runner";
 import { ChatRepository } from "./chat.repository";
 import { toChatMessage, toConversation } from "./chat.views";
 
@@ -58,31 +56,17 @@ function titleFrom(content: string): string {
   return `${(space > 20 ? cut.slice(0, space) : cut).trimEnd()}…`;
 }
 
-/** Conversas com os assistentes, histórico, busca e uso do dia. */
+/** Conversas com o Lobo Guará, histórico, busca e uso do dia. */
 @Injectable()
 export class ChatService {
   constructor(
     private readonly database: Database,
     private readonly repository: ChatRepository,
-    private readonly runner: AssistantRunner,
+    private readonly runner: ChatRunner,
     private readonly config: AppConfig,
     private readonly cache: CacheService,
     private readonly plans: PlanLimitsService,
   ) {}
-
-  assistants(): AssistantListResponse {
-    return {
-      // O chat do Guará encaminha; a lista é dos assistentes que a pessoa escolhe e chama.
-      data: Object.values(ASSISTANTS)
-        .filter((assistant) => assistant.tier !== "router")
-        .map((assistant) => ({
-          id: assistant.id,
-          name: assistant.name,
-          role: assistant.role,
-          available: assistant.unavailable === null,
-        })),
-    };
-  }
 
   async createConversation(userId: string, body: CreateConversationRequest): Promise<Conversation> {
     const row = await this.database.withUser(userId, (tx) =>
@@ -152,7 +136,6 @@ export class ChatService {
       data: hits.map((hit) => ({
         ...hit,
         role: hit.role as "user" | "assistant",
-        assistant: hit.assistant as ChatSearchResponse["data"][number]["assistant"],
         createdAt: hit.createdAt.toISOString(),
       })),
     };
@@ -238,18 +221,12 @@ export class ChatService {
     if (used >= this.config.get("AI_DAILY_TOKEN_LIMIT")) {
       throw new AppException(ErrorCode.AI_USAGE_LIMIT_REACHED);
     }
-    const specialists = await this.plans.activeSpecialists(userId, now);
-    // Assistente fora do plano: o chat do Guará atende, de forma mais simples.
-    const asked = body.assistant ?? mentionedAssistant(body.content) ?? ROUTER_ID;
-    const target = asked === ROUTER_ID || specialists.includes(asked) ? asked : ROUTER_ID;
     // Conta a pergunta do mês (no limite: 403 PLAN_LIMIT_REACHED, sem gravar a mensagem).
     const questions = await this.plans.consume(userId, PlanFeature.AI_QUESTIONS, now);
 
     const { userMessage, recent } = await this.database.withUser(userId, async (tx) => {
       const row = await this.repository.insertMessage(tx, userId, conversationId, {
         role: "user",
-        assistant: null,
-        calledBy: null,
         blocks: [{ type: "text", text: body.content }],
         contentText: body.content,
         status: "complete",
@@ -279,8 +256,6 @@ export class ChatService {
       run: {
         userId,
         conversationId,
-        target,
-        specialists,
         history: history.map((message) => ({ role: message.role, content: message.text })),
         now,
       },

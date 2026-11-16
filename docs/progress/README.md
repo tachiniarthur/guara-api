@@ -23,6 +23,10 @@ sua etapa em [`etapas/`](etapas/).
 - Fases 1 a 7 concluídas e na `main` (perfil, mercado, notificações, investimentos e bens,
   alertas, simulador e metas, chat e assistentes, com o teste real da Anthropic feito em
   2026-10-23).
+- **Assistente único (16/11/2026)**: o chat passou a ser só o Lobo Guará, sem a turma de
+  assistentes, sem escolha no plano e sem `@menção` (migração `0040_single_assistant`; veja
+  "Chat (Lobo Guará)" no [`architecture.md`](../architecture.md)). Os registros das fases e da
+  E12/E18 descrevem o desenho antigo.
 - **Banco remoto ainda não definido**: veja [`deploy.md`](deploy.md). Ninguém cria tabela direto
   no Supabase; todo schema sai das migrações do drizzle-kit, pelo `guara-api`.
 - Daqui em diante a API é feita por duas pessoas (Tachini e Gabriel), cada uma com o próprio

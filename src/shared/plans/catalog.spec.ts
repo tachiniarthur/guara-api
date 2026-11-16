@@ -4,7 +4,6 @@ import {
   PLANS,
   annualFromMonthly,
   planPricing,
-  activeSpecialists,
   blockedMonthReason,
   historyStartMonth,
 } from "./catalog";
@@ -77,17 +76,5 @@ describe("catálogo de planos", () => {
     expect(blockedMonthReason(PLANS.pro.limits, "2019-01", "2026-10")).toBeNull();
     // Mês futuro não é bloqueado pelo plano (vem vazio).
     expect(blockedMonthReason(PLANS.basic.limits, "2026-11", "2026-10")).toBeNull();
-  });
-
-  it("assistentes (a Capivara conta): os primeiros escolhidos até o limite; sem limite, todos", () => {
-    expect(activeSpecialists(PLANS.basic.limits, ["onca", "pacu", "tamandua"])).toEqual([
-      "onca",
-      "pacu",
-    ]);
-    expect(activeSpecialists(PLANS.basic.limits, ["capivara", "onca", "onca"])).toEqual([
-      "capivara",
-      "onca",
-    ]);
-    expect(activeSpecialists(PLANS.pro.limits, [])).toHaveLength(6);
   });
 });

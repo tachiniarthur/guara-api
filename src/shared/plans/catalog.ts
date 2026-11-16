@@ -1,5 +1,4 @@
 import { addMonthsToDayKey } from "../dates";
-import { SPECIALIST_IDS, type SpecialistId } from "../ai/assistants";
 
 /**
  * Planos do Guará (decisão de produto de 27/10/2026, E18; preços, anual com 10% e limites do Plus
@@ -27,11 +26,6 @@ export type SupportChannel = (typeof SUPPORT_CHANNELS)[number];
 export interface PlanLimits {
   /** Conexões com bancos pela Malvo (cada uma é um consentimento pago). */
   bankConnections: number;
-  /**
-   * Assistentes à escolha, contando a Capivara (dúvidas gerais, decisão de 27/10/2026); `null` =
-   * todos. Os números ainda são PROVISÓRIOS.
-   */
-  specialists: number | null;
   /** Perguntas ao chat no mês (recomeça no dia 1). */
   aiQuestionsPerMonth: number;
   budgets: number | null;
@@ -73,7 +67,6 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     support: ["email"],
     limits: {
       bankConnections: 1,
-      specialists: 2,
       aiQuestionsPerMonth: 20,
       budgets: 2,
       priceAlerts: 2,
@@ -94,7 +87,6 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     support: ["email"],
     limits: {
       bankConnections: 4,
-      specialists: 5,
       aiQuestionsPerMonth: 40,
       budgets: 6,
       priceAlerts: 6,
@@ -115,7 +107,6 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     support: ["email", "whatsapp"],
     limits: {
       bankConnections: 6,
-      specialists: null,
       aiQuestionsPerMonth: 70,
       budgets: null,
       priceAlerts: null,
@@ -136,7 +127,6 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
     support: ["email", "whatsapp", "advisor"],
     limits: {
       bankConnections: 10,
-      specialists: null,
       // A definir antes do lançamento do plano; igual ao Pro até lá.
       aiQuestionsPerMonth: 70,
       budgets: null,
@@ -175,17 +165,6 @@ export function blockedMonthReason(
   if (!limits.fullReports) return "reports";
   const start = historyStartMonth(limits, currentMonth);
   return start !== null && month < start ? "history" : null;
-}
-
-/**
- * Os assistentes do usuário (a Capivara conta): todos, se o plano não limita; senão os
- * escolhidos (na ordem em que foram escolhidos), até o limite do plano. Escolhas além do limite (depois
- * de mudar para um plano menor) ficam guardadas, mas não valem.
- */
-export function activeSpecialists(limits: PlanLimits, chosen: SpecialistId[]): SpecialistId[] {
-  if (limits.specialists === null) return [...SPECIALIST_IDS];
-  const valid = chosen.filter((id) => (SPECIALIST_IDS as readonly string[]).includes(id));
-  return [...new Set(valid)].slice(0, limits.specialists);
 }
 
 /** Preço anual pela regra: mensal × 12 × (100 − desconto) / 100, em centavos inteiros. */

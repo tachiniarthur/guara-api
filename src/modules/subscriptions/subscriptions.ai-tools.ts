@@ -5,7 +5,7 @@ import { brl, pct } from "@/shared/ai";
 import { subscriptionStatusSchema } from "@/shared/schemas";
 import { SubscriptionsService } from "./subscriptions.service";
 
-/** Tools de assinaturas para os assistentes (só leitura). */
+/** Tools de assinaturas para o Lobo Guará (só leitura). */
 @Injectable()
 export class SubscriptionsAiTools implements OnModuleInit {
   constructor(

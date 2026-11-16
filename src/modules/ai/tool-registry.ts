@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { z } from "zod";
 import type { LlmTool } from "@/integrations";
-import type { AgentTool, AgentToolContext } from "./agent-tool";
+import type { AiTool, AiToolContext } from "./ai-tool";
 
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
@@ -13,14 +13,14 @@ export class ToolRegistryError extends Error {
 }
 
 /**
- * Registro das tools dos assistentes. Cada módulo registra as suas (`<módulo>.ai-tools.ts`) na
- * subida; o chat pede as definições de cada assistente e executa as chamadas do modelo.
+ * Registro das tools do assistente. Cada módulo registra as suas (`<módulo>.ai-tools.ts`) na
+ * subida; o chat pede as definições e executa as chamadas do modelo.
  */
 @Injectable()
 export class ToolRegistry {
-  private readonly tools = new Map<string, AgentTool>();
+  private readonly tools = new Map<string, AiTool>();
 
-  register(tool: AgentTool): void {
+  register(tool: AiTool): void {
     if (!TOOL_NAME.test(tool.name)) {
       throw new ToolRegistryError(`nome de tool inválido: "${tool.name}" (use snake_case)`);
     }
@@ -30,11 +30,11 @@ export class ToolRegistry {
     this.tools.set(tool.name, tool);
   }
 
-  get(name: string): AgentTool | undefined {
+  get(name: string): AiTool | undefined {
     return this.tools.get(name);
   }
 
-  list(): AgentTool[] {
+  list(): AiTool[] {
     return [...this.tools.values()];
   }
 
@@ -60,13 +60,13 @@ export class ToolRegistry {
    * Valida a entrada vinda do modelo com o schema da tool e executa com o contexto da sessão.
    * Entrada inválida lança ZodError (o loop do assistente devolve o erro ao modelo).
    */
-  async execute(name: string, ctx: AgentToolContext, rawInput: unknown): Promise<unknown> {
+  async execute(name: string, ctx: AiToolContext, rawInput: unknown): Promise<unknown> {
     const tool = this.require(name);
     const input: unknown = tool.inputSchema.parse(rawInput);
     return tool.execute(ctx, input);
   }
 
-  private require(name: string): AgentTool {
+  private require(name: string): AiTool {
     const tool = this.tools.get(name);
     if (!tool) throw new ToolRegistryError(`tool desconhecida: "${name}"`);
     return tool;

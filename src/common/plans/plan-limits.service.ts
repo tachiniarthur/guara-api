@@ -1,7 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { Database } from "@/infra/database";
-import { SPECIALIST_IDS, type SpecialistId } from "@/shared/ai";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   type BillingPeriod,
@@ -9,7 +8,6 @@ import {
   type PlanDefinition,
   type PlanId,
   type PlanLimits,
-  activeSpecialists,
   blockedMonthReason,
   historyStartMonth,
 } from "@/shared/plans";
@@ -137,37 +135,6 @@ export class PlanLimitsService {
       simulation_runs: used.get("simulation_runs") ?? 0,
     };
   }
-
-  /** Os especialistas escolhidos (todos guardados, mesmo além do limite do plano atual). */
-  chosenSpecialists(userId: string): Promise<SpecialistId[]> {
-    return this.database.withUser(userId, (tx) => this.repository.listAssistants(tx, userId));
-  }
-
-  /** Os especialistas que atendem o usuário agora. */
-  async activeSpecialists(userId: string, now = new Date()): Promise<SpecialistId[]> {
-    const [limits, chosen] = await Promise.all([
-      this.limits(userId, now),
-      this.chosenSpecialists(userId),
-    ]);
-    return activeSpecialists(limits, chosen);
-  }
-
-  /** Troca a escolha de especialistas. Mais do que o plano permite: PLAN_LIMIT_REACHED. */
-  async chooseSpecialists(userId: string, ids: SpecialistId[]): Promise<void> {
-    const unique = [...new Set(ids)];
-    const unknown = unique.filter((id) => !(SPECIALIST_IDS as readonly string[]).includes(id));
-    if (unknown.length > 0) {
-      const message = "Assistente desconhecido.";
-      throw AppException.validation(message, [{ path: "assistants", code: "custom", message }]);
-    }
-    const { limit } = await this.check(userId, PlanFeature.ASSISTANTS);
-    if (limit !== null && unique.length > limit) {
-      throw AppException.planLimitReached(PlanFeature.ASSISTANTS, limit);
-    }
-    await this.database.withUser(userId, (tx) =>
-      this.repository.replaceAssistants(tx, userId, unique),
-    );
-  }
 }
 
 /** O que o plano libera de cada recurso. */
@@ -176,8 +143,6 @@ export function checkFeature(limits: PlanLimits, feature: PlanFeature): PlanChec
     case PlanFeature.AI_ASSISTANT:
     case PlanFeature.AI_QUESTIONS:
       return { allowed: true, limit: limits.aiQuestionsPerMonth };
-    case PlanFeature.ASSISTANTS:
-      return { allowed: true, limit: limits.specialists };
     case PlanFeature.OPEN_FINANCE_CONNECTIONS:
       return { allowed: true, limit: limits.bankConnections };
     case PlanFeature.BUDGETS:

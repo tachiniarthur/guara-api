@@ -5,7 +5,7 @@ import type { Seeder } from "./seeder";
 const { chatMessages, conversations } = schema;
 
 /**
- * Conversas de exemplo com os assistentes (histórico do chat). Só se o usuário ainda não tem
+ * Conversas de exemplo com o Lobo Guará (histórico do chat). Só se o usuário ainda não tem
  * nenhuma: conversa de verdade nunca é apagada nem misturada.
  */
 export const ChatSeeder: Seeder = {
@@ -35,8 +35,6 @@ export const ChatSeeder: Seeder = {
           userId,
           conversationId: row!.id,
           role: message.role,
-          assistant: message.assistant,
-          calledBy: message.role === "assistant" ? "guara" : null,
           blocks: [{ type: "text", text: message.text }],
           contentText: message.text,
           status: "complete",

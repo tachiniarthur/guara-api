@@ -1,10 +1,9 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
-import type { SpecialistId } from "@/shared/ai";
 import type { BillingPeriod } from "@/shared/plans";
 
-const { planAssistants, planSubscriptions, planUsage } = schema;
+const { planSubscriptions, planUsage } = schema;
 
 export type PlanSubscriptionRow = typeof planSubscriptions.$inferSelect;
 export type PlanCounter = "ai_questions" | "simulation_runs";
@@ -57,27 +56,6 @@ export class PlansRepository {
       .update(planSubscriptions)
       .set("billingPeriod" in change ? { ...change, pendingBillingPeriod: null } : change)
       .where(eq(planSubscriptions.userId, userId));
-  }
-
-  async listAssistants(db: DbExecutor, userId: string): Promise<SpecialistId[]> {
-    const rows = await db
-      .select({ assistant: planAssistants.assistant })
-      .from(planAssistants)
-      .where(eq(planAssistants.userId, userId))
-      .orderBy(asc(planAssistants.createdAt), asc(planAssistants.assistant));
-    return rows.map((row) => row.assistant as SpecialistId);
-  }
-
-  /** Troca a escolha inteira (na ordem dada: a ordem decide quem vale num plano menor). */
-  async replaceAssistants(db: DbExecutor, userId: string, ids: SpecialistId[]): Promise<void> {
-    await db.delete(planAssistants).where(eq(planAssistants.userId, userId));
-    const now = Date.now();
-    if (ids.length > 0) {
-      await db.insert(planAssistants).values(
-        // Um milissegundo entre cada um para a ordem sobreviver ao `order by created_at`.
-        ids.map((assistant, index) => ({ userId, assistant, createdAt: new Date(now + index) })),
-      );
-    }
   }
 
   async usage(db: DbExecutor, userId: string, month: string): Promise<Map<PlanCounter, number>> {
