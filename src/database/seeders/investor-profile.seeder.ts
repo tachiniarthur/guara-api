@@ -8,7 +8,9 @@ const { investorProfileAssessments } = schema;
 /** Perfil de investidor (moderado), só se o usuário ainda não respondeu o questionário. */
 export const InvestorProfileSeeder: Seeder = {
   name: "InvestorProfileSeeder",
-  async run({ db, userId, data: { portfolio }, log }) {
+  async run({ db, userId, persona, data: { portfolio }, log }) {
+    if (persona && persona.portfolio === null)
+      return log("a persona ainda não respondeu o questionário");
     const [current] = await db
       .select({ id: investorProfileAssessments.id })
       .from(investorProfileAssessments)

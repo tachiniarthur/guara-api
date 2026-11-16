@@ -2,9 +2,12 @@ import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import request from "supertest";
 import type { App } from "supertest/types";
+import { createAuthUser, deleteAuthUser, findAuthUserId } from "@/database/seeders/auth-users";
 import { BankingSeeder } from "@/database/seeders/banking.seeder";
+import { findPersona } from "@/database/seeders/data/personas";
 import { runSeeders } from "@/database/seeders/run-seeders";
 import { SeedModule } from "@/database/seeders/seed.module";
+import { ServiceDatabase } from "@/infra/database";
 import { HTTP_FETCH } from "@/integrations";
 import { fixtureFetch } from "./utils/fixture-fetch";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
@@ -104,6 +107,79 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
     await expect(runSeeders(seedApp, { userId, seed: 7 })).rejects.toThrow("--fresh");
     await runSeeders(seedApp, { userId, seed: 7, fresh: true });
     expect(await counts(userId)).toEqual(first);
+  });
+
+  it("personas: o plano e os perfis moldam os dados (Básico vê 3 meses, sem metas)", async () => {
+    const lucas = findPersona("lucas")!;
+    const userId = await users.create({ plan: null });
+    // Sem CPF: ele é único por conta e o banco de teste pode já ter as personas de `db:seed:personas`.
+    await runSeeders(seedApp, { userId, seed: lucas.seed, persona: lucas });
+    const get = await as(userId);
+    expect((await get("/v1/me")).body).toMatchObject({
+      displayName: "Lucas Pereira",
+      phone: lucas.phone,
+      cpfMasked: null,
+    });
+    expect((await get("/v1/me/plan")).body).toMatchObject({
+      plan: { id: "basic" },
+      usage: { aiQuestions: { used: 20 }, simulationRuns: { used: 1 } },
+    });
+    expect((await get("/v1/accounts")).body.data).toHaveLength(2);
+    expect((await get("/v1/budgets")).body.data).toHaveLength(2);
+    expect((await get("/v1/price-alerts")).body.data).toHaveLength(0);
+    expect((await get("/v1/insights/spending/monthly?months=12")).body.months).toHaveLength(3);
+    const onboarding = (await get("/v1/onboarding")).body as { finished: boolean };
+    expect(onboarding.finished).toBe(true);
+    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
+    await request(app.getHttpServer())
+      .get("/v1/goals")
+      .set("Authorization", authorization)
+      .expect(403);
+  });
+
+  it("personas: quem acabou de chegar não tem banco, carteira, perfil nem onboarding", async () => {
+    const tiago = findPersona("tiago")!;
+    const userId = await users.create({ plan: null });
+    await runSeeders(seedApp, { userId, seed: tiago.seed, persona: tiago });
+    const get = await as(userId);
+    expect((await get("/v1/accounts")).body.data).toHaveLength(0);
+    expect((await get("/v1/investments/positions")).body.data).toHaveLength(0);
+    expect((await get("/v1/chat/conversations")).body.data).toHaveLength(0);
+    expect((await get("/v1/onboarding")).body.finished).toBe(false);
+    expect((await get("/v1/me/plan")).body.plan.id).toBe("basic");
+  });
+
+  it("personas: dois anos de histórico no Pro, com a mesma semente dando o mesmo conjunto", async () => {
+    const marina = findPersona("marina")!;
+    const first = await users.create({ plan: null });
+    await runSeeders(seedApp, { userId: first, seed: marina.seed, persona: marina });
+    const second = await users.create({ plan: null });
+    await runSeeders(seedApp, { userId: second, seed: marina.seed, persona: marina });
+    const a = await as(first);
+    const monthly = (await a("/v1/insights/spending/monthly?months=24")).body.months as unknown[];
+    expect(monthly.length).toBe(24);
+    expect(await counts(first)).toEqual(await counts(second));
+    const total = async (userId: string) =>
+      (
+        await users.sql<{ n: number }[]>`
+        select count(*)::int as n from public.transactions where user_id = ${userId}
+      `
+      )[0]!.n;
+    expect(await total(first)).toBe(await total(second));
+    expect(await total(first)).toBeGreaterThan(1_000);
+  });
+
+  it("contas por SQL: criar, achar e apagar (a cascata leva o perfil junto)", async () => {
+    const db = seedApp.get(ServiceDatabase).db;
+    const email = `seed-sql-${Date.now()}@guara.test`;
+    const id = await createAuthUser(db, { email, password: "guara-dev-123", name: "Conta SQL" });
+    expect(await findAuthUserId(db, email)).toBe(id);
+    await users.sql`insert into public.profiles (user_id, display_name) values (${id}, 'Conta SQL')`;
+    expect(await deleteAuthUser(db, email)).toBe(true);
+    expect(await findAuthUserId(db, email)).toBeNull();
+    const [row] = await users.sql`select 1 from public.profiles where user_id = ${id}`;
+    expect(row).toBeUndefined();
+    expect(await deleteAuthUser(db, email)).toBe(false);
   });
 
   it("--class: só o seeder pedido", async () => {

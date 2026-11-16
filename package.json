@@ -36,7 +36,8 @@
     "db:studio": "drizzle-kit studio",
     "supabase": "supabase",
     "db:seed": "nest build && node dist/scripts/seed.js",
-    "db:seed:dev": "nest build && node dist/scripts/seed.js --email=dev@guara.local"
+    "db:seed:dev": "nest build && node dist/scripts/seed.js --email=dev@guara.local",
+    "db:seed:personas": "nest build && node dist/scripts/seed-personas.js"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^0.137.0",

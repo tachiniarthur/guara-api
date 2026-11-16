@@ -46,12 +46,14 @@ export const InvestmentsSeeder: Seeder = {
         })),
       );
     }
-    await db
-      .insert(portfolioSnapshots)
-      .values(
-        portfolio.snapshots.map((snapshot) => ({ userId, unvaluedPositions: 0, ...snapshot })),
-      )
-      .onConflictDoNothing();
+    if (portfolio.snapshots.length > 0) {
+      await db
+        .insert(portfolioSnapshots)
+        .values(
+          portfolio.snapshots.map((snapshot) => ({ userId, unvaluedPositions: 0, ...snapshot })),
+        )
+        .onConflictDoNothing();
+    }
     log(
       `${portfolio.positions.length} posições e ${portfolio.snapshots.length} fotos do patrimônio`,
     );

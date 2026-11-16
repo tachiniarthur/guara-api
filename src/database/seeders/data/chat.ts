@@ -105,9 +105,9 @@ const POOL: Omit<DemoConversation, "daysAgo">[] = [
   },
 ];
 
-export function generateConversations(random: Random): DemoConversation[] {
+export function generateConversations(random: Random, count?: number): DemoConversation[] {
   return random
-    .sample(POOL, random.int(4, 6))
+    .sample(POOL, count ?? random.int(4, 6))
     .map((conversation) => ({ ...conversation, daysAgo: random.int(0, 45) }))
     .sort((a, b) => b.daysAgo - a.daysAgo);
 }

@@ -2,7 +2,9 @@ import type { INestApplicationContext } from "@nestjs/common";
 import type { Db } from "@/infra/database";
 import { generateBanking, type SeedBanking } from "./data/banking";
 import { generateConversations, type DemoConversation } from "./data/chat";
+import { type Persona } from "./data/personas";
 import { generateDemoPortfolio, type DemoPortfolioData } from "./data/portfolio";
+import { DEFAULT_BANKING_PROFILE, type PortfolioProfile } from "./data/profiles";
 import { createRandom, type Random } from "./data/random";
 
 /**
@@ -22,6 +24,10 @@ export interface SeedContext {
   today: string;
   random: Random;
   data: SeedData;
+  /** Quem está sendo semeado, quando é uma persona (`pnpm db:seed:personas`). */
+  persona?: Persona;
+  /** Grava o CPF da persona (cifrado com a ENCRYPTION_KEY do ambiente). */
+  withCpf?: boolean;
   log: (message: string) => void;
 }
 
@@ -37,11 +43,52 @@ export interface Seeder {
   run(ctx: SeedContext): Promise<void>;
 }
 
-/** Sorteia tudo de uma vez, na mesma ordem: a mesma semente dá sempre o mesmo conjunto. */
-export function generateSeedData(today: string, seed: number): { random: Random; data: SeedData } {
+/** Sem nada: nenhuma posição, bem, meta, alerta, simulação, teto nem foto do patrimônio. */
+const NO_PORTFOLIO: PortfolioProfile = {
+  scale: 1,
+  fixedCount: [0, 0],
+  quotedCount: [0, 0],
+  months: 0,
+  belongings: "none",
+  goals: 0,
+  homeDebt: 0,
+  priceAlerts: 0,
+  risk: null,
+  age: [30, 30],
+  budgets: 0,
+  simulations: 0,
+};
+
+/**
+ * Sorteia tudo de uma vez, na mesma ordem: a mesma semente dá sempre o mesmo conjunto. Com uma
+ * persona, os perfis dela moldam os dados (e `null` deixa a parte vazia).
+ */
+export function generateSeedData(
+  today: string,
+  seed: number,
+  persona?: Persona,
+): { random: Random; data: SeedData } {
   const random = createRandom(seed);
-  const banking = generateBanking(today, random);
-  const portfolio = generateDemoPortfolio(today, random);
-  const conversations = generateConversations(random);
+  const banking =
+    persona?.banking === null
+      ? emptyBanking(today)
+      : generateBanking(today, random, persona?.banking);
+  const portfolio = generateDemoPortfolio(
+    today,
+    random,
+    persona ? (persona.portfolio ?? NO_PORTFOLIO) : undefined,
+  );
+  const conversations = generateConversations(random, persona?.conversations);
   return { random, data: { banking, portfolio, conversations } };
+}
+
+function emptyBanking(today: string): SeedBanking {
+  return {
+    banks: [],
+    transactions: [],
+    balances: {},
+    bills: {},
+    recentFrom: today,
+    consentDays: DEFAULT_BANKING_PROFILE.consentDays,
+  };
 }

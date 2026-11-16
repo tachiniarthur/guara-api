@@ -10,6 +10,7 @@ import type { Seeder } from "./seeder";
 export const PriceAlertsSeeder: Seeder = {
   name: "PriceAlertsSeeder",
   async run({ app, db, userId, now, data: { portfolio }, log }) {
+    if (portfolio.priceAlerts.length === 0) return log("sem alertas de preço");
     const symbols = portfolio.priceAlerts.map((alert) => alert.symbol);
     const prices = new Map<string, number>();
     try {

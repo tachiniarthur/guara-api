@@ -4,6 +4,7 @@ import { dayKeyInSaoPaulo } from "@/shared/dates";
 import { DATABASE_SEEDERS } from "./database.seeder";
 import { clearSeededData, hasSeededData } from "./fresh";
 import { randomSeed } from "./data/random";
+import type { Persona } from "./data/personas";
 import { generateSeedData, type Seeder } from "./seeder";
 
 export interface RunSeedersOptions {
@@ -15,6 +16,9 @@ export interface RunSeedersOptions {
   /** Semente do sorteio: a mesma dá o mesmo conjunto. Padrão: uma nova a cada execução. */
   seed?: number;
   now?: Date;
+  /** Semeia uma persona: os perfis dela moldam os dados e o `PersonaSeeder` cuida da conta. */
+  persona?: Persona;
+  withCpf?: boolean;
   log?: (message: string) => void;
 }
 
@@ -30,6 +34,8 @@ export async function runSeeders(
     fresh = false,
     seed = randomSeed(),
     now = new Date(),
+    persona,
+    withCpf = false,
     log = () => {},
   }: RunSeedersOptions,
 ): Promise<{ seed: number }> {
@@ -44,9 +50,9 @@ export async function runSeeders(
     );
   }
   const today = dayKeyInSaoPaulo(now);
-  const { random, data } = generateSeedData(today, seed);
+  const { random, data } = generateSeedData(today, seed, persona);
   log(`semente ${seed} (repita com --seed=${seed})`);
-  const ctx = { app, db, userId, now, today, random, data };
+  const ctx = { app, db, userId, now, today, random, data, persona, withCpf };
   for (const seeder of seeders ?? DATABASE_SEEDERS) {
     await seeder.run({ ...ctx, log: (message) => log(`${seeder.name}: ${message}`) });
   }

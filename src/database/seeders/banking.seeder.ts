@@ -30,6 +30,7 @@ export const BankingSeeder: Seeder = {
   async run(ctx) {
     const { app, db, userId, now, data, log } = ctx;
     const { banks, transactions: generated, balances, bills, recentFrom } = data.banking;
+    if (banks.length === 0) return log("sem bancos conectados");
     const categorization = app.get(CategorizationService, { strict: false });
 
     const inserted = await db.transaction(async (tx) => {
@@ -43,7 +44,7 @@ export const BankingSeeder: Seeder = {
             providerItemId: `dev-seed-${userId}-${bank.key}`,
             institutionName: bank.institution,
             status: "active",
-            consentExpiresAt: new Date(now.getTime() + 300 * 86_400_000),
+            consentExpiresAt: new Date(now.getTime() + data.banking.consentDays * 86_400_000),
             lastSyncedAt: new Date(now.getTime() - 40 * 60_000),
           })
           .returning({ id: bankConnections.id });

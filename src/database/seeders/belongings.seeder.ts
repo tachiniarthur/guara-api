@@ -5,6 +5,7 @@ import type { Seeder } from "./seeder";
 export const BelongingsSeeder: Seeder = {
   name: "BelongingsSeeder",
   async run({ db, userId, data: { portfolio }, log }) {
+    if (portfolio.belongings.length === 0) return log("sem bens");
     await db
       .insert(schema.belongings)
       .values(portfolio.belongings.map((item) => ({ userId, ...item })));

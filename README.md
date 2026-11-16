@@ -90,19 +90,21 @@ com dados fictícios de um usuário, no estilo do `php artisan db:seed` do Larav
 fica em `src/database/seeders/*.seeder.ts` e o `DatabaseSeeder` (`database.seeder.ts`) chama
 todos na ordem:
 
-| Seeder                  | O que grava                                                                                                                          |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `ReferenceRatesSeeder`  | CDI, Selic e IPCA 12m (globais; só se ainda não existirem)                                                                           |
-| `AssetCatalogSeeder`    | os ativos da carteira no catálogo (globais; só os que faltam)                                                                        |
-| `PlanSeeder`            | plano Pro para quem ainda não tem plano                                                                                              |
-| `InvestorProfileSeeder` | perfil moderado, se ainda não respondeu o questionário                                                                               |
-| `BankingSeeder`         | 2 bancos `dev_seed` (contas, poupança, cartões com faturas) e 12 meses de lançamentos de todas as categorias, com a detecção do sync |
-| `BudgetsSeeder`         | tetos calculados da média dos 3 meses de cada categoria e o teto total                                                               |
-| `InvestmentsSeeder`     | 10 posições com os aportes e um ano de fotos diárias do patrimônio                                                                   |
-| `BelongingsSeeder`      | um imóvel financiado e um carro                                                                                                      |
-| `SimulationsSeeder`     | aposentadoria, viagem e cortar delivery (pelo serviço do simulador)                                                                  |
-| `GoalsSeeder`           | reserva (pelas posições), viagem (ligada à simulação) e entrada do imóvel                                                            |
-| `PriceAlertsSeeder`     | 3 alertas de preço com alvo relativo ao preço de agora                                                                               |
+| Seeder                       | O que grava                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
+| `ReferenceRatesSeeder`       | CDI, Selic e IPCA 12m (globais; só se ainda não existirem)                                                                           |
+| `AssetCatalogSeeder`         | os ativos da carteira no catálogo (globais; só os que faltam)                                                                        |
+| `PlanSeeder`                 | plano Pro para quem ainda não tem plano                                                                                              |
+| `PersonaSeeder`              | só nas personas: perfil, plano, uso do mês, onboarding e preferências de aviso                                                       |
+| `InvestorProfileSeeder`      | perfil moderado, se ainda não respondeu o questionário                                                                               |
+| `BankingSeeder`              | 2 bancos `dev_seed` (contas, poupança, cartões com faturas) e 12 meses de lançamentos de todas as categorias, com a detecção do sync |
+| `BudgetsSeeder`              | tetos calculados da média dos 3 meses de cada categoria e o teto total                                                               |
+| `InvestmentsSeeder`          | 10 posições com os aportes e um ano de fotos diárias do patrimônio                                                                   |
+| `BelongingsSeeder`           | um imóvel financiado e um carro                                                                                                      |
+| `SimulationsSeeder`          | aposentadoria, viagem e cortar delivery (pelo serviço do simulador)                                                                  |
+| `GoalsSeeder`                | reserva (pelas posições), viagem (ligada à simulação) e entrada do imóvel                                                            |
+| `PriceAlertsSeeder`          | 3 alertas de preço com alvo relativo ao preço de agora                                                                               |
+| `PersonaNotificationsSeeder` | só nas personas: avisos de alerta disparado e consentimento vencendo; deixa só os mais novos por ler                                 |
 
 ```bash
 pnpm db:migrate
@@ -123,6 +125,32 @@ pnpm db:seed:dev                                 # Supabase local: dev@guara.loc
 - Usuário local: `dev@guara.local`, senha `guara-dev-123`. Para um token:
   `POST http://127.0.0.1:54321/auth/v1/token?grant_type=password` com o header `apikey` igual à
   "Publishable" key e `{ "email", "password" }` no corpo.
+
+### Personas (vários usuários fictícios)
+
+`pnpm db:seed:personas` cria **9 usuários fictícios**, cada um com renda, gastos, carteira, plano e
+tempo de histórico diferentes (de 3 a 24 meses), para ver as telas de vários ângulos. Quem são,
+os e-mails e o que cada um mostra: [`docs/personas.md`](docs/personas.md). Os perfis ficam em
+`src/database/seeders/data/personas.ts`; o que eles parametrizam, em `data/profiles.ts`.
+
+```bash
+pnpm db:seed:personas --list                     # as personas e a história de cada uma
+pnpm db:seed:personas                            # cria todas (recusa se alguma já existe)
+pnpm db:seed:personas --reset                    # apaga as contas das personas e recria
+pnpm db:seed:personas --only=marina,lucas        # só algumas
+pnpm db:seed:personas --wipe-all-users --reset   # APAGA TODAS AS CONTAS do banco antes
+```
+
+- E-mails `@guara.test` e a mesma senha para todas: `guara-dev-123` (`--password=` troca). As
+  contas são criadas por SQL em `auth.users`, então funcionam em qualquer banco que a
+  `DATABASE_URL` alcança, sem a secret key do Auth.
+- Semente fixa por persona: roda de novo e sai igual (as datas acompanham o dia de hoje).
+- **Banco remoto**: exige `--allow-remote=<ref do projeto>` (o trecho depois de `postgres.` no
+  usuário da `DATABASE_URL`). Apagar contas exige `--wipe-all-users`; faça uma cópia antes
+  (`pg_dump`). O CPF das personas só é gravado no banco local, porque ele é cifrado com a
+  `ENCRYPTION_KEY` do ambiente e a API remota usa outra chave.
+- Recusa `NODE_ENV=production`. Num remoto, passe a URL do Session pooler (porta 5432) na
+  `DATABASE_URL` da linha de comando, que tem prioridade sobre o `.env`.
 
 ## Cotações dos EUA (Twelve Data)
 
@@ -199,19 +227,19 @@ O e2e `test/pooler.e2e-spec.ts` roda o `withUser()` através do Supavisor local
 
 ## Scripts
 
-| Script                                     | O que faz                                                              |
-| ------------------------------------------ | ---------------------------------------------------------------------- |
-| `start:dev` / `start:worker:dev`           | HTTP / worker com watch                                                |
-| `build`                                    | compila para `dist/`                                                   |
-| `start` / `start:worker`                   | roda o build (`dist/main.js` / `dist/worker.js`)                       |
-| `lint` / `typecheck`                       | ESLint / `tsc --noEmit`                                                |
-| `test`                                     | testes unitários (sem dependências externas)                           |
-| `test:e2e`                                 | e2e contra a stack local (Supabase + Redis precisam estar de pé)       |
-| `test:ai-manual`                           | teste com a Anthropic de verdade (custa; só com autorização)           |
-| `test:contract`                            | contrato com serviços de verdade (rede; ex.: `TWELVE_DATA_CONTRACT=1`) |
-| `db:generate` / `db:migrate` / `db:studio` | drizzle-kit                                                            |
-| `db:seed` / `db:seed:dev`                  | seeders de dados fictícios (veja "Seeders")                            |
-| `format` / `format:check`                  | Prettier                                                               |
+| Script                                         | O que faz                                                              |
+| ---------------------------------------------- | ---------------------------------------------------------------------- |
+| `start:dev` / `start:worker:dev`               | HTTP / worker com watch                                                |
+| `build`                                        | compila para `dist/`                                                   |
+| `start` / `start:worker`                       | roda o build (`dist/main.js` / `dist/worker.js`)                       |
+| `lint` / `typecheck`                           | ESLint / `tsc --noEmit`                                                |
+| `test`                                         | testes unitários (sem dependências externas)                           |
+| `test:e2e`                                     | e2e contra a stack local (Supabase + Redis precisam estar de pé)       |
+| `test:ai-manual`                               | teste com a Anthropic de verdade (custa; só com autorização)           |
+| `test:contract`                                | contrato com serviços de verdade (rede; ex.: `TWELVE_DATA_CONTRACT=1`) |
+| `db:generate` / `db:migrate` / `db:studio`     | drizzle-kit                                                            |
+| `db:seed` / `db:seed:dev` / `db:seed:personas` | seeders de dados fictícios (veja "Seeders" e "Personas")               |
+| `format` / `format:check`                      | Prettier                                                               |
 
 ## Deploy
 
