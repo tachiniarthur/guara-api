@@ -81,3 +81,6 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
 - Falha de serviço externo chega como `UpstreamError`; o service decide entre `null`, cópia em
   cache (`MarketCache.remember`) ou `UPSTREAM_UNAVAILABLE`.
 - Não use `import type` para classes injetadas (o ESLint já está configurado para isso).
+- Layout das telas (`modules/layouts`): a API só guarda a disposição dos blocos (`jsonb`); a largura
+  é sempre a do design e `columns`/`size` são legado. Campo novo no bloco: publique a API antes dos
+  fronts (o schema é `strictObject`). Detalhes em `docs/architecture.md` ("Layout das telas").

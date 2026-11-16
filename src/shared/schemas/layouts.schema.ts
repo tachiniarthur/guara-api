@@ -31,8 +31,9 @@ export const layoutBlockSchema = z.strictObject({
   compact: z.boolean(),
   height: layoutHeightSchema.optional(),
   /**
-   * Largura livre no desktop, em colunas da grade de 12 (vale no lugar de `size`, que fica com
-   * o tamanho mais próximo para quem ainda não lê este campo). Ausente: a de `size`.
+   * Legado: largura livre no desktop, em colunas da grade de 12. Os fronts removeram a edição de
+   * largura (a largura é sempre a do design) e ignoram este campo ao ler; segue aceito para não
+   * quebrar layouts já salvos.
    */
   columns: z.number().int().min(1).max(12).optional(),
   /**

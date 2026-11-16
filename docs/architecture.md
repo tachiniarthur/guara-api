@@ -175,6 +175,24 @@ onboarding e exclusão da conta). Recurso fora do plano: `@RequiresFeature()` na
 (`plan_subscriptions`) é gravada pelo seed de dev e, no ambiente de teste, por `POST /v1/me/plan`
 (`ALLOW_PLAN_SELF_SERVICE`); depois, pelo pagamento.
 
+## Layout das telas
+
+Módulo `src/modules/layouts`, tabela `ui_layouts` (chave `user_id` + `screen`, migração 0039, RLS
+pelo dono). Guarda como a pessoa organizou o Início (`home`) e o Gastos (`spending`) no site e no
+app: o layout é da conta e aparece igual nos dois. Rotas em `GET/PUT/DELETE /v1/me/layouts/:screen`;
+sem personalização, o `GET` devolve `version` e `blocks` `null` e os fronts usam o padrão.
+
+- **O que a API guarda:** só a disposição (id, ordem, oculto e altura de cada bloco), nunca o
+  conteúdo. Quem sabe quais blocos existem são os fronts: bloco desconhecido é ignorado na leitura
+  e bloco novo entra na posição padrão, então a API não precisa mudar quando uma tela ganha bloco.
+- **Formato do bloco** (`shared/schemas/layouts.schema.ts`, `strictObject`): `id`, `hidden`,
+  `minHeight` (altura mínima em px, os fronts só usam presets) e os campos de leitores antigos
+  `size`, `compact` e `height`. **`columns` e `size` são legado:** a largura do bloco é sempre a do
+  design e os fronts ignoram `columns` ao ler. Não use esses campos para nada novo.
+- **Campo novo no bloco:** como o schema recusa campo desconhecido (422), publique a API **antes**
+  do site e do app.
+- **Banco:** `blocks` é `jsonb`; mudar o formato não exige migração, só a do schema zod.
+
 ## Logs
 
 pino em JSON (bonito só em development), com `x-request-id`. São redigidos: `authorization`,
