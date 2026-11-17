@@ -42,6 +42,15 @@ export class SubscriptionsRepository {
       .where(and(eq(subscriptions.userId, userId), inArray(subscriptions.merchantKey, keys)));
   }
 
+  /** Estabelecimentos das assinaturas não ignoradas (ativas e paradas). */
+  async merchantKeys(db: DbExecutor, userId: string): Promise<string[]> {
+    const rows = await db
+      .select({ merchantKey: subscriptions.merchantKey })
+      .from(subscriptions)
+      .where(and(eq(subscriptions.userId, userId), ne(subscriptions.status, "ignored")));
+    return rows.map((row) => row.merchantKey);
+  }
+
   async insert(db: DbExecutor, userId: string, values: NewSubscription): Promise<SubscriptionRow> {
     const [row] = await db
       .insert(subscriptions)

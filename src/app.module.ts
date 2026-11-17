@@ -30,6 +30,7 @@ import { InvestorProfileModule } from "@/modules/investor-profile/investor-profi
 import { MarketModule } from "@/modules/market/market.module";
 import { NotificationsModule } from "@/modules/notifications/notifications.module";
 import { OnboardingModule } from "@/modules/onboarding/onboarding.module";
+import { PlannedExpensesModule } from "@/modules/planned-expenses/planned-expenses.module";
 import { PlansHttpModule } from "@/modules/plans/plans.module";
 import { PriceAlertsModule } from "@/modules/price-alerts/price-alerts.module";
 import { ReportsModule } from "@/modules/reports/reports.module";
@@ -67,6 +68,7 @@ import { UsersModule } from "@/modules/users/users.module";
     CategoriesModule,
     InsightsModule,
     SubscriptionsModule,
+    PlannedExpensesModule,
     BudgetsModule,
     AnomaliesModule,
     DashboardModule,

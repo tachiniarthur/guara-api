@@ -288,6 +288,13 @@
       "when": 1794862490339,
       "tag": "0040_single_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1794940046622,
+      "tag": "0041_planned_expenses",
+      "breakpoints": true
     }
   ]
 }

@@ -11,6 +11,7 @@ export * from "./market";
 export * from "./notifications";
 export * from "./onboarding";
 export * from "./plans";
+export * from "./planned-expenses";
 export * from "./price-alerts";
 export * from "./reports";
 export * from "./simulations";

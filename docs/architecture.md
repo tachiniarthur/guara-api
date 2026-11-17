@@ -186,12 +186,31 @@ sem personalização, o `GET` devolve `version` e `blocks` `null` e os fronts us
   conteúdo. Quem sabe quais blocos existem são os fronts: bloco desconhecido é ignorado na leitura
   e bloco novo entra na posição padrão, então a API não precisa mudar quando uma tela ganha bloco.
 - **Formato do bloco** (`shared/schemas/layouts.schema.ts`, `strictObject`): `id`, `hidden`,
-  `minHeight` (altura mínima em px, os fronts só usam presets) e os campos de leitores antigos
-  `size`, `compact` e `height`. **`columns` e `size` são legado:** a largura do bloco é sempre a do
-  design e os fronts ignoram `columns` ao ler. Não use esses campos para nada novo.
+  `columns` (largura em colunas de 12), `minHeight` (altura mínima em px) e os campos de leitores
+  antigos `size`, `compact` e `height`. Desde 17/11/2026 o site muda a largura (`columns`) e não a
+  altura (ignora `minHeight`); o app ainda muda a altura. A API aceita os dois.
 - **Campo novo no bloco:** como o schema recusa campo desconhecido (422), publique a API **antes**
   do site e do app.
 - **Banco:** `blocks` é `jsonb`; mudar o formato não exige migração, só a do schema zod.
+
+## Gastos futuros e projeção
+
+Módulo `src/modules/planned-expenses`, tabela `planned_expenses` (migração 0041, RLS pelo dono),
+regra pura em `shared/planned-expenses`. Rotas em `/v1/planned-expenses`:
+
+- **Gasto futuro** (`GET`, `POST`, `PATCH /:id`, `DELETE /:id`): gasto fixo por mês com mês de
+  início (padrão: o seguinte) e de fim opcional (ex.: parcela do carro até 2031). O fim precisa
+  ser depois do mês atual. Meses guardados como o dia 1.
+- **Sugestões** (`GET /suggestions`, `POST /suggestions/dismiss`): estabelecimentos com gasto em
+  3 meses seguidos ou mais (terminando no mês atual ou no anterior), com valor até 10% da média
+  dos 3 últimos, nos 12 meses de histórico. Ficam de fora assinaturas (ativas e paradas),
+  movimentações e receitas (`NOT_RECURRING_CATEGORIES`) e o que já foi aceito ou recusado. Aceitar
+  = `POST` com o `merchantKey` da sugestão (`source: detected`); recusar ou apagar um aceito deixa
+  a linha como `dismissed`, para a sugestão não voltar. Regras PROVISÓRIAS.
+- **Projeção** (`GET /projection?months=1..60`, padrão 12): gastos fixos previstos de cada mês
+  **depois** do atual: assinaturas ativas (mensal todo mês a partir da próxima cobrança; anual só
+  no mês dela) e gastos futuros entre o início e o fim. O mês atual nunca é projetado: ele mostra
+  o que já foi gasto, pelos lançamentos.
 
 ## Logs
 

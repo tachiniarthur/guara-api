@@ -182,6 +182,14 @@ export class SubscriptionsService {
     });
   }
 
+  /**
+   * Estabelecimentos que já são assinatura (ativas e paradas): a sugestão de gasto recorrente
+   * não repete o que a tela de assinaturas já mostra.
+   */
+  merchantKeys(userId: string): Promise<string[]> {
+    return this.database.withUser(userId, (tx) => this.repository.merchantKeys(tx, userId));
+  }
+
   private async assertCategory(userId: string, categoryId: string): Promise<void> {
     const tree = (await this.categories.list(userId)).data;
     const known = tree.some(

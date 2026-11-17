@@ -19,6 +19,7 @@ const TEXT_IDS: Record<string, string> = {
   "budgets.category_id": "slug da categoria",
   "category_rules.category_id": "slug da categoria",
   "subscriptions.category_id": "slug da categoria",
+  "planned_expenses.category_id": "slug da categoria",
   "plan_subscriptions.plan_id": "id do plano no catálogo ('basic', 'plus', 'pro')",
   "bank_accounts.provider_account_id": "id da conta no Malvo",
   "bank_connections.provider_item_id": "id da conexão no Malvo",
