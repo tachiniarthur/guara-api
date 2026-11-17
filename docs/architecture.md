@@ -73,6 +73,11 @@ O login acontece no Supabase Auth pelo front. A API só valida o access token, c
 O token precisa ter emissor e audiência corretos, `role = authenticated` e `sub` em UUID. Rotas
 abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 
+**Limite de pedidos.** Rotas autenticadas: até 600 pedidos por minuto por usuário
+(`UserRateLimitInterceptor`, global; acima disso, 429 `RATE_LIMITED`). Rotas públicas de login
+têm limite por IP no próprio service. Os dois ficam na memória do processo (`WindowLimiter`):
+com mais de uma instância da API, trocar por Redis.
+
 ## Banco e RLS
 
 - **O banco só é acessado pela API, pelo papel dedicado `guara_api`.** A Data API do Supabase
