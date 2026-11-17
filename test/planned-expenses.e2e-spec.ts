@@ -160,4 +160,25 @@ describe("gastos futuros (e2e)", () => {
     await api.delete(`/v1/planned-expenses/${car.body.id}`).expect(404);
     await api.get("/v1/planned-expenses/projection?months=61").expect(422);
   });
+
+  it("outra conta não vê, não altera e não apaga os gastos futuros, nem na projeção", async () => {
+    const owner = await seededUser();
+    const car = await owner
+      .post("/v1/planned-expenses", { name: "Parcela do carro", amountCents: 150_000 })
+      .expect(201);
+
+    const other = await seededUser();
+    expect((await other.get("/v1/planned-expenses").expect(200)).body.data).toEqual([]);
+    const projection = await other.get("/v1/planned-expenses/projection?months=2").expect(200);
+    const months = projection.body.months as ProjectedMonthBody[];
+    expect(months.every((m) => m.items.every((item) => item.id !== car.body.id))).toBe(true);
+    await other.patch(`/v1/planned-expenses/${car.body.id}`, { amountCents: 1 }).expect(404);
+    await other.delete(`/v1/planned-expenses/${car.body.id}`).expect(404);
+
+    const mine = (await owner.get("/v1/planned-expenses").expect(200)).body.data as Array<{
+      id: string;
+      amountCents: number;
+    }>;
+    expect(mine).toEqual([expect.objectContaining({ id: car.body.id, amountCents: 150_000 })]);
+  });
 });

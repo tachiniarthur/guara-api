@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { categoryRuleSchema } from "./categories.schema";
 import { spendingTransactionSchema } from "./insights.schema";
+import { cursorPaginationQuerySchema } from "./pagination.schema";
 
 const day = z.iso.date();
 
@@ -28,7 +29,7 @@ export const transactionListQuerySchema = z.object({
     .max(60)
     .optional()
     .describe("Trecho da descrição ou do estabelecimento"),
-  cursor: z.string().optional(),
+  cursor: cursorPaginationQuerySchema.shape.cursor,
   limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type TransactionListQuery = z.output<typeof transactionListQuerySchema>;
