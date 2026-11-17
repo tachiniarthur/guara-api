@@ -1,6 +1,7 @@
 import type { CallHandler, ExecutionContext } from "@nestjs/common";
-import { of } from "rxjs";
-import { AppException, ErrorCode } from "@/common/errors";
+import { firstValueFrom, of } from "rxjs";
+import { ErrorCode } from "@/common/errors";
+import { memoryRateLimiter } from "./testing";
 import { USER_REQUESTS_PER_MINUTE, UserRateLimitInterceptor } from "./user-rate-limit.interceptor";
 
 function contextFor(userId?: string): ExecutionContext {
@@ -14,26 +15,26 @@ function contextFor(userId?: string): ExecutionContext {
 const next: CallHandler = { handle: () => of("ok") };
 
 describe("UserRateLimitInterceptor", () => {
-  it("barra a conta que passa do limite do minuto, sem afetar as outras", () => {
-    const interceptor = new UserRateLimitInterceptor();
-    for (let i = 0; i < USER_REQUESTS_PER_MINUTE; i++) {
-      interceptor.intercept(contextFor("u1"), next);
-    }
-    let error: unknown;
-    try {
-      interceptor.intercept(contextFor("u1"), next);
-    } catch (caught) {
-      error = caught;
-    }
-    expect(error).toBeInstanceOf(AppException);
-    expect((error as AppException).code).toBe(ErrorCode.RATE_LIMITED);
-    expect(() => interceptor.intercept(contextFor("u2"), next)).not.toThrow();
+  it("barra a conta que passa do limite do minuto, sem afetar as outras", async () => {
+    const { limiter, clock } = memoryRateLimiter();
+    const interceptor = new UserRateLimitInterceptor(limiter);
+    const call = (userId?: string) =>
+      firstValueFrom(interceptor.intercept(contextFor(userId), next));
+    for (let i = 0; i < USER_REQUESTS_PER_MINUTE; i++) await call("u1");
+    await expect(call("u1")).rejects.toMatchObject({ code: ErrorCode.RATE_LIMITED });
+    await expect(call("u2")).resolves.toBe("ok");
+    // Passado o minuto, volta a responder.
+    clock.now += 60_000;
+    await expect(call("u1")).resolves.toBe("ok");
   });
 
-  it("não conta as rotas públicas (sem usuário)", () => {
-    const interceptor = new UserRateLimitInterceptor();
+  it("não conta as rotas públicas (sem usuário)", async () => {
+    const { limiter } = memoryRateLimiter();
+    const hit = jest.spyOn(limiter, "hit");
+    const interceptor = new UserRateLimitInterceptor(limiter);
     for (let i = 0; i < USER_REQUESTS_PER_MINUTE + 5; i++) {
-      expect(() => interceptor.intercept(contextFor(), next)).not.toThrow();
+      await expect(firstValueFrom(interceptor.intercept(contextFor(), next))).resolves.toBe("ok");
     }
+    expect(hit).not.toHaveBeenCalled();
   });
 });

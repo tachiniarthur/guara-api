@@ -1,13 +1,13 @@
 import { Injectable } from "@nestjs/common";
 import { sql } from "drizzle-orm";
-import { WindowLimiter } from "@/common/http";
+import { type RateLimit, RateLimiter } from "@/common/http";
 import { CryptoService } from "@/infra/crypto";
 import { Database } from "@/infra/database";
 import type { EmailStatusRequest, EmailStatusResponse } from "@/shared/schemas";
 import { CPF_HASH_CONTEXT } from "./cpf-hash";
 
 /** Pedidos por IP numa janela: a rota é pública e não pode virar lista de e-mails cadastrados. */
-const limiter = () => new WindowLimiter(10, 60_000);
+const BY_IP: RateLimit = { name: "email-status-ip", max: 10, windowMs: 60_000 };
 const KNOWN = new Set(["email", "google", "apple"]);
 
 /**
@@ -17,19 +17,14 @@ const KNOWN = new Set(["email", "google", "apple"]);
  */
 @Injectable()
 export class EmailStatusService {
-  private readonly window = limiter();
-
   constructor(
     private readonly database: Database,
     private readonly crypto: CryptoService,
+    private readonly limiter: RateLimiter,
   ) {}
 
-  async check(
-    { email, cpf }: EmailStatusRequest,
-    ip: string,
-    now = Date.now(),
-  ): Promise<EmailStatusResponse> {
-    this.window.hit(ip, now);
+  async check({ email, cpf }: EmailStatusRequest, ip: string): Promise<EmailStatusResponse> {
+    await this.limiter.hit(BY_IP, ip);
     const cpfHash = cpf ? this.crypto.blindIndex(cpf, CPF_HASH_CONTEXT) : null;
     const { providers, hasPassword, cpfRegistered } = await this.database.asApi(async (tx) => {
       const rows = await tx.execute<{ providers: string[]; has_password: boolean }>(

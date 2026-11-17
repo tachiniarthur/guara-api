@@ -1,9 +1,8 @@
 import { AppException } from "@/common/errors";
 
 /**
- * Limite de pedidos por chave numa janela de tempo, na memória do processo (uma instância hoje;
- * com mais de uma, trocar por Redis). Para rotas públicas que não podem virar lista de contas
- * nem testador de senhas.
+ * Limite de pedidos por chave numa janela de tempo, na memória do processo. É a reserva do
+ * `RateLimiter` quando o Redis falha; os limites das rotas usam o `RateLimiter`.
  */
 export class WindowLimiter {
   private readonly hits = new Map<string, { count: number; resetAt: number }>();

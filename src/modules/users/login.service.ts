@@ -2,12 +2,16 @@ import { Injectable, Logger } from "@nestjs/common";
 import { sql } from "drizzle-orm";
 import { AppConfig } from "@/config";
 import { AppException } from "@/common/errors";
-import { WindowLimiter } from "@/common/http";
+import { type RateLimit, RateLimiter } from "@/common/http";
 import { CryptoService } from "@/infra/crypto";
 import { Database } from "@/infra/database";
 import { isValidCpf, onlyDigits } from "@/shared/cpf";
 import type { LoginRequest, LoginResponse } from "@/shared/schemas";
 import { CPF_HASH_CONTEXT } from "./cpf-hash";
+
+/** Tentativas por IP (qualquer conta) e por conta (qualquer IP): barra o teste de senhas. */
+const BY_IP: RateLimit = { name: "login-ip", max: 20, windowMs: 60_000 };
+const BY_IDENTIFIER: RateLimit = { name: "login-id", max: 6, windowMs: 5 * 60_000 };
 
 /** Um e-mail que nunca existe: quando o CPF não tem conta, o login falha do mesmo jeito e no mesmo tempo. */
 const NO_ACCOUNT_EMAIL = "sem-conta@invalid.guara.app";
@@ -27,23 +31,18 @@ interface GoTrueSession {
 @Injectable()
 export class LoginService {
   private readonly logger = new Logger(LoginService.name);
-  private readonly byIp = new WindowLimiter(20, 60_000);
-  private readonly byIdentifier = new WindowLimiter(6, 5 * 60_000);
 
   constructor(
     private readonly config: AppConfig,
     private readonly database: Database,
     private readonly crypto: CryptoService,
+    private readonly limiter: RateLimiter,
   ) {}
 
-  async login(
-    { identifier, password }: LoginRequest,
-    ip: string,
-    now = Date.now(),
-  ): Promise<LoginResponse> {
+  async login({ identifier, password }: LoginRequest, ip: string): Promise<LoginResponse> {
     const target = this.parse(identifier);
-    this.byIp.hit(ip, now);
-    this.byIdentifier.hit(this.crypto.blindIndex(target.key, "login-attempt"), now);
+    await this.limiter.hit(BY_IP, ip);
+    await this.limiter.hit(BY_IDENTIFIER, this.crypto.blindIndex(target.key, "login-attempt"));
 
     const email = target.kind === "email" ? target.email : await this.emailByCpf(target.cpf);
     return this.passwordGrant(email ?? NO_ACCOUNT_EMAIL, password);

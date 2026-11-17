@@ -1,4 +1,5 @@
 import { ErrorCode } from "@/common/errors";
+import { memoryRateLimiter } from "@/common/http/testing";
 import { CryptoService } from "@/infra/crypto";
 import type { Database } from "@/infra/database";
 import type { AppConfig } from "@/config";
@@ -15,7 +16,8 @@ function setup(emailForCpf: string | null = "ana@exemplo.com") {
   const database = {
     asApi: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn({ execute })),
   } as unknown as Database;
-  return { service: new LoginService(config, database, crypto), execute };
+  const { limiter, clock } = memoryRateLimiter();
+  return { service: new LoginService(config, database, crypto, limiter), execute, clock };
 }
 
 const session = {
@@ -118,21 +120,38 @@ describe("LoginService", () => {
 
   it("limita tentativas por identificador (6 em 5 minutos) e por IP", async () => {
     fetchMock.mockResolvedValue(reply(400));
-    const { service } = setup();
+    const { service, clock } = setup();
+    const login = (identifier: string, ip: string) =>
+      service.login({ identifier, password: "x" }, ip);
     for (let i = 0; i < 6; i += 1) {
+      await expect(login("ana@exemplo.com", `7.7.7.${i}`)).rejects.toMatchObject({
+        code: ErrorCode.INVALID_CREDENTIALS,
+      });
+    }
+    clock.now = 1_000;
+    await expect(login("ana@exemplo.com", "7.7.7.99")).rejects.toMatchObject({
+      code: ErrorCode.RATE_LIMITED,
+    });
+    // Outro identificador passa; e a janela seguinte também.
+    await expect(login("bia@exemplo.com", "7.7.7.98")).rejects.toMatchObject({
+      code: ErrorCode.INVALID_CREDENTIALS,
+    });
+    clock.now = 400_000;
+    await expect(login("ana@exemplo.com", "7.7.7.97")).rejects.toMatchObject({
+      code: ErrorCode.INVALID_CREDENTIALS,
+    });
+  });
+
+  it("limita a 20 tentativas por minuto do mesmo IP, em contas diferentes", async () => {
+    fetchMock.mockResolvedValue(reply(400));
+    const { service } = setup();
+    for (let i = 0; i < 20; i += 1) {
       await expect(
-        service.login({ identifier: "ana@exemplo.com", password: "x" }, `7.7.7.${i}`, 0),
+        service.login({ identifier: `conta${i}@exemplo.com`, password: "x" }, "8.8.8.8"),
       ).rejects.toMatchObject({ code: ErrorCode.INVALID_CREDENTIALS });
     }
     await expect(
-      service.login({ identifier: "ana@exemplo.com", password: "x" }, "7.7.7.99", 1_000),
+      service.login({ identifier: "outra@exemplo.com", password: "x" }, "8.8.8.8"),
     ).rejects.toMatchObject({ code: ErrorCode.RATE_LIMITED });
-    // Outro identificador passa; e a janela seguinte também.
-    await expect(
-      service.login({ identifier: "bia@exemplo.com", password: "x" }, "7.7.7.98", 1_000),
-    ).rejects.toMatchObject({ code: ErrorCode.INVALID_CREDENTIALS });
-    await expect(
-      service.login({ identifier: "ana@exemplo.com", password: "x" }, "7.7.7.97", 400_000),
-    ).rejects.toMatchObject({ code: ErrorCode.INVALID_CREDENTIALS });
   });
 });

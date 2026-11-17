@@ -8,6 +8,9 @@ const PREFIX = "guara:";
 /** Apaga a chave só se ela ainda guarda o token de quem pegou o lock. */
 const RELEASE_LOCK = `if redis.call("get", KEYS[1]) == ARGV[1] then return redis.call("del", KEYS[1]) end return 0`;
 
+/** Soma 1 na chave; a primeira soma da janela marca quando ela vence. */
+const COUNT_IN_WINDOW = `local n = redis.call("incr", KEYS[1]) if n == 1 then redis.call("pexpire", KEYS[1], ARGV[1]) end return n`;
+
 /**
  * Cache em Redis com valores JSON. As chaves recebem o prefixo `guara:` e devem incluir o
  * `userId` sempre que o valor for de um usuário.
@@ -50,6 +53,14 @@ export class CacheService implements OnApplicationShutdown {
   /** Solta o lock só se ainda for de quem pegou (expirado e pego por outro, fica). */
   async releaseLock(key: string, token: string): Promise<void> {
     await this.redis.eval(RELEASE_LOCK, 1, PREFIX + key, token);
+  }
+
+  /**
+   * Conta mais um pedido na janela da chave e devolve quantos já houve nela. A janela começa no
+   * primeiro pedido e dura `windowMs` (limite de pedidos compartilhado entre as instâncias).
+   */
+  async countInWindow(key: string, windowMs: number): Promise<number> {
+    return Number(await this.redis.eval(COUNT_IN_WINDOW, 1, PREFIX + key, windowMs));
   }
 
   async delete(key: string): Promise<void> {

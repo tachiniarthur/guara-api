@@ -4,7 +4,7 @@ import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod";
 import { AuthModule } from "@/common/auth";
 import { GlobalExceptionFilter } from "@/common/errors";
-import { IdempotencyInterceptor, UserRateLimitInterceptor } from "@/common/http";
+import { IdempotencyInterceptor, RateLimitModule, UserRateLimitInterceptor } from "@/common/http";
 import { PlansModule } from "@/common/plans";
 import { ConfigModule } from "@/config";
 import { CacheModule } from "@/infra/cache";
@@ -46,6 +46,7 @@ import { UsersModule } from "@/modules/users/users.module";
     LoggerModule,
     DatabaseModule,
     CacheModule,
+    RateLimitModule,
     QueueModule,
     CryptoModule,
     IntegrationsModule,

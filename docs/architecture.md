@@ -75,8 +75,12 @@ abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 
 **Limite de pedidos.** Rotas autenticadas: até 600 pedidos por minuto por usuário
 (`UserRateLimitInterceptor`, global; acima disso, 429 `RATE_LIMITED`). Rotas públicas de login
-têm limite por IP no próprio service. Os dois ficam na memória do processo (`WindowLimiter`):
-com mais de uma instância da API, trocar por Redis.
+têm limite por IP (e o login, também por conta) no próprio service. Todos passam pelo
+`RateLimiter` (`common/http`), que conta no Redis (`guara:rl:<limite>:<chave>`, janela fixa que
+começa no primeiro pedido), então valem para todas as instâncias. Se o Redis falhar, cada
+instância conta na memória (`WindowLimiter`) até ele voltar. A chave é o id da conta, o IP ou um
+`blindIndex`, nunca e-mail ou CPF em claro. Nos testes unitários, `memoryRateLimiter()`
+(`common/http/testing.ts`).
 
 ## Banco e RLS
 

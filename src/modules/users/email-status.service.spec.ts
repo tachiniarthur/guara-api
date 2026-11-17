@@ -1,11 +1,17 @@
 import { ErrorCode } from "@/common/errors";
+import { memoryRateLimiter } from "@/common/http/testing";
 import type { Database } from "@/infra/database";
 import { CryptoService } from "@/infra/crypto";
 import { EmailStatusService } from "./email-status.service";
 
 const crypto = new CryptoService({ get: () => Buffer.alloc(32, 7).toString("base64") } as never);
 
-function service(providers: string[], taken = false, hasPassword = false) {
+function service(
+  providers: string[],
+  taken = false,
+  hasPassword = false,
+  rate = memoryRateLimiter(),
+) {
   const execute = jest.fn().mockImplementation((query: { queryChunks?: unknown[] }) => {
     const text = JSON.stringify(query.queryChunks ?? query);
     return Promise.resolve(
@@ -15,7 +21,7 @@ function service(providers: string[], taken = false, hasPassword = false) {
   const database = {
     asApi: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn({ execute })),
   } as unknown as Database;
-  return new EmailStatusService(database, crypto);
+  return new EmailStatusService(database, crypto, rate.limiter);
 }
 
 const req = (email = "a@b.com", cpf?: string) => ({ email, ...(cpf ? { cpf } : {}) });
@@ -64,13 +70,16 @@ describe("EmailStatusService", () => {
   });
 
   it("limita a 10 pedidos por minuto por IP", async () => {
-    const svc = service([]);
-    for (let i = 0; i < 10; i += 1) await svc.check(req(), "2.2.2.2", 0);
-    await expect(svc.check(req(), "2.2.2.2", 1_000)).rejects.toMatchObject({
+    const rate = memoryRateLimiter();
+    const svc = service([], false, false, rate);
+    for (let i = 0; i < 10; i += 1) await svc.check(req(), "2.2.2.2");
+    rate.clock.now = 1_000;
+    await expect(svc.check(req(), "2.2.2.2")).rejects.toMatchObject({
       code: ErrorCode.RATE_LIMITED,
     });
     // Outro IP e a janela seguinte passam.
-    await expect(svc.check(req(), "3.3.3.3", 1_000)).resolves.toBeDefined();
-    await expect(svc.check(req(), "2.2.2.2", 61_000)).resolves.toBeDefined();
+    await expect(svc.check(req(), "3.3.3.3")).resolves.toBeDefined();
+    rate.clock.now = 61_000;
+    await expect(svc.check(req(), "2.2.2.2")).resolves.toBeDefined();
   });
 });
