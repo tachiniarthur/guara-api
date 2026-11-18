@@ -29,8 +29,11 @@ describe("onboarding e perfil de investidor (e2e)", () => {
         request(server).patch(path).set("Authorization", authorization).send(body),
     };
   };
-  const answers = (index: number) =>
-    Object.fromEntries(Q.questions.map((q) => [q.id, q.options[index]!.id]));
+  /** A opção de posição `rank` na ordem dos pontos (0 = a de menos), em toda pergunta. */
+  const answers = (rank: number) =>
+    Object.fromEntries(
+      Q.questions.map((q) => [q.id, [...q.options].sort((a, b) => a.points - b.points)[rank]!.id]),
+    );
 
   it("onboarding: começa pendente, pula bancos e conclui canais de aviso", async () => {
     const api = await as(await users.create());
@@ -68,13 +71,40 @@ describe("onboarding e perfil de investidor (e2e)", () => {
     const questionnaire = await api.get("/v1/investor-profile/questionnaire").expect(200);
     expect(questionnaire.body).toMatchObject({ version: Q.version, provisional: true });
     expect(questionnaire.body.questions).toHaveLength(6);
+    // Os pontos ficam na API; o front recebe o texto, o porquê e o rótulo curto.
+    expect(questionnaire.body.questions[0]).toMatchObject({
+      id: "goal",
+      summary: "Objetivo",
+      why: expect.any(String),
+    });
+    expect(questionnaire.body.questions[0].options[0]).toEqual({
+      id: "protect",
+      label: "Proteger o que já tenho",
+      short: "Proteger o que já tem",
+    });
 
+    expect((await api.get("/v1/investor-profile").expect(200)).body).toEqual({ profile: null });
+
+    // A prévia calcula sem gravar.
+    const preview = await api
+      .post("/v1/investor-profile/preview", {
+        questionnaireVersion: Q.version,
+        answers: answers(3),
+      })
+      .expect(200);
+    expect(preview.body).toMatchObject({ profile: "aggressive", label: "Arrojado", score: 24 });
+    expect(preview.body.targetAllocation).toHaveLength(4);
     expect((await api.get("/v1/investor-profile").expect(200)).body).toEqual({ profile: null });
 
     const first = await api
       .post("/v1/investor-profile", { questionnaireVersion: Q.version, answers: answers(0) })
       .expect(201);
-    expect(first.body).toMatchObject({ profile: "conservative", score: 6 });
+    expect(first.body).toMatchObject({
+      profile: "conservative",
+      suggestedProfile: "conservative",
+      chosenByUser: false,
+      score: 6,
+    });
     expect(first.body.targetAllocation[0]).toEqual({
       assetClass: "fixed_income",
       label: "Renda fixa",
@@ -89,10 +119,46 @@ describe("onboarding e perfil de investidor (e2e)", () => {
     const current = await api.get("/v1/investor-profile").expect(200);
     expect(current.body.profile).toMatchObject({ id: redo.body.id, profile: "aggressive" });
 
+    // Outro perfil que não o indicado: só com o termo aceito; vale a alocação do escolhido.
+    const noTerm = await api
+      .post("/v1/investor-profile", {
+        questionnaireVersion: Q.version,
+        answers: answers(3),
+        chosenProfile: "moderate",
+      })
+      .expect(422);
+    expect(noTerm.body.error.details.issues).toEqual(
+      expect.arrayContaining([expect.objectContaining({ path: "acceptedChangeTerm" })]),
+    );
+    const chosen = await api
+      .post("/v1/investor-profile", {
+        questionnaireVersion: Q.version,
+        answers: answers(3),
+        chosenProfile: "moderate",
+        acceptedChangeTerm: true,
+      })
+      .expect(201);
+    expect(chosen.body).toMatchObject({
+      profile: "moderate",
+      suggestedProfile: "aggressive",
+      chosenByUser: true,
+    });
+    expect(chosen.body.targetAllocation[0]).toMatchObject({ targetPct: "50.00" });
+    // Escolher o próprio indicado não é troca.
+    const same = await api
+      .post("/v1/investor-profile", {
+        questionnaireVersion: Q.version,
+        answers: answers(3),
+        chosenProfile: "aggressive",
+        acceptedChangeTerm: true,
+      })
+      .expect(201);
+    expect(same.body).toMatchObject({ profile: "aggressive", chosenByUser: false });
+
     const history = await users.sql`
       select profile from public.investor_profile_assessments where user_id = ${userId}
     `;
-    expect(history).toHaveLength(2);
+    expect(history).toHaveLength(4);
 
     const onboarding = await api.get("/v1/onboarding").expect(200);
     expect(onboarding.body.steps[1]).toMatchObject({

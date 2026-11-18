@@ -1,0 +1,2 @@
+ALTER TABLE "investor_profile_assessments" ADD COLUMN "suggested_profile" text;--> statement-breakpoint
+ALTER TABLE "investor_profile_assessments" ADD CONSTRAINT "investor_profile_assessments_suggested_profile_check" CHECK ("investor_profile_assessments"."suggested_profile" is null or ("investor_profile_assessments"."suggested_profile" in ('conservative', 'moderate', 'aggressive') and "investor_profile_assessments"."suggested_profile" <> "investor_profile_assessments"."profile"));

@@ -1,0 +1,2 @@
+ALTER TABLE "investment_positions" ADD COLUMN "kept_separate_at" timestamp with time zone;--> statement-breakpoint
+ALTER TABLE "investment_positions" ADD CONSTRAINT "investment_positions_kept_separate_check" CHECK ("investment_positions"."kept_separate_at" is null or "investment_positions"."source" = 'manual');

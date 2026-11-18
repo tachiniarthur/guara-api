@@ -10,6 +10,7 @@ import { ASSET_CLASSES, ASSET_CLASS_LABELS, type AllocationByClass } from "@/sha
 import type {
   CurrentInvestorProfileResponse,
   InvestorProfile,
+  InvestorProfilePreview,
   QuestionnaireResponse,
   SubmitInvestorProfileRequest,
 } from "@/shared/schemas";
@@ -39,7 +40,13 @@ export class InvestorProfileService {
       questions: q.questions.map((question) => ({
         id: question.id,
         label: question.label,
-        options: question.options.map((option) => ({ id: option.id, label: option.label })),
+        summary: question.summary,
+        why: question.why,
+        options: question.options.map((option) => ({
+          id: option.id,
+          label: option.label,
+          short: option.short,
+        })),
       })),
       profiles: q.scoreRanges.map(({ profile }) => ({
         profile,
@@ -50,23 +57,42 @@ export class InvestorProfileService {
     };
   }
 
+  /** O perfil que as respostas indicam, sem gravar nada (o resultado antes de salvar). */
+  preview(answers: Record<string, string>): InvestorProfilePreview {
+    const result = scoreQuestionnaire(answers);
+    return {
+      profile: result.profile,
+      label: INVESTOR_QUESTIONNAIRE.profiles[result.profile].label,
+      score: result.score,
+      targetAllocation: toAllocationItems(result.targetAllocation),
+    };
+  }
+
   /**
    * Responde (ou refaz) o questionário: grava um envio novo no histórico e conclui a etapa do
-   * onboarding, na mesma transação.
+   * onboarding, na mesma transação. Com `chosenProfile` (e o termo aceito, que o schema exige),
+   * vale o perfil escolhido e a alocação-alvo dele; o indicado fica guardado ao lado.
    */
   submit(userId: string, input: SubmitInvestorProfileRequest): Promise<InvestorProfile> {
     const result = scoreQuestionnaire(input.answers);
+    const chosen =
+      input.chosenProfile !== undefined && input.chosenProfile !== result.profile
+        ? input.chosenProfile
+        : null;
+    const profile = chosen ?? result.profile;
+    const target = INVESTOR_QUESTIONNAIRE.targetAllocations[profile];
     return this.database.withUser(userId, async (tx) => {
       const row = await this.repository.insert(tx, {
         userId,
         questionnaireVersion: input.questionnaireVersion,
         answers: input.answers,
         score: result.score,
-        profile: result.profile,
-        targetFixedIncomePct: result.targetAllocation.fixed_income,
-        targetEquitiesPct: result.targetAllocation.equities,
-        targetRealEstatePct: result.targetAllocation.real_estate,
-        targetAlternativesPct: result.targetAllocation.alternatives,
+        profile,
+        suggestedProfile: chosen ? result.profile : null,
+        targetFixedIncomePct: target.fixed_income,
+        targetEquitiesPct: target.equities,
+        targetRealEstatePct: target.real_estate,
+        targetAlternativesPct: target.alternatives,
       });
       await this.onboarding.completeStep(tx, userId, "investor_profile");
       return toProfile(row);
@@ -112,6 +138,8 @@ function toProfile(row: AssessmentRow): InvestorProfile {
     id: row.id,
     profile,
     label: INVESTOR_QUESTIONNAIRE.profiles[profile].label,
+    suggestedProfile: (row.suggestedProfile ?? profile) as InvestorProfileKind,
+    chosenByUser: row.suggestedProfile !== null,
     score: row.score,
     questionnaireVersion: row.questionnaireVersion,
     targetAllocation: toAllocationItems(allocationOf(row)),

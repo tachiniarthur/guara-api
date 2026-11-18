@@ -184,6 +184,31 @@ onboarding e exclusão da conta). Recurso fora do plano: `@RequiresFeature()` na
 (`plan_subscriptions`) é gravada pelo seed de dev e, no ambiente de teste, por `POST /v1/me/plan`
 (`ALLOW_PLAN_SELF_SERVICE`); depois, pelo pagamento.
 
+Limites por quantidade contam no banco dentro da mesma transação da criação, com advisory lock de
+transação por usuário (nada de lock de sessão). Metas: `maxGoals` no catálogo (Básico 2, Plus 4,
+Pro 8); o `checkFeature(GOALS)` devolve o limite e a criação responde 403 `PLAN_LIMIT_REACHED`
+com `details.limit` ao passar dele. `goals` (booleano) continua no `GET /v1/me/plan` para quem já
+lê o campo e vale `maxGoals > 0`.
+
+## Perfil de investidor
+
+O questionário (`shared/investor-profile/questionnaire.ts`, versão `2026-11-1`, PROVISÓRIO) é a
+fonte única do texto das perguntas, das opções, da pontuação e da carteira-alvo de cada perfil;
+os fronts só desenham o que `GET /v1/investor-profile/questionnaire` devolve.
+`POST /v1/investor-profile/preview` calcula o perfil das respostas sem gravar (resultado do
+onboarding e do "Refazer"). `POST /v1/investor-profile` grava; com `chosenProfile` diferente do
+calculado, exige `acceptedChangeTerm: true` e guarda os dois (`suggested_profile` e o escolhido,
+migração 0043). A Alocação e o chat usam sempre o perfil gravado.
+
+## Investimento duplicado
+
+`shared/portfolio/duplicates.ts` acha cadastro manual igual a uma posição do Open Finance: mesmo
+ticker e bolsa; sem ticker, mesmo tipo e nome (sem acento, caixa ou pontuação) ou mesmo emissor e
+vencimento. `GET /v1/investments/duplicates` devolve os pares; a pessoa exclui o manual
+(`DELETE /v1/investments/positions/:id`) ou o mantém separado
+(`POST /v1/investments/positions/:id/keep-separate`, grava `kept_separate_at`, migração 0042, só em
+posição manual). Até decidir, os dois contam na carteira: a API não esconde nenhum.
+
 ## Layout das telas
 
 Módulo `src/modules/layouts`, tabela `ui_layouts` (chave `user_id` + `screen`, migração 0039, RLS

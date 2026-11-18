@@ -553,29 +553,32 @@ function snapshotsFor(
 }
 
 const RISK_ANSWERS: Record<NonNullable<PortfolioProfile["risk"]>, Record<string, string>> = {
+  // 11 pontos.
   conservative: {
+    goal: "protect",
     horizon: "1_3y",
-    goal: "preserve",
     drawdown: "sell_all",
     experience: "fixed_income",
-    emergency_reserve: "3_6m",
     savings_rate: "lt_10",
+    liquidity: "small_part",
   },
+  // 18 pontos.
   moderate: {
-    horizon: "3_5y",
-    goal: "balanced",
+    goal: "monthly_income",
+    horizon: "3_10y",
     drawdown: "hold",
-    experience: "funds",
-    emergency_reserve: "3_6m",
-    savings_rate: "10_20",
+    experience: "funds_some_stocks",
+    savings_rate: "10_25",
+    liquidity: "small_part",
   },
+  // 24 pontos.
   bold: {
-    horizon: "gt_5y",
-    goal: "growth",
+    goal: "long_term_growth",
+    horizon: "gt_10y",
     drawdown: "buy_more",
-    experience: "equities",
-    emergency_reserve: "gt_6m",
-    savings_rate: "gt_20",
+    experience: "diversified",
+    savings_rate: "gt_25",
+    liquidity: "has_reserve",
   },
 };
 
@@ -775,12 +778,12 @@ export function generateDemoPortfolio(
     investorProfileAnswers: profile.risk
       ? RISK_ANSWERS[profile.risk]
       : {
-          horizon: random.pick(["1_3y", "3_5y", "gt_5y"]),
-          goal: random.pick(["income", "balanced", "growth"]),
+          horizon: random.pick(["1_3y", "3_10y", "gt_10y"]),
+          goal: random.pick(["save_for_goal", "monthly_income", "long_term_growth"]),
           drawdown: random.pick(["sell_part", "hold", "buy_more"]),
-          experience: random.pick(["fixed_income", "funds", "equities"]),
-          emergency_reserve: random.pick(["lt_3m", "3_6m", "gt_6m"]),
-          savings_rate: random.pick(["lt_10", "10_20", "gt_20"]),
+          experience: random.pick(["fixed_income", "funds_some_stocks", "diversified"]),
+          liquidity: random.pick(["more_than_half", "small_part", "has_reserve"]),
+          savings_rate: random.pick(["lt_10", "10_25", "gt_25"]),
         },
     referenceRates: [
       { series: "cdi", valuePct: pct(cdi), referenceDate: yesterday },

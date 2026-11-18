@@ -109,7 +109,7 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
     expect(await counts(userId)).toEqual(first);
   });
 
-  it("personas: o plano e os perfis moldam os dados (Básico vê 3 meses, sem metas)", async () => {
+  it("personas: o plano e os perfis moldam os dados (Básico vê 3 meses, sem metas criadas)", async () => {
     const lucas = findPersona("lucas")!;
     const userId = await users.create({ plan: null });
     // Sem CPF: ele é único por conta e o banco de teste pode já ter as personas de `db:seed:personas`.
@@ -130,11 +130,8 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
     expect((await get("/v1/insights/spending/monthly?months=12")).body.months).toHaveLength(3);
     const onboarding = (await get("/v1/onboarding")).body as { finished: boolean };
     expect(onboarding.finished).toBe(true);
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    await request(app.getHttpServer())
-      .get("/v1/goals")
-      .set("Authorization", authorization)
-      .expect(403);
+    // O Básico tem até 2 metas; o Lucas ainda não criou nenhuma.
+    expect((await get("/v1/goals")).body.data).toHaveLength(0);
   });
 
   it("personas: quem acabou de chegar não tem banco, carteira, perfil nem onboarding", async () => {

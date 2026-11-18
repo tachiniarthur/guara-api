@@ -87,7 +87,7 @@ describe("planos e limites (e2e)", () => {
     await api.get("/v1/budgets").expect(402);
   });
 
-  it("Básico: tetos, metas, página do ativo, exportação e simulação no limite", async () => {
+  it("Básico: tetos, 2 metas, página do ativo, exportação e simulação no limite", async () => {
     const userId = await users.create({ plan: "basic" });
     const api = await as(userId);
 
@@ -100,8 +100,21 @@ describe("planos e limites (e2e)", () => {
       details: { feature: "budgets", limit: 2 },
     });
 
-    const goals = await api.get("/v1/goals").expect(403);
-    expect(goals.body.error.details).toEqual({ feature: "goals" });
+    // Metas: 2 no Básico (4 no Plus, 8 no Pro); a terceira esbarra no limite.
+    const goal = {
+      name: "Reserva",
+      targetCents: 1_000_000,
+      targetDate: "2030-01-01",
+      progressSource: "manual",
+    };
+    await api.post("/v1/goals", goal).expect(201);
+    await api.post("/v1/goals", { ...goal, name: "Viagem" }).expect(201);
+    const thirdGoal = await api.post("/v1/goals", { ...goal, name: "Carro" });
+    expect(thirdGoal.status).toBe(403);
+    expect(thirdGoal.body.error).toMatchObject({
+      code: "PLAN_LIMIT_REACHED",
+      details: { feature: "goals", limit: 2 },
+    });
     await api.post("/v1/simulations", { ...goalRun, name: "Casa" }).expect(403);
     await api.get("/v1/market/assets/PETR4").expect(403);
     await api.get("/v1/market/assets/PETR4/history").expect(403);
@@ -135,7 +148,7 @@ describe("planos e limites (e2e)", () => {
     // Plano maior: os mesmos recursos liberam.
     await users.setPlan(userId, "pro");
     await api.post("/v1/budgets", { categoryId: "leisure", limitCents: 50_000 }).expect(201);
-    await api.get("/v1/goals").expect(200);
+    await api.post("/v1/goals", { ...goal, name: "Carro" }).expect(201);
     await api.post("/v1/simulations/run", goalRun).expect(200);
   });
 

@@ -112,7 +112,10 @@ describe("PlanLimitsService", () => {
   it("o que cada recurso libera no Básico", () => {
     const basic = PLANS.basic.limits;
     expect(checkFeature(basic, PlanFeature.EXPORTS).allowed).toBe(false);
-    expect(checkFeature(basic, PlanFeature.GOALS).allowed).toBe(false);
+    expect(checkFeature(basic, PlanFeature.GOALS)).toEqual({ allowed: true, limit: 2 });
+    expect(checkFeature(basic, PlanFeature.SAVED_SIMULATIONS).allowed).toBe(false);
+    expect(checkFeature(PLANS.plus.limits, PlanFeature.GOALS).limit).toBe(4);
+    expect(checkFeature(PLANS.pro.limits, PlanFeature.GOALS).limit).toBe(8);
     expect(checkFeature(basic, PlanFeature.ASSET_PAGE).allowed).toBe(false);
     expect(checkFeature(basic, PlanFeature.BUDGETS)).toEqual({ allowed: true, limit: 2 });
     expect(checkFeature(PLANS.pro.limits, PlanFeature.PRICE_ALERTS)).toEqual({

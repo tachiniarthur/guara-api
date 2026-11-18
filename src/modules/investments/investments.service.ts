@@ -34,6 +34,7 @@ import {
   applyOriginalAverage,
   compareAllocation,
   exceedsAmountLimit,
+  findDuplicatePairs,
   flowSign,
   isManualValueStale,
   portfolioEvolution,
@@ -44,6 +45,7 @@ import {
 import type {
   AllocationResponse,
   CreateMovementRequest,
+  DuplicatePositionsResponse,
   CreatePositionRequest,
   EvolutionQuery,
   EvolutionResponse,
@@ -227,6 +229,47 @@ export class InvestmentsService {
     if (!deleted) throw AppException.notFound("Não encontramos essa posição.");
   }
 
+  /**
+   * Pares de posição duplicada: um cadastro manual igual a uma posição do Open Finance (a
+   * carteira conta as duas). Só aponta; a pessoa decide entre excluir o manual e mantê-lo.
+   */
+  async duplicates(userId: string, now = new Date()): Promise<DuplicatePositionsResponse> {
+    const loaded = await this.load(userId, now);
+    const pairs = findDuplicatePairs(
+      loaded.rows.map((row) => ({
+        id: row.id,
+        source: row.source as "manual" | "malvo",
+        instrumentType: row.instrumentType,
+        name: row.name,
+        symbol: row.symbol,
+        micCode: row.micCode,
+        issuer: row.issuer,
+        maturesOn: row.maturesOn,
+        keptSeparate: row.keptSeparateAt !== null,
+      })),
+    );
+    if (pairs.length === 0) return { data: [] };
+    const views = new Map(this.views(loaded, dayKeyInSaoPaulo(now)).map((v) => [v.id, v]));
+    return {
+      data: pairs.map((pair) => ({
+        manual: views.get(pair.manualId)!,
+        openFinance: views.get(pair.openFinanceId)!,
+      })),
+    };
+  }
+
+  /** "São investimentos diferentes": o cadastro manual para de aparecer como duplicado. */
+  async keepSeparate(userId: string, id: string, now = new Date()): Promise<void> {
+    await this.database.withUser(userId, async (tx) => {
+      const row = await this.repository.lockPosition(tx, userId, id);
+      if (!row) throw AppException.notFound("Não encontramos essa posição.");
+      if (row.source !== "manual") {
+        throw AppException.conflict("Só o cadastro manual pode ser mantido separado.");
+      }
+      await this.repository.updatePosition(tx, userId, id, { keptSeparateAt: now });
+    });
+  }
+
   /** Aporte ou resgate: atualiza quantidade e preço médio e grava o evento, na mesma transação. */
   async addMovement(
     userId: string,
@@ -333,6 +376,7 @@ export class InvestmentsService {
       manualValueCents: values.manualValueCents ?? null,
       manualValueDate: values.manualValueDate ?? null,
       country: values.country ?? null,
+      keptSeparateAt: null,
       micCode: values.micCode ?? null,
       currency: values.currency ?? "BRL",
       originalAveragePrice: values.originalAveragePrice ?? null,
@@ -790,6 +834,14 @@ function toView(
       : null,
     source: row.source as Position["source"],
     externalId: row.externalId,
+    issuer: row.issuer,
+    issuedOn: row.issuedOn,
+    purchasedOn: row.purchasedOn,
+    maturesOn: row.maturesOn,
+    ratePct: row.ratePct === null ? null : dec(row.ratePct).toFixed(),
+    rateIndex: row.rateIndex as Position["rateIndex"],
+    fixedAnnualRatePct:
+      row.fixedAnnualRatePct === null ? null : dec(row.fixedAnnualRatePct).toFixed(),
     createdAt: row.createdAt.toISOString(),
     updatedAt: row.updatedAt.toISOString(),
   };

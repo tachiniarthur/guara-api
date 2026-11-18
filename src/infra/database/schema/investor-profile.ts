@@ -18,6 +18,11 @@ export const investorProfileAssessments = pgTable(
     answers: jsonb("answers").$type<Record<string, string>>().notNull(),
     score: integer("score").notNull(),
     profile: text("profile").notNull(),
+    /**
+     * Perfil indicado pelo questionário quando a pessoa escolheu outro (com o termo aceito; a
+     * data e a hora da troca são o `created_at`). Nulo: vale o indicado (`profile`).
+     */
+    suggestedProfile: text("suggested_profile"),
     targetFixedIncomePct: pct("target_fixed_income_pct"),
     targetEquitiesPct: pct("target_equities_pct"),
     targetRealEstatePct: pct("target_real_estate_pct"),
@@ -29,6 +34,10 @@ export const investorProfileAssessments = pgTable(
     check(
       "investor_profile_assessments_profile_check",
       sql`${t.profile} in ('conservative', 'moderate', 'aggressive')`,
+    ),
+    check(
+      "investor_profile_assessments_suggested_profile_check",
+      sql`${t.suggestedProfile} is null or (${t.suggestedProfile} in ('conservative', 'moderate', 'aggressive') and ${t.suggestedProfile} <> ${t.profile})`,
     ),
     check(
       "investor_profile_assessments_target_sum_check",

@@ -158,8 +158,9 @@ export function checkFeature(limits: PlanLimits, feature: PlanFeature): PlanChec
     case PlanFeature.SIMULATION_RUNS:
       return { allowed: true, limit: limits.simulationRunsPerMonth };
     case PlanFeature.GOALS:
+      return { allowed: limits.goals && limits.maxGoals > 0, limit: limits.maxGoals };
     case PlanFeature.SAVED_SIMULATIONS:
-      return { allowed: limits.goals, limit: null };
+      return { allowed: limits.savedSimulations, limit: null };
     case PlanFeature.ASSET_PAGE:
       return { allowed: limits.assetPage, limit: null };
   }

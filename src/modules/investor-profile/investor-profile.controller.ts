@@ -1,13 +1,16 @@
-import { Body, Controller, Get, Post } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
 import {
   type CurrentInvestorProfileResponse,
   type InvestorProfile,
+  type InvestorProfilePreview,
   type QuestionnaireResponse,
   currentInvestorProfileResponseSchema,
+  investorProfilePreviewSchema,
   investorProfileSchema,
+  previewInvestorProfileRequestSchema,
   questionnaireResponseSchema,
   submitInvestorProfileRequestSchema,
 } from "@/shared/schemas";
@@ -17,6 +20,8 @@ class QuestionnaireDto extends createZodDto(questionnaireResponseSchema) {}
 class SubmitInvestorProfileDto extends createZodDto(submitInvestorProfileRequestSchema) {}
 class InvestorProfileDto extends createZodDto(investorProfileSchema) {}
 class CurrentInvestorProfileDto extends createZodDto(currentInvestorProfileResponseSchema) {}
+class PreviewInvestorProfileDto extends createZodDto(previewInvestorProfileRequestSchema) {}
+class InvestorProfilePreviewDto extends createZodDto(investorProfilePreviewSchema) {}
 
 @ApiTags("investor-profile")
 @Controller("investor-profile")
@@ -35,6 +40,17 @@ export class InvestorProfileController {
   @ZodResponse({ type: CurrentInvestorProfileDto })
   getCurrent(@CurrentUser() userId: string): Promise<CurrentInvestorProfileResponse> {
     return this.investorProfile.getCurrent(userId);
+  }
+
+  @Post("preview")
+  @HttpCode(200)
+  @ApiOperation({
+    summary: "Perfil que as respostas indicam, sem gravar",
+    description: "Para mostrar o resultado antes de salvar (refazer o perfil, onboarding).",
+  })
+  @ZodResponse({ status: 200, type: InvestorProfilePreviewDto })
+  preview(@Body() body: PreviewInvestorProfileDto): InvestorProfilePreview {
+    return this.investorProfile.preview(body.answers);
   }
 
   @Post()

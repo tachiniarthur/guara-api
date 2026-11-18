@@ -160,6 +160,16 @@ export const positionSchema = z.object({
     .describe("Câmbio usado no valor atual em reais; null fora dos EUA ou sem câmbio"),
   source: positionSourceSchema,
   externalId: z.string().nullable(),
+  issuer: z.string().nullable().describe("Emissor (renda fixa, Open Finance)"),
+  issuedOn: day.nullable().describe("Data de emissão"),
+  purchasedOn: day.nullable().describe("Data da aplicação"),
+  maturesOn: day.nullable().describe("Vencimento (renda fixa)"),
+  ratePct: z
+    .string()
+    .nullable()
+    .describe("Taxa sobre o indexador em % (110 = 110% do CDI); com rateIndex"),
+  rateIndex: z.enum(["cdi", "selic", "ipca", "igpm", "prefixed", "other"]).nullable(),
+  fixedAnnualRatePct: z.string().nullable().describe("Parte prefixada da taxa, em % ao ano"),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -189,6 +199,17 @@ export const positionListResponseSchema = z.object({
   groups: z.array(positionGroupSchema).nullable(),
 });
 export type PositionListResponse = z.output<typeof positionListResponseSchema>;
+
+/** Cadastro manual igual a uma posição do Open Finance (a carteira conta as duas). */
+export const duplicatePositionsResponseSchema = z.object({
+  data: z.array(
+    z.object({
+      manual: positionSchema,
+      openFinance: positionSchema.describe("a posição igual que chegou pelo Open Finance"),
+    }),
+  ),
+});
+export type DuplicatePositionsResponse = z.output<typeof duplicatePositionsResponseSchema>;
 
 export const movementSchema = z.object({
   id: z.uuid(),

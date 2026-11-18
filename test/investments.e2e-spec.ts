@@ -214,6 +214,58 @@ describe("investimentos e bens (e2e)", () => {
       .expect(404);
   });
 
+  it("duplicidade: manual igual ao do Open Finance, excluir ou manter separado", async () => {
+    const userId = await users.create();
+    const api = await as(userId);
+    const other = await as(await users.create());
+    const manual = await api.post("/v1/investments/positions", cdb).expect(201);
+    // Posição do Open Finance como o sync grava (nome em outra caixa e com pontuação).
+    const [openFinance] = await users.sql<{ id: string }[]>`
+      insert into investment_positions
+        (user_id, asset_class, instrument_type, name, risk, quantity, average_price_cents,
+         market_value_cents, market_value_on, source, external_id)
+      values (${userId}, 'fixed_income', 'cdb', 'CDB BANCO X - 110% CDI', 'low', 1, 1000000,
+              1105000, '2026-10-19', 'malvo', 'ext-cdb-1')
+      returning id
+    `;
+    const found = await api.get("/v1/investments/duplicates").expect(200);
+    expect(found.body.data).toHaveLength(1);
+    expect(found.body.data[0]).toMatchObject({
+      manual: { id: manual.body.id, source: "manual" },
+      openFinance: { id: openFinance!.id, source: "malvo", valueCents: 1_105_000 },
+    });
+    // Os dados de renda fixa da instituição chegam na posição (emissor, taxa, vencimento).
+    await users.sql`
+      update investment_positions
+      set issuer = 'Banco X S.A.', rate_pct = 110, rate_index = 'cdi', matures_on = '2028-05-02'
+      where id = ${openFinance!.id}
+    `;
+    expect(
+      (await api.get(`/v1/investments/positions/${openFinance!.id}`).expect(200)).body,
+    ).toMatchObject({
+      issuer: "Banco X S.A.",
+      ratePct: "110",
+      rateIndex: "cdi",
+      maturesOn: "2028-05-02",
+      fixedAnnualRatePct: null,
+    });
+
+    // Outra conta não vê o par nem mexe na posição.
+    expect((await other.get("/v1/investments/duplicates").expect(200)).body.data).toEqual([]);
+    await other.post(`/v1/investments/positions/${manual.body.id}/keep-separate`, {}).expect(404);
+
+    // Só o manual pode ser mantido separado; depois disso o par some.
+    await api.post(`/v1/investments/positions/${openFinance!.id}/keep-separate`, {}).expect(409);
+    await api.post(`/v1/investments/positions/${manual.body.id}/keep-separate`, {}).expect(204);
+    expect((await api.get("/v1/investments/duplicates").expect(200)).body.data).toEqual([]);
+
+    // Um manual novo igual volta a avisar; excluir o manual resolve.
+    const again = await api.post("/v1/investments/positions", cdb).expect(201);
+    expect((await api.get("/v1/investments/duplicates")).body.data).toHaveLength(1);
+    await api.delete(`/v1/investments/positions/${again.body.id}`).expect(204);
+    expect((await api.get("/v1/investments/duplicates")).body.data).toEqual([]);
+  });
+
   it("movimentação: aporte e resgate gravam evento; PATCH corrige sem evento", async () => {
     const api = await as(await users.create());
     const stock = (await api.post("/v1/investments/positions", petr4).expect(201))

@@ -88,10 +88,8 @@ describe("personas", () => {
     if (!persona.portfolio) return;
     expect(persona.portfolio.budgets).toBeLessThanOrEqual(limits.budgets ?? Infinity);
     expect(persona.portfolio.priceAlerts).toBeLessThanOrEqual(limits.priceAlerts ?? Infinity);
-    if (!limits.goals) {
-      expect(persona.portfolio.goals).toBe(0);
-      expect(persona.portfolio.simulations).toBe(0);
-    }
+    expect(persona.portfolio.goals).toBeLessThanOrEqual(limits.maxGoals);
+    if (!limits.savedSimulations) expect(persona.portfolio.simulations).toBe(0);
     expect(persona.usage.aiQuestions).toBeLessThanOrEqual(limits.aiQuestionsPerMonth);
     if (limits.simulationRunsPerMonth !== null)
       expect(persona.usage.simulationRuns).toBeLessThanOrEqual(limits.simulationRunsPerMonth);

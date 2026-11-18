@@ -7,9 +7,14 @@ import {
   scoreQuestionnaire,
 } from "./questionnaire";
 
-/** Responde cada pergunta com a opção de índice `pick(i)`. */
+/** Responde cada pergunta com a opção de posição `pick(i)` na ordem dos pontos (0 = a de menos). */
 const answer = (pick: (questionIndex: number) => number): QuestionnaireAnswers =>
-  Object.fromEntries(Q.questions.map((q, i) => [q.id, q.options[pick(i)]!.id]));
+  Object.fromEntries(
+    Q.questions.map((q, i) => [
+      q.id,
+      [...q.options].sort((a, b) => a.points - b.points)[pick(i)]!.id,
+    ]),
+  );
 
 /** "12.50" → 1250, sem float. */
 const hundredths = (value: string) => {
@@ -18,6 +23,18 @@ const hundredths = (value: string) => {
 };
 
 describe("questionário de perfil de investidor (provisório)", () => {
+  it("cada pergunta tem resumo, o porquê e opções com rótulo curto e pontos de 1 a 4", () => {
+    for (const question of Q.questions) {
+      expect(question.summary).not.toBe("");
+      expect(question.why).not.toBe("");
+      expect(question.options.map((o) => o.points).sort()).toEqual([1, 2, 3, 4]);
+      for (const option of question.options) expect(option.short).not.toBe("");
+    }
+    // Renda extra todo mês pesa menos que crescer no longo prazo.
+    const goal = Q.questions.find((q) => q.id === "goal")!;
+    expect(goal.options.map((o) => o.points)).toEqual([1, 2, 4, 3]);
+  });
+
   it("tem 6 perguntas com ids únicos e opções com ids únicos", () => {
     expect(Q.questions).toHaveLength(6);
     expect(new Set(Q.questions.map((q) => q.id)).size).toBe(6);

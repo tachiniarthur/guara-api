@@ -27,6 +27,7 @@ const position = (userId: string, overrides: Partial<PositionRow> = {}): Positio
   country: "BR",
   source: "manual",
   externalId: null,
+  keptSeparateAt: null,
   ...NO_PROVIDER_DETAILS,
   ...DOMESTIC_LISTING,
   createdAt: NOW,

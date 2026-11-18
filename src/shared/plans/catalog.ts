@@ -38,8 +38,12 @@ export interface PlanLimits {
   exports: boolean;
   /** Simulações calculadas no mês. */
   simulationRunsPerMonth: number | null;
-  /** Metas e salvar simulações. */
+  /** Metas (vale `maxGoals > 0`; mantido para quem já lê o campo). */
   goals: boolean;
+  /** Metas ao mesmo tempo (decisão de produto de 17/11/2026: 2, 4 e 8). */
+  maxGoals: number;
+  /** Salvar simulações. */
+  savedSimulations: boolean;
   /** Página do ativo (detalhe e histórico de cotação). */
   assetPage: boolean;
 }
@@ -74,7 +78,9 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       fullReports: false,
       exports: false,
       simulationRunsPerMonth: 1,
-      goals: false,
+      goals: true,
+      maxGoals: 2,
+      savedSimulations: false,
       assetPage: false,
     },
   },
@@ -95,6 +101,8 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       exports: true,
       simulationRunsPerMonth: null,
       goals: true,
+      maxGoals: 4,
+      savedSimulations: true,
       assetPage: true,
     },
   },
@@ -115,6 +123,8 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       exports: true,
       simulationRunsPerMonth: null,
       goals: true,
+      maxGoals: 8,
+      savedSimulations: true,
       assetPage: true,
     },
   },
@@ -136,6 +146,8 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
       exports: true,
       simulationRunsPerMonth: null,
       goals: true,
+      maxGoals: 8,
+      savedSimulations: true,
       assetPage: true,
     },
   },

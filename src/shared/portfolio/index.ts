@@ -4,3 +4,4 @@ export * from "./evolution";
 export * from "./instruments";
 export * from "./movements";
 export * from "./valuation";
+export * from "./duplicates";

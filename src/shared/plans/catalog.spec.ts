@@ -28,9 +28,21 @@ describe("catálogo de planos", () => {
     expect(pick("plus")).toEqual([4, 40, 6, 6, 12]);
     expect(pick("pro")).toEqual([6, 70, null, null, null]);
     expect(PLANS.private.limits.bankConnections).toBe(10);
-    // Exportação e metas só a partir do Plus.
-    expect(PLANS.basic.limits).toMatchObject({ exports: false, goals: false, assetPage: false });
-    expect(PLANS.plus.limits).toMatchObject({ exports: true, goals: true, assetPage: true });
+    // Exportação e simulações salvas só a partir do Plus; metas em todos, 2, 4 e 8.
+    expect(PLANS.basic.limits).toMatchObject({
+      exports: false,
+      savedSimulations: false,
+      assetPage: false,
+    });
+    expect(PLANS.plus.limits).toMatchObject({
+      exports: true,
+      savedSimulations: true,
+      assetPage: true,
+    });
+    expect(AVAILABLE_PLANS.map((plan) => plan.limits.maxGoals)).toEqual([2, 4, 8]);
+    for (const plan of Object.values(PLANS)) {
+      expect(plan.limits.goals).toBe(plan.limits.maxGoals > 0);
+    }
   });
 
   it("anual = mensal × 12 × 0,90, guardado explícito e em centavos inteiros", () => {

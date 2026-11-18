@@ -388,6 +388,8 @@ export const PERSONAS: readonly Persona[] = [
       fixedCount: [5, 7],
       quotedCount: [5, 8],
       belongings: "none",
+      // O Plus tem 4 metas.
+      goals: 4,
       priceAlerts: 6,
       budgets: 6,
       risk: "moderate",

@@ -12,7 +12,9 @@ export const planLimitsSchema = z.object({
   fullReports: z.boolean().describe("false: relatório de gastos só do mês atual"),
   exports: z.boolean().describe("Exportação em PDF e CSV (a cópia completa dos dados vale sempre)"),
   simulationRunsPerMonth: limit("Simulações calculadas no mês"),
-  goals: z.boolean().describe("Metas e salvar simulações"),
+  goals: z.boolean().describe("Metas (o mesmo que maxGoals > 0)"),
+  maxGoals: z.number().int().describe("Metas ao mesmo tempo"),
+  savedSimulations: z.boolean().describe("Salvar simulações"),
   assetPage: z.boolean().describe("Página do ativo"),
 });
 

@@ -16,6 +16,8 @@ export type InvestorProfileKind = (typeof INVESTOR_PROFILES)[number];
 export interface QuestionnaireOption {
   id: string;
   label: string;
+  /** A opção em poucas palavras, para o resumo das respostas. */
+  short: string;
   /** Pontos da opção. Mais pontos = mais tolerância a risco. Não vai para o front. */
   points: number;
 }
@@ -23,6 +25,10 @@ export interface QuestionnaireOption {
 export interface QuestionnaireQuestion {
   id: string;
   label: string;
+  /** Rótulo curto da pergunta no resumo das respostas ("Prazo"). */
+  summary: string;
+  /** "Por que perguntamos isso?". */
+  why: string;
   options: readonly QuestionnaireOption[];
 }
 
@@ -36,68 +42,141 @@ export interface InvestorQuestionnaire {
   targetAllocations: Record<InvestorProfileKind, AllocationByClass>;
 }
 
+/**
+ * Perguntas e textos do design do site e do app (17/11/2026); pontos, faixas e alocações
+ * continuam provisórios. Em "Objetivo", a renda extra todo mês pesa menos que crescer no longo
+ * prazo (a ordem das opções é a do design, não a dos pontos).
+ */
 export const INVESTOR_QUESTIONNAIRE: InvestorQuestionnaire = {
-  version: "2026-10-provisional-1",
+  version: "2026-11-1",
   provisional: true,
   questions: [
     {
-      id: "horizon",
-      label: "Por quanto tempo você pretende deixar seu dinheiro investido?",
+      id: "goal",
+      label: "Qual é o seu principal objetivo ao investir?",
+      summary: "Objetivo",
+      why: "O objetivo define quanto risco faz sentido. Quem quer proteger o dinheiro precisa de mais renda fixa; quem pensa em décadas pode aceitar mais oscilação.",
       options: [
-        { id: "lt_1y", label: "Menos de 1 ano", points: 1 },
-        { id: "1_3y", label: "De 1 a 3 anos", points: 2 },
-        { id: "3_5y", label: "De 3 a 5 anos", points: 3 },
-        { id: "gt_5y", label: "Mais de 5 anos", points: 4 },
+        {
+          id: "protect",
+          label: "Proteger o que já tenho",
+          short: "Proteger o que já tem",
+          points: 1,
+        },
+        {
+          id: "save_for_goal",
+          label: "Juntar para um objetivo nos próximos anos",
+          short: "Juntar para um objetivo",
+          points: 2,
+        },
+        {
+          id: "long_term_growth",
+          label: "Fazer o patrimônio crescer no longo prazo",
+          short: "Crescer no longo prazo",
+          points: 4,
+        },
+        {
+          id: "monthly_income",
+          label: "Ter uma renda extra todo mês",
+          short: "Renda extra todo mês",
+          points: 3,
+        },
       ],
     },
     {
-      id: "goal",
-      label: "Qual é o seu principal objetivo ao investir?",
+      id: "horizon",
+      label: "Por quanto tempo você pretende deixar o dinheiro investido?",
+      summary: "Prazo",
+      why: "Quanto mais longo o prazo, mais tempo o investimento tem para se recuperar de quedas. Prazos curtos pedem aplicações que não oscilam.",
       options: [
-        { id: "preserve", label: "Proteger o que já tenho", points: 1 },
-        { id: "income", label: "Ter uma renda extra com segurança", points: 2 },
-        { id: "balanced", label: "Fazer o patrimônio crescer com equilíbrio", points: 3 },
-        { id: "growth", label: "Buscar o maior crescimento, aceitando oscilações", points: 4 },
+        { id: "lt_1y", label: "Menos de 1 ano", short: "Menos de 1 ano", points: 1 },
+        { id: "1_3y", label: "De 1 a 3 anos", short: "1 a 3 anos", points: 2 },
+        { id: "3_10y", label: "De 3 a 10 anos", short: "3 a 10 anos", points: 3 },
+        { id: "gt_10y", label: "Mais de 10 anos", short: "Mais de 10 anos", points: 4 },
       ],
     },
     {
       id: "drawdown",
       label: "Se seus investimentos caíssem 15% em um mês, o que você faria?",
+      summary: "Queda de 15%",
+      why: "Mostra quanta oscilação você aguenta na prática. Vender na queda transforma a oscilação em perda, então isso pesa na divisão da carteira.",
       options: [
-        { id: "sell_all", label: "Resgataria tudo", points: 1 },
-        { id: "sell_part", label: "Resgataria uma parte", points: 2 },
-        { id: "hold", label: "Manteria e esperaria", points: 3 },
-        { id: "buy_more", label: "Aproveitaria para investir mais", points: 4 },
+        {
+          id: "sell_all",
+          label: "Venderia tudo para não perder mais",
+          short: "Venderia tudo",
+          points: 1,
+        },
+        { id: "sell_part", label: "Venderia uma parte", short: "Venderia uma parte", points: 2 },
+        {
+          id: "hold",
+          label: "Manteria e esperaria recuperar",
+          short: "Manteria e esperaria",
+          points: 3,
+        },
+        {
+          id: "buy_more",
+          label: "Aproveitaria para investir mais",
+          short: "Investiria mais",
+          points: 4,
+        },
       ],
     },
     {
       id: "experience",
-      label: "Quais destes investimentos você já fez?",
+      label: "Quanto você conhece de investimentos?",
+      summary: "Experiência",
+      why: "Ajuda a explicar as coisas no nível certo e a não sugerir produtos que você ainda não conhece.",
       options: [
-        { id: "none", label: "Nenhum, ou só poupança", points: 1 },
-        { id: "fixed_income", label: "Renda fixa, como CDB ou Tesouro Direto", points: 2 },
-        { id: "funds", label: "Fundos ou fundos imobiliários", points: 3 },
-        { id: "equities", label: "Ações, ETFs ou criptoativos", points: 4 },
-      ],
-    },
-    {
-      id: "emergency_reserve",
-      label: "Você tem uma reserva de emergência?",
-      options: [
-        { id: "none", label: "Não tenho", points: 1 },
-        { id: "lt_3m", label: "Sim, para menos de 3 meses de gastos", points: 2 },
-        { id: "3_6m", label: "Sim, para 3 a 6 meses de gastos", points: 3 },
-        { id: "gt_6m", label: "Sim, para mais de 6 meses de gastos", points: 4 },
+        { id: "none", label: "Nunca investi", short: "Nunca investiu", points: 1 },
+        {
+          id: "fixed_income",
+          label: "Conheço poupança e renda fixa (CDB, Tesouro)",
+          short: "Poupança e renda fixa",
+          points: 2,
+        },
+        {
+          id: "funds_some_stocks",
+          label: "Invisto em renda fixa e fundos, e um pouco em ações",
+          short: "Renda fixa, fundos e um pouco de ações",
+          points: 3,
+        },
+        {
+          id: "diversified",
+          label: "Invisto há anos em vários tipos, inclusive exterior, cripto e estruturados",
+          short: "Vários tipos, inclusive exterior, cripto e estruturados",
+          points: 4,
+        },
       ],
     },
     {
       id: "savings_rate",
       label: "Quanto da sua renda mensal você consegue investir?",
+      summary: "Parte da renda",
+      why: "Quem investe uma parte maior da renda tem mais folga para enfrentar oscilações. Usamos isso só para calibrar o perfil, não para julgar seus gastos.",
       options: [
-        { id: "irregular", label: "Nada, ou só de vez em quando", points: 1 },
-        { id: "lt_10", label: "Até 10%", points: 2 },
-        { id: "10_20", label: "De 10% a 20%", points: 3 },
-        { id: "gt_20", label: "Mais de 20%", points: 4 },
+        { id: "none", label: "Nada por enquanto", short: "Nada por enquanto", points: 1 },
+        { id: "lt_10", label: "Até 10%", short: "Até 10%", points: 2 },
+        { id: "10_25", label: "De 10% a 25%", short: "10% a 25%", points: 3 },
+        { id: "gt_25", label: "Mais de 25%", short: "Mais de 25%", points: 4 },
+      ],
+    },
+    {
+      id: "liquidity",
+      label:
+        "Se precisar de dinheiro de repente, quanto do que investiu você talvez tenha que resgatar?",
+      summary: "Resgate de surpresa",
+      why: "Dinheiro que pode ser resgatado a qualquer momento precisa ficar em aplicações com liquidez diária. Isso muda a divisão da carteira.",
+      options: [
+        { id: "almost_all", label: "Quase tudo", short: "Quase tudo", points: 1 },
+        { id: "more_than_half", label: "Mais da metade", short: "Mais da metade", points: 2 },
+        { id: "small_part", label: "Uma parte pequena", short: "Uma parte pequena", points: 3 },
+        {
+          id: "has_reserve",
+          label: "Nada, tenho uma reserva separada",
+          short: "Nada, tem reserva separada",
+          points: 4,
+        },
       ],
     },
   ],

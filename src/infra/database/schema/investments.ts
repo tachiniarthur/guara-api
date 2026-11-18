@@ -8,6 +8,7 @@ import {
   numeric,
   pgTable,
   text,
+  timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
@@ -76,6 +77,11 @@ export const investmentPositions = pgTable(
     originalAveragePrice: numeric("original_average_price", { precision: 28, scale: 10 }),
     source: text("source").notNull().default("manual"),
     externalId: text("external_id"),
+    /**
+     * Cadastro manual que a pessoa disse ser outro investimento, e não o mesmo que chegou pelo
+     * Open Finance: o aviso de duplicidade para de aparecer para ele.
+     */
+    keptSeparateAt: timestamp("kept_separate_at", { withTimezone: true, mode: "date" }),
     ...timestamps,
   },
   (t) => [
@@ -101,6 +107,10 @@ export const investmentPositions = pgTable(
     check(
       "investment_positions_external_id_check",
       sql`(${t.source} = 'manual') = (${t.externalId} is null)`,
+    ),
+    check(
+      "investment_positions_kept_separate_check",
+      sql`${t.keptSeparateAt} is null or ${t.source} = 'manual'`,
     ),
     check("investment_positions_quantity_check", sql`${t.quantity} >= 0`),
     check("investment_positions_average_price_check", sql`${t.averagePriceCents} >= 0`),

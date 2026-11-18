@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
+import { PlanFeature, PlanLimitsService } from "@/common/plans";
 import { Database, type DbExecutor } from "@/infra/database";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { SimulationsService } from "@/modules/simulations/simulations.service";
@@ -65,6 +66,7 @@ export class GoalsService {
     private readonly repository: GoalsRepository,
     private readonly simulations: SimulationsService,
     private readonly investments: InvestmentsService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   async list(userId: string, now = new Date()): Promise<GoalListResponse> {
@@ -112,9 +114,17 @@ export class GoalsService {
     const positionIds = body.positionIds ?? [];
     assertSourceFields(body.progressSource, body.currentAmountCents, positionIds);
     await this.assertOwnPositions(userId, positionIds, now);
+    const plan = await this.plans.check(userId, PlanFeature.GOALS);
+    if (!plan.allowed) throw AppException.planLimitReached(PlanFeature.GOALS);
 
     const goalId = await this.mapPositionConflict(positionIds, () =>
       this.database.withUser(userId, async (tx) => {
+        if (plan.limit !== null) {
+          await this.repository.lockUserGoals(tx, userId);
+          if ((await this.repository.count(tx, userId)) >= plan.limit) {
+            throw AppException.planLimitReached(PlanFeature.GOALS, plan.limit);
+          }
+        }
         await this.assertPositionsFree(tx, userId, null, positionIds);
         const row = await this.repository.insert(tx, userId, {
           name,

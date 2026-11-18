@@ -4,6 +4,7 @@ import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
 import {
   type AllocationResponse,
+  type DuplicatePositionsResponse,
   type EvolutionResponse,
   type ExposureResponse,
   type InvestmentSummaryResponse,
@@ -14,6 +15,7 @@ import {
   allocationResponseSchema,
   createMovementRequestSchema,
   createPositionRequestSchema,
+  duplicatePositionsResponseSchema,
   evolutionQuerySchema,
   evolutionResponseSchema,
   exposureResponseSchema,
@@ -42,6 +44,7 @@ class EvolutionQueryDto extends createZodDto(evolutionQuerySchema) {}
 class EvolutionDto extends createZodDto(evolutionResponseSchema) {}
 class AllocationDto extends createZodDto(allocationResponseSchema) {}
 class ExposureDto extends createZodDto(exposureResponseSchema) {}
+class DuplicatePositionsDto extends createZodDto(duplicatePositionsResponseSchema) {}
 
 @ApiTags("investments")
 @Controller("investments")
@@ -95,6 +98,28 @@ export class InvestmentsController {
     @Query() query: PositionListQueryDto,
   ): Promise<PositionListResponse> {
     return this.investments.list(userId, query);
+  }
+
+  @Get("duplicates")
+  @ApiOperation({
+    summary: "Posições duplicadas: cadastro manual igual a uma do Open Finance",
+    description:
+      "Com ticker, o mesmo ticker na mesma bolsa; sem ticker, o mesmo tipo e nome, ou o mesmo " +
+      "emissor e vencimento. Manual mantido separado não aparece.",
+  })
+  @ZodResponse({ type: DuplicatePositionsDto })
+  duplicates(@CurrentUser() userId: string): Promise<DuplicatePositionsResponse> {
+    return this.investments.duplicates(userId);
+  }
+
+  @Post("positions/:id/keep-separate")
+  @HttpCode(204)
+  @ApiOperation({
+    summary: "Mantém o cadastro manual separado da posição igual do Open Finance",
+    description: "Ele para de aparecer em `/duplicates`. Só para posição manual (409 nas outras).",
+  })
+  keepSeparate(@CurrentUser() userId: string, @Param() params: PositionIdParamDto): Promise<void> {
+    return this.investments.keepSeparate(userId, params.id);
   }
 
   @Post("positions/preview")
