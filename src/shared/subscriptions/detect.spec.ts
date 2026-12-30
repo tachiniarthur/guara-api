@@ -1,5 +1,10 @@
 import { addMonthsToDayKey } from "../dates";
-import { detectSubscription, knownServiceName, monthlyAmountCents } from "./detect";
+import {
+  detectSubscription,
+  knownServiceName,
+  monthlyAmountCents,
+  upcomingChargeOn,
+} from "./detect";
 
 const TODAY = "2026-10-26";
 const monthly = (first: string, amounts: number[]) =>
@@ -108,5 +113,18 @@ describe("monthlyAmountCents e knownServiceName", () => {
     expect(knownServiceName("netflix com")).toBe("Netflix");
     expect(knownServiceName("smart fit")).toBe("Smart Fit");
     expect(knownServiceName("vivotek")).toBeNull();
+  });
+});
+
+describe("upcomingChargeOn", () => {
+  it("data que já passou avança até hoje ou depois, no mesmo dia do mês", () => {
+    expect(upcomingChargeOn("2026-08-10", "monthly", TODAY)).toBe("2026-11-10");
+    expect(upcomingChargeOn("2026-08-31", "monthly", "2026-09-15")).toBe("2026-09-30");
+    expect(upcomingChargeOn("2025-03-01", "yearly", TODAY)).toBe("2027-03-01");
+  });
+
+  it("hoje ou depois fica como está", () => {
+    expect(upcomingChargeOn(TODAY, "monthly", TODAY)).toBe(TODAY);
+    expect(upcomingChargeOn("2027-01-05", "monthly", TODAY)).toBe("2027-01-05");
   });
 });

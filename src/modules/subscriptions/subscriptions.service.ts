@@ -14,7 +14,7 @@ import type {
   SubscriptionListResponse,
   UpdateSubscriptionRequest,
 } from "@/shared/schemas";
-import { monthlyAmountCents } from "@/shared/subscriptions";
+import { monthlyAmountCents, upcomingChargeOn } from "@/shared/subscriptions";
 import {
   type NewSubscription,
   type SubscriptionRow,
@@ -41,6 +41,22 @@ function effectiveStatus(row: SubscriptionRow, today: string): Subscription["sta
   return today > limit ? "stopped" : "active";
 }
 
+/** A cadastrada à mão não tem cobranças que atualizem a data: ela avança com o tempo. */
+function nextChargeOn(row: SubscriptionRow, today: string): string | null {
+  if (row.source !== "manual" || row.status !== "active" || row.nextChargeOn === null) {
+    return row.nextChargeOn;
+  }
+  return upcomingChargeOn(row.nextChargeOn, row.period as Subscription["period"], today);
+}
+
+/** Da próxima cobrança para a mais distante; sem data prevista, no fim. */
+function byNextCharge(a: Subscription, b: Subscription): number {
+  if (a.nextChargeOn === b.nextChargeOn) return 0;
+  if (a.nextChargeOn === null) return 1;
+  if (b.nextChargeOn === null) return -1;
+  return a.nextChargeOn < b.nextChargeOn ? -1 : 1;
+}
+
 export function toSubscription(row: SubscriptionRow, today: string): Subscription {
   return {
     id: row.id,
@@ -56,7 +72,7 @@ export function toSubscription(row: SubscriptionRow, today: string): Subscriptio
       row.lastAmountCents,
     ),
     lastChargeOn: row.lastChargeOn,
-    nextChargeOn: row.nextChargeOn,
+    nextChargeOn: nextChargeOn(row, today),
     priceIncrease:
       row.previousAmountCents !== null && row.priceChangedOn !== null
         ? {
@@ -103,7 +119,8 @@ export class SubscriptionsService {
     );
     const data = rows
       .map((row) => toSubscription(row, today))
-      .filter((item) => !query.status || item.status === query.status);
+      .filter((item) => !query.status || item.status === query.status)
+      .sort(byNextCharge);
     return {
       data,
       monthlyTotalCents: data

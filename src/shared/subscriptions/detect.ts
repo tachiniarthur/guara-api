@@ -120,6 +120,19 @@ export function detectSubscription(
   return null;
 }
 
+/**
+ * Próxima cobrança a partir de hoje: uma data que já passou avança de período em período,
+ * mantendo o dia (31 vira o último dia dos meses mais curtos).
+ */
+export function upcomingChargeOn(chargeOn: string, period: BillingPeriod, today: string): string {
+  const { months } = PERIODS[period];
+  let upcoming = chargeOn;
+  for (let count = 1; upcoming < today; count += 1) {
+    upcoming = addMonthsToDayKey(chargeOn, months * count);
+  }
+  return upcoming;
+}
+
 /** Valor por mês: anual dividida por 12 (arredondada). */
 export function monthlyAmountCents(period: BillingPeriod, amountCents: number): number {
   return period === "yearly" ? Math.round(amountCents / 12) : amountCents;
