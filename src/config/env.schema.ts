@@ -144,6 +144,13 @@ export const envSchema = z
           ctx.addIssue({ code: "custom", path: [key], message: "obrigatório em produção" });
         }
       }
+      if (env.ALLOW_PLAN_SELF_SERVICE) {
+        ctx.addIssue({
+          code: "custom",
+          path: ["ALLOW_PLAN_SELF_SERVICE"],
+          message: "libera plano pago de graça: só no ambiente de teste",
+        });
+      }
     }
   })
   .transform((env) => ({

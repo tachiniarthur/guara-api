@@ -110,6 +110,14 @@ describe("parseEnv", () => {
     expect(env.ANTHROPIC_API_KEY).toBeUndefined();
   });
 
+  it("recusa liberar plano sem pagamento em produção", () => {
+    const production = { ...valid, NODE_ENV: "production", ALLOW_PLAN_SELF_SERVICE: "true" };
+    expect(() => parseEnv(production)).toThrow(/ALLOW_PLAN_SELF_SERVICE/);
+    expect(
+      parseEnv({ ...production, REQUIRE_EXTERNAL_KEYS: "false" }).ALLOW_PLAN_SELF_SERVICE,
+    ).toBe(true);
+  });
+
   it("trata string vazia como ausente", () => {
     expect(parseEnv({ ...valid, BRAPI_TOKEN: "" }).BRAPI_TOKEN).toBeUndefined();
   });

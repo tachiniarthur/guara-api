@@ -25,11 +25,17 @@ export type DbExecutor = Db | Tx;
 function createClient(url: string, max: number, poolMode: Env["DATABASE_POOL_MODE"]) {
   return postgres(url, {
     max,
+    ssl: requiresTls(url) ? "require" : false,
     prepare: poolMode === "session",
     idle_timeout: 20,
     connect_timeout: 10,
   });
 }
+
+const LOCAL_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "[::1]"]);
+
+/** Fora da máquina local, a conexão é sempre cifrada (o postgres-js, sozinho, aceita sem TLS). */
+export const requiresTls = (url: string): boolean => !LOCAL_HOSTS.has(new URL(url).hostname);
 
 /**
  * Banco para o processo HTTP. Todo acesso a dados de usuário passa por `withUser()`, para que

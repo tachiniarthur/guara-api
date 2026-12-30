@@ -28,10 +28,17 @@ import {
  *   pnpm db:seed:personas --only=marina,rafael          só algumas
  *   pnpm db:seed:personas --wipe-all-users --reset      APAGA TODAS AS CONTAS do banco antes
  *
- * Num banco que não é o local, exige `--allow-remote=<ref do projeto>` (o trecho depois de
- * `postgres.` no usuário da `DATABASE_URL`) e, para apagar contas, `--wipe-all-users`.
+ * Num banco que não é o local, exige `--password=` e `--allow-remote=<ref do projeto>` (o trecho
+ * depois de `postgres.` no usuário da `DATABASE_URL`) e, para apagar contas, `--wipe-all-users`.
  * Recusa rodar com NODE_ENV=production.
  */
+
+/** A senha padrão está no repositório: num banco que outros alcançam, é preciso escolher uma. */
+function passwordFor({ isLocal }: SeedScriptContext): string {
+  const password = textOption("password") ?? (isLocal ? SEED_PASSWORD : undefined);
+  if (!password) throw new Error("num banco remoto, informe a senha das contas: --password=");
+  return password;
+}
 
 function pickPersonas(): Persona[] {
   const only = textOption("only");
@@ -89,7 +96,7 @@ async function seedPersona(
 async function main(): Promise<void> {
   if (hasFlag("list")) return listPersonas();
   await runSeedScript(async (context) => {
-    const password = textOption("password") ?? SEED_PASSWORD;
+    const password = passwordFor(context);
     const personas = pickPersonas();
     if (hasFlag("wipe-all-users")) await wipeAllUsers(context.app.get(ServiceDatabase).db);
     for (const persona of personas) await seedPersona(context, persona, password);

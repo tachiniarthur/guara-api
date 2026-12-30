@@ -147,7 +147,8 @@ pnpm db:seed:personas --wipe-all-users --reset   # APAGA TODAS AS CONTAS do banc
   contas são criadas por SQL em `auth.users`, então funcionam em qualquer banco que a
   `DATABASE_URL` alcança, sem a secret key do Auth.
 - Semente fixa por persona: roda de novo e sai igual (as datas acompanham o dia de hoje).
-- **Banco remoto**: exige `--allow-remote=<ref do projeto>` (o trecho depois de `postgres.` no
+- **Banco remoto**: exige `--password=` (a padrão está no repositório) e
+  `--allow-remote=<ref do projeto>` (o trecho depois de `postgres.` no
   usuário da `DATABASE_URL`). Apagar contas exige `--wipe-all-users`; faça uma cópia antes
   (`pg_dump`). O CPF das personas só é gravado no banco local, porque ele é cifrado com a
   `ENCRYPTION_KEY` do ambiente e a API remota usa outra chave.
