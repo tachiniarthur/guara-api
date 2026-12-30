@@ -3,6 +3,7 @@ import {
   type ExecutionContext,
   HttpStatus,
   Injectable,
+  Logger,
   type NestInterceptor,
   SetMetadata,
 } from "@nestjs/common";
@@ -10,9 +11,9 @@ import { HTTP_CODE_METADATA } from "@nestjs/common/constants";
 import { Reflector } from "@nestjs/core";
 import type { Response } from "express";
 import { createHash } from "node:crypto";
-import { type Observable, from, of, switchMap, tap, catchError, throwError } from "rxjs";
+import { type Observable, from, lastValueFrom } from "rxjs";
 import type { AuthenticatedRequest } from "@/common/auth";
-import { AppException, ErrorCode } from "@/common/errors";
+import { AppException } from "@/common/errors";
 import { CacheService } from "@/infra/cache";
 
 export const IDEMPOTENCY_HEADER = "idempotency-key";
@@ -37,13 +38,16 @@ type Entry =
  * no Redis por 24 horas e repetições com a mesma chave recebem a mesma resposta, sem executar
  * o handler de novo.
  *
- * - A chave é escopada por usuário e rota: a mesma chave em outro endpoint é outra operação.
+ * - A chave é escopada por usuário e caminho: a mesma chave em outro endereço é outra operação.
+ * - Rota pública (sem usuário) ignora a chave: a resposta do login, com tokens, nunca é guardada.
  * - Repetição enquanto a primeira ainda roda: CONFLICT.
  * - Mesma chave com outro body: CONFLICT.
  * - Erros não são guardados: o cliente pode tentar de novo com a mesma chave.
  */
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
+  private readonly logger = new Logger(IdempotencyInterceptor.name);
+
   constructor(
     private readonly cache: CacheService,
     private readonly reflector: Reflector,
@@ -55,68 +59,76 @@ export class IdempotencyInterceptor implements NestInterceptor {
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = request.headers[IDEMPOTENCY_HEADER];
     const isSkipped = this.reflector.get<boolean>(SKIP_IDEMPOTENCY_KEY, context.getHandler());
-    if (request.method !== "POST" || header === undefined || isSkipped) return next.handle();
-
+    if (request.method !== "POST" || header === undefined || isSkipped || !request.user) {
+      return next.handle();
+    }
     if (typeof header !== "string" || !KEY_PATTERN.test(header)) {
-      throw new AppException(ErrorCode.VALIDATION_ERROR, "Idempotency-Key inválida.", {
-        issues: [
-          {
-            path: "Idempotency-Key",
-            code: "invalid_format",
-            message: "use 1 a 255 caracteres [A-Za-z0-9_.:-]",
-          },
-        ],
-      });
+      throw AppException.validation("Idempotency-Key inválida.", [
+        {
+          path: "Idempotency-Key",
+          code: "invalid_format",
+          message: "use 1 a 255 caracteres [A-Za-z0-9_.:-]",
+        },
+      ]);
     }
 
-    const response = context.switchToHttp().getResponse<Response>();
-    const route = (request.route as { path?: string } | undefined)?.path ?? request.path;
-    const cacheKey = `idempotency:${request.user?.userId ?? "anonymous"}:POST:${route}:${header}`;
+    // O caminho real (não o padrão da rota): a mesma chave em outro item é outra operação.
+    const cacheKey = `idempotency:${request.user.userId}:POST:${request.path}:${header}`;
     const bodyHash = hashBody(request.body);
+    return from(this.runOnce(cacheKey, bodyHash, context, next));
+  }
+
+  private async runOnce(
+    cacheKey: string,
+    bodyHash: string,
+    context: ExecutionContext,
+    next: CallHandler,
+  ): Promise<unknown> {
+    const processing: Entry = { state: "processing", bodyHash };
+    if (await this.cache.setIfAbsent(cacheKey, processing, PROCESSING_TTL_SECONDS)) {
+      return this.execute(cacheKey, bodyHash, context, next);
+    }
+    const entry = await this.cache.get<Entry>(cacheKey);
+    // Expirou entre o SET NX e o GET: trate como em andamento, o cliente tenta de novo.
+    if (!entry) throw inProgress();
+    if (entry.bodyHash !== bodyHash) {
+      throw AppException.conflict("Essa Idempotency-Key já foi usada com outro conteúdo.", {
+        reason: "idempotency_key_reused",
+      });
+    }
+    if (entry.state === "processing") throw inProgress();
+    const response = context.switchToHttp().getResponse<Response>();
+    response.setHeader("Idempotent-Replayed", "true");
+    response.status(entry.statusCode);
+    return entry.body;
+  }
+
+  /** Executa a operação e guarda a resposta; se ela falhar, solta a chave para nova tentativa. */
+  private async execute(
+    cacheKey: string,
+    bodyHash: string,
+    context: ExecutionContext,
+    next: CallHandler,
+  ): Promise<unknown> {
+    let body: unknown;
+    try {
+      body = await lastValueFrom(next.handle(), { defaultValue: null });
+    } catch (error) {
+      await this.cache.delete(cacheKey).catch(this.logCacheFailure);
+      throw error;
+    }
     const statusCode =
       this.reflector.get<number>(HTTP_CODE_METADATA, context.getHandler()) ?? HttpStatus.CREATED;
-
-    const processing: Entry = { state: "processing", bodyHash };
-
-    return from(this.cache.setIfAbsent(cacheKey, processing, PROCESSING_TTL_SECONDS)).pipe(
-      switchMap((acquired) => {
-        if (acquired) {
-          return next.handle().pipe(
-            switchMap((body: unknown) => {
-              const completed: Entry = {
-                state: "completed",
-                bodyHash,
-                statusCode,
-                body: body ?? null,
-              };
-              return from(this.cache.set(cacheKey, completed, IDEMPOTENCY_TTL_SECONDS)).pipe(
-                switchMap(() => of(body)),
-              );
-            }),
-            catchError((error: unknown) =>
-              from(this.cache.delete(cacheKey)).pipe(switchMap(() => throwError(() => error))),
-            ),
-          );
-        }
-        return from(this.cache.get<Entry>(cacheKey)).pipe(
-          switchMap((entry) => {
-            if (!entry) {
-              // Expirou entre o SET NX e o GET: trate como em andamento, o cliente tenta de novo.
-              throw inProgress();
-            }
-            if (entry.bodyHash !== bodyHash) {
-              throw AppException.conflict("Essa Idempotency-Key já foi usada com outro conteúdo.", {
-                reason: "idempotency_key_reused",
-              });
-            }
-            if (entry.state === "processing") throw inProgress();
-            response.setHeader("Idempotent-Replayed", "true");
-            return of(entry.body).pipe(tap(() => response.status(entry.statusCode)));
-          }),
-        );
-      }),
-    );
+    const completed: Entry = { state: "completed", bodyHash, statusCode, body: body ?? null };
+    // A operação já aconteceu: sem conseguir guardar, responde assim mesmo. A chave segue "em
+    // execução" até vencer e uma repetição recebe CONFLICT em vez de duplicar o lançamento.
+    await this.cache.set(cacheKey, completed, IDEMPOTENCY_TTL_SECONDS).catch(this.logCacheFailure);
+    return body;
   }
+
+  private readonly logCacheFailure = (error: unknown): void => {
+    this.logger.warn({ err: error }, "idempotência sem acesso ao cache");
+  };
 }
 
 function inProgress(): AppException {

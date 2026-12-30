@@ -30,8 +30,10 @@ function setup() {
     key?: string;
     body?: unknown;
     method?: string;
-    userId?: string;
+    /** `null`: rota pública, sem usuário. */
+    userId?: string | null;
     route?: string;
+    path?: string;
     handler?: CallHandler;
     isSkipped?: boolean;
   }) => {
@@ -45,8 +47,8 @@ function setup() {
       headers: options.key === undefined ? {} : { "idempotency-key": options.key },
       body: options.body ?? { amount: 100 },
       route: { path: options.route ?? "/v1/things" },
-      path: options.route ?? "/v1/things",
-      user: { userId: options.userId ?? "user-a" },
+      path: options.path ?? options.route ?? "/v1/things",
+      user: options.userId === null ? undefined : { userId: options.userId ?? "user-a" },
     };
     class Routes {
       route() {}
@@ -133,6 +135,29 @@ describe("IdempotencyInterceptor", () => {
     await otherRoute.result;
     expect(otherUser.handle).toHaveBeenCalledTimes(1);
     expect(otherRoute.handle).toHaveBeenCalledTimes(1);
+  });
+
+  it("a mesma chave em outro item da mesma rota é outra operação", async () => {
+    const { call } = setup();
+    const route = "/v1/positions/:id/movements";
+    await call({ key: "k1", route, path: "/v1/positions/a/movements" }).result;
+    const other = call({ key: "k1", route, path: "/v1/positions/b/movements" });
+    await other.result;
+    expect(other.handle).toHaveBeenCalledTimes(1);
+  });
+
+  it("rota pública não guarda a resposta (o login devolve tokens)", async () => {
+    const { cache, call } = setup();
+    await call({ key: "k1", userId: null }).result;
+    expect(cache.store.size).toBe(0);
+  });
+
+  it("operação feita e cache fora do ar: responde e não deixa a repetição duplicar", async () => {
+    const { cache, call } = setup();
+    cache.set.mockRejectedValueOnce(new Error("Redis fora"));
+    const first = call({ key: "k1" });
+    await expect(first.result).resolves.toEqual({ id: expect.any(Number) as number });
+    await expectConflict(call({ key: "k1" }).result, "idempotency_in_progress");
   });
 
   it("não guarda erro: libera a chave para nova tentativa", async () => {
