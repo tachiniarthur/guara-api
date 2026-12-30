@@ -4,6 +4,7 @@ import { PlanLimitsService } from "@/common/plans";
 import { Database } from "@/infra/database";
 import { CategoriesService } from "@/modules/categories/categories.service";
 import { CategoryRulesService } from "@/modules/categories/category-rules.service";
+import { UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
 import type {
   CategoryRule,
   Transaction,
@@ -15,6 +16,27 @@ import type {
 import { type TransactionItem, TransactionsService } from "./transactions.service";
 
 const UNCATEGORIZED = "uncategorized";
+
+export interface TransactionSearch {
+  text?: string;
+  /** Dias de São Paulo, inclusive. */
+  from: string;
+  to: string;
+  accountIds?: string[];
+  cursor?: string;
+  limit: number;
+}
+
+export interface TransactionSearchPage extends TransactionListResponse {
+  netCentsByDay: Map<string, number>;
+}
+
+/** Minúsculas e sem acento. */
+const normalizeText = (text: string) =>
+  text
+    .normalize("NFD")
+    .replace(/\p{Diacritic}/gu, "")
+    .toLowerCase();
 
 const invalid = (path: string, message: string) =>
   AppException.validation(message, [{ path, code: "custom", message }]);
@@ -81,6 +103,29 @@ export class TransactionsReadService {
     return { data: page.data.map(toTransaction), nextCursor: page.nextCursor };
   }
 
+  /**
+   * Busca na lista de lançamentos: o texto vale para a descrição, o estabelecimento e o nome da
+   * categoria. Traz também o saldo de cada dia inteiro, que uma página pode cortar no meio.
+   */
+  async search(userId: string, search: TransactionSearch): Promise<TransactionSearchPage> {
+    const { text, from, to, accountIds, cursor, limit } = search;
+    const filter = {
+      from,
+      to,
+      accountIds,
+      search: text,
+      searchCategoryIds: text === undefined ? undefined : await this.categoriesNamed(userId, text),
+    };
+    return this.database.withUser(userId, async (tx) => {
+      const page = await this.transactions.list(tx, userId, { ...filter, cursor, limit });
+      return {
+        data: page.data.map(toTransaction),
+        nextCursor: page.nextCursor,
+        netCentsByDay: await this.transactions.netByDay(tx, userId, filter),
+      };
+    });
+  }
+
   async get(userId: string, id: string): Promise<Transaction> {
     return toTransaction(await this.require(userId, id));
   }
@@ -124,6 +169,16 @@ export class TransactionsReadService {
       }
     }
     return { transaction: toTransaction(item), rule, reapplyQueued };
+  }
+
+  /** Categorias cujo nome contém o texto (`null` = sem categoria). */
+  private async categoriesNamed(userId: string, text: string): Promise<Array<string | null>> {
+    const { nameOf } = categoryNames((await this.categories.list(userId)).data);
+    const term = normalizeText(text);
+    const ids: Array<string | null> = [...nameOf]
+      .filter(([, name]) => normalizeText(name).includes(term))
+      .map(([id]) => id);
+    return normalizeText(UNCATEGORIZED_NAME).includes(term) ? [...ids, null] : ids;
   }
 
   /** Categoria de cima vira ela + subcategorias; `uncategorized`, os sem categoria. */

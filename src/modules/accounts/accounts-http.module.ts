@@ -12,5 +12,6 @@ import { AccountsController } from "./accounts.controller";
   imports: [AccountsModule, TransactionsModule],
   controllers: [AccountsController],
   providers: [AccountsReadService],
+  exports: [AccountsReadService],
 })
 export class AccountsHttpModule {}

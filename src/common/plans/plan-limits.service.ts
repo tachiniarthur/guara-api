@@ -99,6 +99,13 @@ export class PlanLimitsService {
     }
   }
 
+  /** Dos meses pedidos (`YYYY-MM`), os que o plano mostra. Para comparações, que só encurtam. */
+  async filterVisibleMonths(userId: string, months: string[], now = new Date()): Promise<string[]> {
+    const limits = await this.limits(userId, now);
+    const currentMonth = monthKeyInSaoPaulo(now);
+    return months.filter((month) => blockedMonthReason(limits, month, currentMonth) === null);
+  }
+
   /**
    * Primeiro dia (`YYYY-MM-DD`) de lançamentos que o plano mostra; `null` = histórico completo.
    * Quem lista corta o período por ele (pedir antes não é erro: vem só o que o plano mostra).

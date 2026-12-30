@@ -31,7 +31,7 @@ export function withSign(value: number, unsignedText: string): string {
   return `${value > 0 ? "+" : "−"}${unsignedText}`;
 }
 
-/** Centavos arredondados para a unidade da moeda (sem `-0`). */
-function roundToWholeUnits(cents: number): Cents {
+/** Centavos arredondados para a unidade da moeda (sem `-0`), como os gráficos somam. */
+export function roundToWholeUnits(cents: number): Cents {
   return Math.round(cents / 100) * 100 || 0;
 }

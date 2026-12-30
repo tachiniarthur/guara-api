@@ -22,3 +22,17 @@ export const monthLabelsSchema = z.object({
   short: z.string().describe('"Nov 2026"'),
   long: z.string().describe('"Novembro 2026"'),
 });
+
+/** Trecho de uma frase; os enfatizados aparecem em destaque. */
+export const textPartSchema = z.object({ text: z.string(), isEmphasized: z.boolean() });
+export type TextPart = z.output<typeof textPartSchema>;
+
+/** Mês pedido por uma tela (`?month=2026-10`); sem ele, o atual. */
+export const screenMonthQuerySchema = z.object({
+  month: z
+    .string()
+    .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM")
+    .optional()
+    .describe("Padrão: o mês atual (São Paulo)"),
+});
+export type ScreenMonthQuery = z.output<typeof screenMonthQuerySchema>;
