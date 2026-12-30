@@ -67,9 +67,17 @@ const monthly = {
   ],
 };
 
-function build(periodId: ReportPeriodId, changes: Partial<ReportSources> = {}) {
+function build(
+  periodId: ReportPeriodId,
+  changes: Partial<ReportSources> = {},
+  accountsNetByDay: Map<string, number> | null = null,
+) {
   const period = getReportPeriod(periodId, now);
-  const units = toReportUnits(period, { daily: [previousMonth, currentMonth], monthly });
+  const units = toReportUnits(period, {
+    daily: [previousMonth, currentMonth],
+    monthly,
+    accountsNetByDay,
+  });
   return plain(
     toReportScreen({
       period,
@@ -138,6 +146,25 @@ describe("toReportScreen", () => {
     ]);
   });
 
+  it("o saldo volta pelo que mudou nas contas: compra no cartão não muda, pagar a fatura sim", () => {
+    const accountsNet = new Map([
+      ["2026-11-05", 800_000],
+      ["2026-11-12", -150_000],
+    ]);
+    const { balance, totals } = build("month", {}, accountsNet);
+    expect(totals.leftover.value).toBe("R$ 6.300,00");
+    expect(balance.stats.start.value).toBe("R$ 3.500,00");
+    expect(balance.points.map((point) => point.balance.cents)).toEqual([
+      ...Array<number>(4).fill(350_000),
+      ...Array<number>(7).fill(1_150_000),
+      ...Array<number>(6).fill(1_000_000),
+    ]);
+    const months = build("3m", {}, new Map([...accountsNet, ["2026-10-31", 50_000]]));
+    expect(months.balance.points.map((point) => point.balance.cents)).toEqual([
+      300_000, 350_000, 1_000_000,
+    ]);
+  });
+
   it("entradas e saídas por semana, com a atual em andamento", () => {
     const { flow } = build("month");
     expect(flow.groups.map((group) => [group.label, group.shortLabel, group.isPartial])).toEqual([
@@ -195,6 +222,17 @@ describe("toReportScreen", () => {
     });
   });
 
+  it("sem 3 meses de histórico, não diz que não houve gasto", () => {
+    const { comparison } = build("month", {
+      summary: {
+        categories: [{ name: "Alimentação", spentCents: 100_000, averageCents: null }],
+      } as ReportSources["summary"],
+    });
+    const noHistory = "Ainda sem 3 meses de histórico para comparar";
+    expect(comparison.categories[0]?.detail).toBe(noHistory);
+    expect(sentence(comparison.conclusion)).toBe(noHistory);
+  });
+
   it("sem o mês passado no plano, fica só a comparação com a média", () => {
     const { comparison } = build("month", { previousMonth: null });
     expect(comparison).toMatchObject({ title: "Comparado com a sua média", sameDay: null });
@@ -244,7 +282,11 @@ describe("toReportScreen", () => {
 
 describe("linha do tempo", () => {
   const period = getReportPeriod("month", now);
-  const units = toReportUnits(period, { daily: [currentMonth], monthly: null });
+  const units = toReportUnits(period, {
+    daily: [currentMonth],
+    monthly: null,
+    accountsNetByDay: null,
+  });
   const history = { period, units, accountsTotalCents: 1_000_000 };
 
   it("resumo com os sinais", () => {

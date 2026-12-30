@@ -33,7 +33,7 @@ export function toReportBalance(sources: BalanceSources): ReportBalance {
   const { period, units, accountsTotalCents, currentMonth } = sources;
   const leftoverCents = sumUnits(units, "incomeCents") - sumUnits(units, "spentCents");
   const todayCents = accountsTotalCents ?? leftoverCents;
-  const startCents = todayCents - leftoverCents;
+  const startCents = todayCents - sumUnits(units, "balanceChangeCents");
   const projection = toProjection(sources, todayCents);
   const forecastCents = projection.at(-1)?.balance.cents ?? null;
   const closing = toClosingBalances(units, todayCents);

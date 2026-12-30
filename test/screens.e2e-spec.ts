@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { ServiceDatabase, schema } from "@/infra/database";
+import { moneyLabel } from "@/shared/format";
 import type { InvestorQuestionnaireScreenResponse } from "@/shared/schemas";
 import { createSpendingRig } from "./utils/spending";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
@@ -198,6 +199,45 @@ describe("rotas por tela (e2e)", () => {
     expect(expenses.every((item) => item.direction === "debit")).toBe(true);
     expect(income.length + expenses.length).toBe(all.length);
     expect((await collect("unusual")).every((item) => item.isUnusual)).toBe(true);
+  });
+
+  it("o saldo do começo do mês não conta as compras no cartão", async () => {
+    const userId = await users.create();
+    await rig.seedAndSync(userId);
+    const api = await apiFor(userId);
+    const { body } = await api("/v1/screens/report").expect(200);
+    const [row] = await users.sql<Array<{ net: string }>>`
+      select coalesce(sum(case t.direction when 'debit' then -t.amount_cents else t.amount_cents end), 0) as net
+      from public.transactions t
+      join public.bank_accounts a on a.id = t.account_id
+      where t.user_id = ${userId} and a.type <> 'credit_card'
+        and t.occurred_on between ${body.period.from as string} and ${body.period.to as string}
+    `;
+    const { points } = body.balance as { points: Array<{ balance: { cents: number } }> };
+    const summary = await api("/v1/screens/report/timeline").expect(200);
+    const startCents = points.at(-1)!.balance.cents - Number(row!.net);
+    expect(body.balance.stats.start.value).toBe(moneyLabel(startCents));
+    expect(summary.body.start.value).toBe(moneyLabel(startCents));
+  });
+
+  it("a categoria mostra todos os lançamentos do mês, mesmo com mais de uma página", async () => {
+    const userId = await users.create();
+    await rig.seedAndSync(userId);
+    const month = new Date(Date.now() - 45 * 86_400_000).toISOString().slice(0, 7);
+    await users.sql`
+      insert into public.transactions
+        (user_id, account_id, provider_transaction_id, occurred_on, amount_cents, direction, kind,
+         description, category_id, category_source)
+      select ${userId}, (select id from public.bank_accounts where user_id = ${userId} limit 1),
+        'many-' || n, ${`${month}-10`}::date, 100, 'debit', 'purchase', 'Café', 'bakery', 'manual'
+      from generate_series(1, 130) as n
+    `;
+    const api = await apiFor(userId);
+    const path = `/v1/screens/spending/categories/bakery?month=${month}`;
+    const { body } = await api(path).expect(200);
+    const items = (body.days as Array<{ items: unknown[] }>).flatMap((day) => day.items);
+    expect(items.length).toBeGreaterThanOrEqual(130);
+    expect(body.transactionCountLabel).toBe(`${items.length} lançamentos`);
   });
 
   it("posição e bem de outra conta são 404, e o mercado depende do plano", async () => {

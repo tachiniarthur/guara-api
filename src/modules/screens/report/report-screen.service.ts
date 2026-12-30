@@ -9,6 +9,7 @@ import { categoryNames } from "@/shared/categories";
 import { addMonthsToDayKey } from "@/shared/dates";
 import {
   PAGINATION_MAX_LIMIT,
+  type AccountListResponse,
   type ReportPeriodId,
   type ReportScreenResponse,
   type ReportTimelineDaysQuery,
@@ -43,6 +44,7 @@ export class ReportScreenService {
     now = new Date(),
   ): Promise<ReportScreenResponse> {
     const period = await this.getVisiblePeriod(userId, periodId, now);
+    const accounts = await this.accounts.list(userId);
     const [
       units,
       currentMonth,
@@ -53,13 +55,13 @@ export class ReportScreenService {
       labels,
       exportAccess,
     ] = await Promise.all([
-      this.loadUnits(userId, period, now),
+      this.loadUnits(userId, period, accounts, now),
       this.insights.daily(userId, undefined, now),
       this.loadPreviousMonth(userId, period, now),
       this.insights.spending(userId, undefined, now),
       this.insights.categoryTotals(userId, period),
       this.transactions.cashFlowHighlights(userId, period, LARGEST_MOVEMENTS),
-      this.loadLabels(userId),
+      this.loadLabels(userId, accounts),
       this.plans.check(userId, PlanFeature.EXPORTS),
     ]);
     return toReportScreen({
@@ -71,8 +73,8 @@ export class ReportScreenService {
       categoryTotals,
       movements: highlights,
       largestByDay: highlights.largestByDay,
-      accountsTotalCents: labels.accountsTotalCents,
-      labels: labels.sources,
+      accountsTotalCents: accounts.totalCents,
+      labels,
       canExport: exportAccess.allowed,
     });
   }
@@ -83,9 +85,9 @@ export class ReportScreenService {
     now = new Date(),
   ): Promise<ReportTimelineResponse> {
     const period = await this.getVisiblePeriod(userId, periodId, now);
-    const [units, accounts, exportAccess] = await Promise.all([
-      this.loadUnits(userId, period, now),
-      this.accounts.list(userId),
+    const accounts = await this.accounts.list(userId);
+    const [units, exportAccess] = await Promise.all([
+      this.loadUnits(userId, period, accounts, now),
       this.plans.check(userId, PlanFeature.EXPORTS),
     ]);
     return toReportTimeline({
@@ -102,22 +104,23 @@ export class ReportScreenService {
     now = new Date(),
   ): Promise<ReportTimelineDaysResponse> {
     const period = await this.getVisiblePeriod(userId, periodId, now);
+    const accounts = await this.accounts.list(userId);
     const [units, labels] = await Promise.all([
-      this.loadUnits(userId, period, now),
-      this.loadLabels(userId),
+      this.loadUnits(userId, period, accounts, now),
+      this.loadLabels(userId, accounts),
     ]);
     const page = await this.transactions.search(userId, {
       from: period.from,
       to: period.to,
       kinds: CASH_FLOW_KINDS,
       direction: DIRECTION_OF_KIND[kind],
-      ids: kind === "unusual" ? [...labels.sources.unusualIds] : undefined,
+      ids: kind === "unusual" ? [...labels.unusualIds] : undefined,
       cursor,
       limit: PAGINATION_MAX_LIMIT,
     });
-    const history = { period, units, accountsTotalCents: labels.accountsTotalCents };
+    const history = { period, units, accountsTotalCents: accounts.totalCents };
     return {
-      days: toReportTimelineDays(page.data, history, labels.sources),
+      days: toReportTimelineDays(page.data, history, labels),
       nextCursor: page.nextCursor,
     };
   }
@@ -142,15 +145,32 @@ export class ReportScreenService {
     return { ...period, from: `${firstVisible}-01` };
   }
 
-  private async loadUnits(userId: string, period: ReportPeriod, now: Date): Promise<ReportUnit[]> {
-    if (period.unit === "month") {
-      const monthly = await this.insights.monthly(userId, period.monthCount, now);
-      return toReportUnits(period, { daily: [], monthly });
-    }
-    const daily = await Promise.all(
-      monthsOf(period).map((month) => this.insights.daily(userId, month, now)),
-    );
-    return toReportUnits(period, { daily, monthly: null });
+  private async loadUnits(
+    userId: string,
+    period: ReportPeriod,
+    accounts: AccountListResponse,
+    now: Date,
+  ): Promise<ReportUnit[]> {
+    const isMonthly = period.unit === "month";
+    const [accountsNetByDay, monthly, daily] = await Promise.all([
+      this.loadAccountsNet(userId, period, accounts),
+      isMonthly ? this.insights.monthly(userId, period.monthCount, now) : null,
+      isMonthly
+        ? []
+        : Promise.all(monthsOf(period).map((month) => this.insights.daily(userId, month, now))),
+    ]);
+    return toReportUnits(period, { daily, monthly, accountsNetByDay });
+  }
+
+  /** O que mudou nas contas que formam o saldo (os cartões não entram nele). */
+  private async loadAccountsNet(
+    userId: string,
+    period: ReportPeriod,
+    { totalCents, data }: AccountListResponse,
+  ): Promise<Map<string, number> | null> {
+    if (totalCents === null) return null;
+    const accountIds = data.filter(({ type }) => type !== "credit_card").map(({ id }) => id);
+    return this.transactions.accountsNetByDay(userId, period, accountIds);
   }
 
   /** O mês passado, para comparar; `null` quando o plano não mostra. */
@@ -160,16 +180,12 @@ export class ReportScreenService {
     return visible ? this.insights.daily(userId, visible, now) : null;
   }
 
-  private async loadLabels(userId: string) {
-    const [accounts, categories, pendingAnomalies] = await Promise.all([
-      this.accounts.list(userId),
+  private async loadLabels(userId: string, accounts: AccountListResponse) {
+    const [categories, pendingAnomalies] = await Promise.all([
       this.categories.list(userId),
       this.anomalies.list(userId, { status: "pending" }),
     ]);
-    return {
-      accountsTotalCents: accounts.totalCents,
-      sources: toLabelSources(accounts.data, categoryNames(categories.data), pendingAnomalies),
-    };
+    return toLabelSources(accounts.data, categoryNames(categories.data), pendingAnomalies);
   }
 }
 

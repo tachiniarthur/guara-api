@@ -29,11 +29,11 @@ export function toReportTimeline({
 }: BalanceHistory & { canExport: boolean }): ReportTimelineResponse {
   const incomeCents = sumUnits(units, "incomeCents");
   const spentCents = sumUnits(units, "spentCents");
-  const leftoverCents = incomeCents - spentCents;
-  const todayCents = accountsTotalCents ?? leftoverCents;
+  const todayCents = accountsTotalCents ?? incomeCents - spentCents;
+  const startCents = todayCents - sumUnits(units, "balanceChangeCents");
   return {
     period: toPeriodHeader(period),
-    start: { label: toStartLabel(period), value: moneyLabel(todayCents - leftoverCents) },
+    start: { label: toStartLabel(period), value: moneyLabel(startCents) },
     income: { cents: incomeCents, formatted: `+${moneyLabel(incomeCents)}` },
     spent: { cents: -spentCents, formatted: `−${moneyLabel(spentCents)}` },
     today: moneyValue(todayCents),

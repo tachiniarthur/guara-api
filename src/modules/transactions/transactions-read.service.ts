@@ -126,6 +126,20 @@ export class TransactionsReadService {
     });
   }
 
+  /**
+   * Quanto o saldo destas contas mudou em cada dia, com transferências e pagamentos de fatura
+   * (`YYYY-MM-DD` → centavos).
+   */
+  accountsNetByDay(
+    userId: string,
+    period: { from: string; to: string },
+    accountIds: string[],
+  ): Promise<Map<string, number>> {
+    return this.database.withUser(userId, (tx) =>
+      this.transactions.netByDay(tx, userId, { from: period.from, to: period.to, accountIds }),
+    );
+  }
+
   /** Os movimentos que mais pesaram no período, sem transferência própria nem fatura. */
   async cashFlowHighlights(
     userId: string,
