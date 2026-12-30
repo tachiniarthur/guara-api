@@ -1,5 +1,6 @@
 import { type JWTPayload, type JWTVerifyGetKey, createRemoteJWKSet, errors, jwtVerify } from "jose";
 import { z } from "zod";
+import { AppException } from "@/common/errors";
 import type { AppConfig } from "@/config";
 import type { AuthUser } from "./auth-user";
 
@@ -16,6 +17,25 @@ export interface TokenVerifierOptions {
   algorithms: string[];
   issuer: string;
   audience: string;
+}
+
+/** Falha ao buscar as chaves do Supabase, não um problema do token. */
+const KEYS_UNAVAILABLE_CODES = new Set([
+  errors.JWKSTimeout.code,
+  errors.JWKSInvalid.code,
+  // Resposta que não é 200 ou não é JSON.
+  errors.JOSEError.code,
+]);
+
+/** 503 quando não deu para conferir (a sessão continua valendo); senão, token inválido. */
+function toVerificationError(error: unknown): Error {
+  // O `fetch` das chaves lança `TypeError` em falha de rede.
+  if (error instanceof TypeError) return AppException.upstreamUnavailable();
+  if (!(error instanceof errors.JOSEError)) {
+    return error instanceof Error ? error : new Error(String(error));
+  }
+  if (KEYS_UNAVAILABLE_CODES.has(error.code)) return AppException.upstreamUnavailable();
+  return new InvalidTokenError(error.code);
 }
 
 const claimsSchema = z.object({
@@ -42,10 +62,7 @@ export class TokenVerifier {
           ? await jwtVerify(token, key, verifyOptions)
           : await jwtVerify(token, key, verifyOptions));
     } catch (error) {
-      if (error instanceof errors.JOSEError) {
-        throw new InvalidTokenError(error.code);
-      }
-      throw error;
+      throw toVerificationError(error);
     }
 
     const claims = claimsSchema.safeParse(payload);

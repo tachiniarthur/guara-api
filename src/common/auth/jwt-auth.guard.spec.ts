@@ -1,6 +1,6 @@
 import type { ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
-import { SignJWT } from "jose";
+import { SignJWT, errors } from "jose";
 import { AppException, ErrorCode } from "@/common/errors";
 import type { AuthenticatedRequest } from "./auth-user";
 import { JwtAuthGuard } from "./jwt-auth.guard";
@@ -112,6 +112,26 @@ describe("JwtAuthGuard", () => {
       .sign(new TextEncoder().encode("qualquer-secret-com-tamanho-suficiente"));
     const { guard, context } = guardFor({ headers: { authorization: `Bearer ${token}` } });
     await expectUnauthorized(guard.canActivate(context));
+  });
+});
+
+describe("TokenVerifier (chaves do Supabase fora do ar)", () => {
+  it.each([
+    ["sem rede", new TypeError("fetch failed")],
+    ["tempo esgotado", new errors.JWKSTimeout()],
+    ["resposta que não é a lista de chaves", new errors.JWKSInvalid()],
+  ])("%s: 503, porque o token pode ser válido", async (_label, failure) => {
+    const verifier = new TokenVerifier({
+      key: () => Promise.reject(failure),
+      algorithms: ["ES256"],
+      issuer: TEST_ISSUER,
+      audience: TEST_AUDIENCE,
+    });
+    const auth = await createTestAuth();
+    const token = await auth.sign({ sub: USER_ID });
+    await expect(verifier.verify(token)).rejects.toMatchObject({
+      code: ErrorCode.UPSTREAM_UNAVAILABLE,
+    });
   });
 });
 

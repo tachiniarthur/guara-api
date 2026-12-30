@@ -72,7 +72,23 @@ export function toErrorResponse(exception: unknown): { status: number; body: Err
     return build(code, DEFAULT_MESSAGES[code], null, status);
   }
 
+  if (isClientHttpError(exception)) {
+    return build(
+      ErrorCode.BAD_REQUEST,
+      DEFAULT_MESSAGES[ErrorCode.BAD_REQUEST],
+      null,
+      exception.status,
+    );
+  }
+
   return build(ErrorCode.INTERNAL_ERROR, DEFAULT_MESSAGES[ErrorCode.INTERNAL_ERROR]);
+}
+
+/** Recusa do leitor de corpo do Express: grande demais (413), formato não aceito (415), cortado. */
+function isClientHttpError(exception: unknown): exception is Error & { status: number } {
+  if (!(exception instanceof Error)) return false;
+  const { status, expose } = exception as { status?: unknown; expose?: unknown };
+  return expose === true && typeof status === "number" && status >= 400 && status < 500;
 }
 
 @Catch()
@@ -90,6 +106,11 @@ export class GlobalExceptionFilter implements ExceptionFilter {
       throw exception;
     }
     const response = host.switchToHttp().getResponse<Response>();
+    if (response.headersSent) {
+      // O erro veio no meio de uma resposta em streaming: não dá mais para trocar o status.
+      response.end();
+      return;
+    }
     response.status(status).json(body);
   }
 }

@@ -16,8 +16,16 @@ export class AppException extends HttpException {
   }
 
   /** VALIDATION_ERROR de regra de negócio, no mesmo formato de `details.issues` do zod. */
-  static validation(message: string, issues: { path: string; code: string; message: string }[]) {
+  static validation(
+    message: string,
+    issues: { path: string; code: string; message: string }[],
+  ): AppException {
     return new AppException(ErrorCode.VALIDATION_ERROR, message, { issues });
+  }
+
+  /** VALIDATION_ERROR de um campo só: a mesma mensagem no topo e no campo. */
+  static invalidField(path: string, message: string): AppException {
+    return AppException.validation(message, [{ path, code: "custom", message }]);
   }
 
   static notFound(message?: string): AppException {

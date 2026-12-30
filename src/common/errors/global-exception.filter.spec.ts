@@ -36,6 +36,16 @@ describe("toErrorResponse", () => {
     );
   });
 
+  it("corpo grande demais é recusa do pedido, não erro interno", () => {
+    const tooLarge = Object.assign(new Error("request entity too large"), {
+      status: 413,
+      expose: true,
+    });
+    const { status, body } = toErrorResponse(tooLarge);
+    expect(status).toBe(413);
+    expect(body.error.code).toBe(ErrorCode.BAD_REQUEST);
+  });
+
   it("esconde detalhes de erros inesperados", () => {
     const { status, body } = toErrorResponse(new Error("conexão com 10.0.0.1 falhou"));
     expect(status).toBe(500);
