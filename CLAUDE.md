@@ -1,7 +1,8 @@
 # guara-api: guia para sessões do Claude
 
 API NestJS 11 do Guará (finanças pessoais, Brasil). Único back-end dos fronts web e mobile.
-Detalhes em `docs/architecture.md`; setup local em `README.md`.
+Detalhes em `docs/architecture.md`; setup local em `README.md`. **Antes de escrever código, leia
+`docs/padroes-de-codigo.md`** (camadas, contrato, nomes, segurança).
 
 ## Antes de mexer
 
@@ -26,7 +27,12 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   `repository` (SQL com filtro por userId), `processor`, `ai-tools`, `service.spec`. Crie só o
   que usar. Referência: `src/modules/users`.
 - Nunca importe o repository de outro módulo; use o service exportado.
-- `userId` só via `@CurrentUser()`. Rotas abertas com `@Public()`.
+- Rotas por tela do site: `src/modules/screens/<tela>` (`/v1/screens/...`), com valor bruto e texto
+  pronto de `shared/format`. As rotas antigas são do app mobile: só acrescente campo, nunca tire.
+- `userId` só via `@CurrentUser()`. Rotas abertas com `@Public()`; rota nova aberta ou sem plano
+  precisa entrar nas listas de `test/access-control.e2e-spec.ts`.
+- Rota que custa caro ou grava uma linha a cada pedido leva `@DailyUserLimit(nome, máximo)`. O limite
+  por minuto já é global (`UserRateLimitGuard`).
 - Planos (E18): toda rota exige plano em vigor (402 `SUBSCRIPTION_REQUIRED`), menos as
   `@WithoutPlan()`. Limite de recurso só pelo `PlanLimitsService` (`common/plans`), nunca com
   número solto no módulo; o catálogo fica em `shared/plans`. Nos e2e, `users.create()` dá o Pro;
@@ -61,6 +67,9 @@ Detalhes em `docs/architecture.md`; setup local em `README.md`.
   outro papel ou se `anon`, `authenticated` ou `service_role` tiver qualquer privilégio no
   `public`. `test/data-api.e2e-spec.ts` confirma pelo HTTP que PostgREST e GraphQL não
   alcançam nenhuma tabela. Rode `pnpm test:e2e` depois de `pnpm db:migrate`; não afrouxe o teste para passar.
+- Limite por quantidade: conte dentro da transação da criação, depois de `lockUserResource`.
+- Endereço de banco, Redis ou Supabase fora da máquina: confira com `isLocalUrl`
+  (`src/config/local-hosts.ts`). Os e2e e os seeds recusam endereço remoto.
 - Dinheiro: `bigint` + sufixo `_cents` no banco, inteiro na API, nunca float (`shared/money`).
   Quantidades e porcentagens: `numeric`.
 - Datas: `timestamptz`; mês/dia em America/Sao_Paulo via `shared/dates`.

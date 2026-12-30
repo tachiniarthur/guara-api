@@ -43,7 +43,7 @@ src/
 │   ├── auth/                   guard global do JWT do Supabase, @Public(), @CurrentUser()
 │   ├── plans/                  PlanLimitsService, guard de plano em vigor, @WithoutPlan(), @RequiresFeature()
 │   ├── errors/                 ErrorCode, AppException, filtro global
-│   └── http/                   paginação por cursor, interceptor de Idempotency-Key
+│   └── http/                   paginação por cursor, Idempotency-Key, limite de pedidos
 ├── infra/
 │   ├── database/               Database (withUser), ServiceDatabase, schema/, migrations/
 │   ├── queue/                  nomes das filas, opções padrão, producers, processor do system
@@ -53,12 +53,28 @@ src/
 ├── integrations/               clients externos (interface + implementação); `http.ts` com o
 │                               fetch injetável (recusa tudo em teste) e `UpstreamError`;
 │                               `storage/` fala com o Supabase Storage (falso em memória nos testes)
-├── shared/                     TS puro, sem Nest: money, dates, schemas zod
-└── modules/                    módulos de domínio
+├── shared/                     TS puro, sem Nest: money, dates, format, schemas zod
+└── modules/                    módulos de domínio; `modules/screens` monta as respostas por tela
 ```
 
 `shared/` não pode depender do Nest nem de nada de `src/` fora dela: vai virar `packages/types` e
 `packages/utils`, compartilhados com os fronts.
+
+Padrões de código, com exemplos: [`padroes-de-codigo.md`](padroes-de-codigo.md).
+
+## Rotas por tela
+
+O site lê uma rota por tela em `GET /v1/screens/...` (`src/modules/screens/<tela>`). O service junta
+os services dos módulos de domínio, o mapper (função pura, testada) faz as contas da tela e devolve
+valor bruto e texto pronto (`{ cents, formatted }`), e o schema fica em `shared/schemas/screens`. Moeda,
+porcentagem, data e fuso são formatados só em `shared/format`. A resposta diz o significado
+(`status`, `kind`), nunca cor, classe ou layout.
+
+As rotas por recurso (`/v1/goals`, `/v1/dashboard`, `/v1/insights`…) continuam iguais: o app mobile
+lê todas, e o site as usa para gravar. Campo novo para uma tela entra na rota da tela. O site gera
+os tipos e schemas dele a partir do `openapi.json` (`dist/scripts/export-openapi.js`), então a API é
+publicada antes do site. A lista de rotas, com quem pode chamar cada uma, está em
+[`refatoracao/seguranca.md`](refatoracao/seguranca.md).
 
 ## Autenticação
 
@@ -82,6 +98,18 @@ instância conta na memória (`WindowLimiter`) até ele voltar. A chave é o id 
 `blindIndex`, nunca e-mail ou CPF em claro. Nos testes unitários, `memoryRateLimiter()`
 (`common/http/testing.ts`).
 
+**Login por senha.** `POST /v1/auth/login` recebe e-mail ou CPF e confere a senha no Supabase pelo
+client de `integrations/supabase-auth`. Limites: 20 pedidos por minuto por IP, 6 erros em 5 minutos
+por conta e IP e 30 por conta em qualquer IP. Chave de assinatura que não pode ser buscada responde
+503, nunca 401.
+
+**Idempotência.** `Idempotency-Key` em `POST` guarda a resposta por 24 h, por usuário e endereço real
+(com o id), até 1.000 chaves por conta por dia. Não vale sem login nem em rota com
+`@SkipIdempotency()` (o streaming do chat). Se o Redis falhar ao guardar, a operação já feita
+responde normalmente.
+
+**Respostas** saem com `Cache-Control: no-store`. `/v1/health` reaproveita a conferência por 3 s.
+
 ## Banco e RLS
 
 - **O banco só é acessado pela API, pelo papel dedicado `guara_api`.** A Data API do Supabase
@@ -101,6 +129,7 @@ instância conta na memória (`WindowLimiter`) até ele voltar. A chave é o id 
 - `Database.withUser(userId, fn)` abre uma transação, faz `set local role guara_api` e grava
   `request.jwt.claims` (`sub` = usuário), então o `auth.uid()` e o RLS valem dentro da API. Os repositories também filtram por
   `user_id` (defesa em profundidade).
+- Banco fora da máquina local exige TLS (`isLocalUrl`, em `config/local-hosts.ts`).
 - `ServiceDatabase` é a conexão dos workers: ignora o RLS e exige filtro manual por `user_id`.
 - `updated_at` é mantido pelo trigger `public.set_updated_at()`.
 - `DATABASE_POOL_MODE` diz como a conexão chega ao Postgres: `session` (padrão; direta ou
@@ -154,13 +183,17 @@ EXECUTE ... TO guara_api`: a migração 0009 revogou os default privileges do Su
 - Fila `spending`: `transactions-synced` (`{ userId, transactionIds, firstSync }`), enfileirado
   pelo sync depois de gravar lançamentos (e pelo seed de desenvolvimento); os detectores de
   gastos (assinaturas, tetos, fora do padrão) rodam todos no `SpendingProcessor`, o único
-  consumidor dela (um job só chega a um processor da fila).
+  consumidor dela (um job só chega a um processor da fila), pelo `SpendingDetectionService`, que os
+  dados fictícios e os testes também usam.
 - Fila `belongings`: sem jobs. Na subida, o worker apaga o agendamento antigo da tabela FIPE
   (`refresh-fipe-values`), removida em 05/11/2026.
 - Alertas de preço não têm fila própria: o `PriceAlertsChecker` ouve o `refresh-quotes` pelo
   `QuotedSymbolsRegistry` e dispara cada alerta numa transação com o `notify()`.
 - Módulo que precisa reagir a cotações novas (carteira, alertas) registra, no worker, uma
-  fonte de tickers e um ouvinte em `QuotedSymbolsRegistry`, em vez de o mercado importá-lo.
+  fonte de tickers e um ouvinte em `QuotedSymbolsRegistry`, em vez de o mercado importá-lo. Os
+  ativos dos EUA em uso vêm do `ForeignListingsRegistry`, do mesmo jeito.
+- Pedidos iguais de cotação ao mesmo tempo viram uma busca só (`QuotesService.loadOnce`), e o
+  `MarketCache.remember` usa trava para não buscar o mesmo dado em paralelo.
 
 ## Erros
 
@@ -185,7 +218,9 @@ onboarding e exclusão da conta). Recurso fora do plano: `@RequiresFeature()` na
 (`ALLOW_PLAN_SELF_SERVICE`); depois, pelo pagamento.
 
 Limites por quantidade contam no banco dentro da mesma transação da criação, com advisory lock de
-transação por usuário (nada de lock de sessão). Metas: `maxGoals` no catálogo (Básico 2, Plus 4,
+transação por usuário (`lockUserResource`, em `infra/database/locks.ts`; nada de lock de sessão).
+Tetos técnicos, que não são do plano (500 posições, 100 bens, 200 assinaturas manuais…), seguem o
+mesmo caminho e respondem 409. Metas: `maxGoals` no catálogo (Básico 2, Plus 4,
 Pro 8); o `checkFeature(GOALS)` devolve o limite e a criação responde 403 `PLAN_LIMIT_REACHED`
 com `details.limit` ao passar dele. `goals` (booleano) continua no `GET /v1/me/plan` para quem já
 lê o campo e vale `maxGoals > 0`.
@@ -313,7 +348,8 @@ abaixo). O andamento fase a fase está em
 - **Tools**: cada módulo registra as suas em `<módulo>.ai-tools.ts` (`defineTool` +
   `ToolRegistry.register` no `onModuleInit`), chamando o próprio service com o `userId` da
   sessão. Devolvem só os campos que respondem a pergunta, com dinheiro e porcentagem já
-  formatados (`shared/ai/format.ts`). A definição do Guará (`modules/ai/guara.ts`) lista as
+  formatados (`shared/ai/format.ts`). O texto que a tela mostra enquanto a tool roda também vem da
+  API. O `AiModule` não é global: o módulo que registra tools o importa. A definição do Guará (`modules/ai/guara.ts`) lista as
   tools que ele usa.
 - **Prompt**: `modules/ai/prompts/guara.ts` (PROVISÓRIO). As regras dizem que texto digitado
   pelo usuário dentro dos resultados de tool é dado, nunca instrução; que o Guará não
