@@ -99,7 +99,8 @@ function toSummary(dashboard: DashboardResponse, monthly: SpendingMonthlyRespons
       .filter((account) => account.type !== "credit_card")
       .map((account) => account.institutionName),
   );
-  const [previous, current] = monthly.months.slice(-2);
+  const current = monthly.months.at(-1);
+  const previous = monthly.months.at(-2);
   const income = current?.incomeCents ?? null;
   const spent = current?.spentCents ?? null;
   const left = current?.balanceCents ?? null;

@@ -165,6 +165,17 @@ describe("toHomeScreen", () => {
     ]);
   });
 
+  it("primeiro mês da conta: mostra o mês atual, sem comparação", () => {
+    const monthly = { ...sources.monthly, months: sources.monthly.months.slice(-1) };
+    const { rows } = withPlainSpaces(toHomeScreen({ ...sources, monthly }, now)).summary;
+    expect(rows.map((row) => row.amount.formatted)).toEqual([
+      "R$ 7.200,00",
+      "R$ 3.000,00",
+      "R$ 4.200,00",
+    ]);
+    expect(rows.map((row) => row.changeLabel)).toEqual(["—", "—", "—"]);
+  });
+
   it("gráfico do mês acumula os dias, com a previsão do teto total", () => {
     expect(screen.cashFlow.month).toMatchObject({
       pointCount: 30,
@@ -186,7 +197,7 @@ describe("toHomeScreen", () => {
       accumulatedIncomeCents: [...zeros, 800_000, 1_520_000],
       accumulatedSpentCents: [...zeros, 400_000, 700_000],
       projectedSpentCents: null,
-      balance: { cents: 820_000, formatted: "R$ 8.200" },
+      balanceLabel: "Sobrou R$ 8.200",
     });
   });
 
@@ -272,5 +283,6 @@ describe("toHomeScreen", () => {
       "Netflix subiu R$ 5,00",
     ]);
     expect(pending.map((item) => item.isUrgent)).toEqual([true, false, false, false]);
+    expect(pending[0]?.transactionId).toBe("t9");
   });
 });

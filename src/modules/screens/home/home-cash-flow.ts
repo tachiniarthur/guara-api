@@ -1,5 +1,5 @@
 import { monthKeyInSaoPaulo } from "@/shared/dates";
-import { monthName, wholeMoneyLabel, wholeMoneyValue } from "@/shared/format";
+import { leftoverLabel, monthName, wholeMoneyLabel } from "@/shared/format";
 import type {
   DashboardResponse,
   HomeCashFlow,
@@ -34,7 +34,7 @@ export function toMonthCashFlow(
     accumulatedIncomeCents: flow.accumulatedIncomeCents,
     accumulatedSpentCents: flow.accumulatedSpentCents,
     projectedSpentCents,
-    balance: wholeMoneyValue(flow.incomeCents - flow.spentCents),
+    balanceLabel: leftoverLabel(flow.incomeCents - flow.spentCents, wholeMoneyLabel),
     description: describeCashFlow(monthName(daily.month), flow) + projection,
   };
 }
@@ -58,7 +58,7 @@ export function toYearCashFlow(monthly: SpendingMonthlyResponse, now: Date): Hom
     accumulatedIncomeCents: flow.accumulatedIncomeCents,
     accumulatedSpentCents: flow.accumulatedSpentCents,
     projectedSpentCents: null,
-    balance: wholeMoneyValue(flow.incomeCents - flow.spentCents),
+    balanceLabel: leftoverLabel(flow.incomeCents - flow.spentCents, wholeMoneyLabel),
     description: describeCashFlow(year, flow),
   };
 }

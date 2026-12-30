@@ -46,6 +46,7 @@ function toAnomalyItem({ id, reasons, transaction }: Anomaly): HomePendingItem {
   return {
     id: `anomaly-${id}`,
     kind: "anomaly",
+    transactionId: transaction.id,
     isUrgent: true,
     title: `Compra de ${moneyLabel(transaction.amountCents)}${time}`,
     detail: `${transaction.merchantName ?? transaction.description} · ${reasonLabels}`,
@@ -59,6 +60,7 @@ function toBudgetItem(item: BudgetSummaryItem): HomePendingItem {
   return {
     id: `budget-${item.budget.id}`,
     kind: "budget",
+    transactionId: null,
     isUrgent: false,
     title:
       item.status === "exceeded"
@@ -86,6 +88,7 @@ function toSubscriptionItems(subscription: Subscription): HomePendingItem[] {
     {
       id: `subscription-${subscription.id}`,
       kind: "subscription",
+      transactionId: null,
       isUrgent: false,
       title: `${subscription.name} subiu ${moneyLabel(increase)}`,
       detail: subscription.nextChargeOn

@@ -19,6 +19,15 @@ export function wholeMoneyLabel(cents: number | null): string {
   return moneyLabel(roundToWholeUnits(cents)).replace(/,00$/, "");
 }
 
+/** Saldo de um período em palavras ("Sobrou R$ 420,00", "Faltou R$ 80,00"). */
+export function leftoverLabel(
+  balanceCents: number | null,
+  formatCents: (cents: number) => string = moneyLabel,
+): string {
+  if (balanceCents === null) return `Sobrou ${EMPTY_LABEL}`;
+  return `${balanceCents < 0 ? "Faltou" : "Sobrou"} ${formatCents(Math.abs(balanceCents))}`;
+}
+
 /** Decimal em texto ("350.79") de uma moeda como texto de tela; inválido ou ausente: "—". */
 export function decimalMoneyLabel(decimal: string | null, currency: string): string {
   if (decimal === null || !/^-?\d+(\.\d+)?$/.test(decimal)) return EMPTY_LABEL;

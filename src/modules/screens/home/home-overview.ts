@@ -1,5 +1,6 @@
 import {
   EMPTY_LABEL,
+  countLabel,
   moneyLabel,
   moneyValue,
   percentLabel,
@@ -72,7 +73,9 @@ function toCharges(dashboard: DashboardResponse): HomeOverview["charges"] {
   const subscriptions = dashboard.upcomingSubscriptions.data;
   return {
     monthlyTotal: moneyValue(subscriptions?.monthlyTotalCents ?? null),
-    caption: subscriptions ? `por mês em ${subscriptions.activeCount} assinaturas` : EMPTY_LABEL,
+    caption: subscriptions
+      ? `por mês em ${countLabel(subscriptions.activeCount, "assinatura", "assinaturas")}`
+      : EMPTY_LABEL,
     items: (subscriptions?.items ?? []).map((item) => ({
       id: item.id,
       name: item.name,
@@ -90,7 +93,7 @@ function toGoals(dashboard: DashboardResponse, goals: GoalListResponse): HomeOve
   const main = dashboard.goals.data?.items[0];
   return {
     saved: moneyValue(count === 0 ? null : savedCents),
-    caption: count === 1 ? "guardados em 1 meta" : `guardados em ${count} metas`,
+    caption: `guardados em ${countLabel(count, "meta", "metas")}`,
     main: main
       ? {
           name: main.name,
@@ -106,7 +109,7 @@ function toPriceAlerts(dashboard: DashboardResponse): HomeOverview["priceAlerts"
   const alerts = dashboard.priceAlerts.data;
   const nearest = alerts?.nearTarget[0];
   return {
-    countLabel: `${alerts?.activeCount ?? 0} ativos`,
+    countLabel: alerts ? countLabel(alerts.activeCount, "ativo", "ativos") : EMPTY_LABEL,
     caption: "vigiados para você",
     nearest: nearest ? toNearestAlert(nearest) : null,
   };

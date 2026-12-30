@@ -15,7 +15,7 @@ const cashFlowSchema = z.object({
     .int()
     .nullable()
     .describe("Saídas previstas no fim do mês; null sem teto total"),
-  balance: moneyValueSchema,
+  balanceLabel: z.string().describe('"Sobrou R$ 420" ou "Faltou R$ 80"'),
   description: z.string().describe("O gráfico em palavras, para leitores de tela"),
 });
 export type HomeCashFlow = z.output<typeof cashFlowSchema>;
@@ -23,6 +23,7 @@ export type HomeCashFlow = z.output<typeof cashFlowSchema>;
 const pendingItemSchema = z.object({
   id: z.string(),
   kind: z.enum(["anomaly", "budget", "subscription"]),
+  transactionId: z.uuid().nullable().describe("A compra a revisar, só na fora do padrão"),
   isUrgent: z.boolean(),
   title: z.string(),
   detail: z.string(),

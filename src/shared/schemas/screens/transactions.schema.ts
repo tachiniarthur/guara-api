@@ -30,7 +30,7 @@ export const transactionsScreenResponseSchema = z.object({
   banks: z.array(z.string()),
   income: moneyValueSchema,
   spent: moneyValueSchema,
-  balance: moneyValueSchema,
+  balanceLabel: z.string().describe('"Sobrou R$ 420 até agora."'),
   topCategories: z.array(categorySpendingSchema),
   otherCategoriesSpent: moneyValueSchema,
   unusualNotice: z.string().nullable(),
