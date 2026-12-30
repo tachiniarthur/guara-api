@@ -1,9 +1,8 @@
 import type { INestApplication } from "@nestjs/common";
-import { DocumentBuilder, SwaggerModule } from "@nestjs/swagger";
 import helmet from "helmet";
-import { cleanupOpenApiDoc } from "nestjs-zod";
 import { z } from "zod";
 import { AppConfig } from "@/config";
+import { setupSwagger } from "./swagger";
 
 export const API_PREFIX = "v1";
 
@@ -36,18 +35,4 @@ export function configureHttpApp(app: INestApplication): void {
   if (!config.isProduction) {
     setupSwagger(app);
   }
-}
-
-function setupSwagger(app: INestApplication): void {
-  const document = SwaggerModule.createDocument(
-    app,
-    new DocumentBuilder()
-      .setTitle("Guará API")
-      .setDescription("API do Guará. Autenticação via JWT do Supabase Auth (Bearer).")
-      .setVersion("1")
-      .addBearerAuth()
-      .addSecurityRequirements("bearer")
-      .build(),
-  );
-  SwaggerModule.setup("docs", app, cleanupOpenApiDoc(document));
 }

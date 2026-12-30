@@ -28,6 +28,7 @@
     "test:e2e": "jest --config jest.e2e.config.js",
     "test:ai-manual": "jest --config jest.manual.config.js",
     "test:contract": "jest --config jest.contract.config.js",
+    "openapi:export": "nest build && node dist/scripts/export-openapi.js",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "prepare": "husky",

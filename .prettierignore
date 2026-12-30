@@ -4,3 +4,4 @@ dist
 coverage
 src/infra/database/migrations/meta
 supabase/.temp
+openapi.json
