@@ -19,6 +19,11 @@ export function wholeMoneyLabel(cents: number | null): string {
   return moneyLabel(roundToWholeUnits(cents)).replace(/,00$/, "");
 }
 
+/** O número sem o símbolo da moeda, para o texto em cima das barras ("1.234,56"). */
+export function plainAmountLabel(cents: Cents | null): string {
+  return moneyLabel(cents).replace(/^R\$\s/, "");
+}
+
 /** Saldo de um período em palavras ("Sobrou R$ 420,00", "Faltou R$ 80,00"). */
 export function leftoverLabel(
   balanceCents: number | null,

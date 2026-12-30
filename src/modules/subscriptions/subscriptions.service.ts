@@ -1,7 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
+import { PlanLimitsService } from "@/common/plans";
 import { Database } from "@/infra/database";
 import { CategoriesService } from "@/modules/categories/categories.service";
+import { TransactionsService } from "@/modules/transactions/transactions.service";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { dec, toPercentString } from "@/shared/finance";
 import { normalizeText } from "@/shared/categories";
@@ -18,6 +20,13 @@ import {
   type SubscriptionRow,
   SubscriptionsRepository,
 } from "./subscriptions.repository";
+
+export interface SubscriptionWithCharges {
+  subscription: Subscription;
+  /** Desde que dia há cobranças (o plano pode encurtar o período pedido). */
+  chargesFrom: string;
+  charges: Array<{ occurredOn: string; amountCents: number }>;
+}
 
 const invalid = (path: string, message: string) =>
   AppException.validation(message, [{ path, code: "custom", message }]);
@@ -79,6 +88,8 @@ export class SubscriptionsService {
     private readonly database: Database,
     private readonly repository: SubscriptionsRepository,
     private readonly categories: CategoriesService,
+    private readonly transactions: TransactionsService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   async list(
@@ -99,6 +110,36 @@ export class SubscriptionsService {
         .filter((item) => item.status === "active")
         .reduce((total, item) => total + item.monthlyAmountCents, 0),
     };
+  }
+
+  /**
+   * Uma assinatura (ativa ou parada) e as cobranças dela desde `from`, da mais recente à mais
+   * antiga, dentro do histórico que o plano mostra. A detectada é achada pelo estabelecimento; a
+   * cadastrada à mão, pelo nome.
+   */
+  async getWithCharges(
+    userId: string,
+    id: string,
+    from: string,
+    now = new Date(),
+  ): Promise<SubscriptionWithCharges> {
+    const historyStart = await this.plans.historyStart(userId, now);
+    const chargesFrom = historyStart !== null && historyStart > from ? historyStart : from;
+    return this.database.withUser(userId, async (tx) => {
+      const row = await this.repository.find(tx, userId, id);
+      if (!row || row.status === "ignored") throw notFound();
+      const charges = await this.transactions.listAll(tx, userId, {
+        from: chargesFrom,
+        accountIds: row.accountId ? [row.accountId] : undefined,
+        directions: ["debit"],
+        ...(row.source === "manual" ? { search: row.name } : { merchantKeys: [row.merchantKey] }),
+      });
+      return {
+        subscription: toSubscription(row, dayKeyInSaoPaulo(now)),
+        chargesFrom,
+        charges: charges.map(({ occurredOn, amountCents }) => ({ occurredOn, amountCents })),
+      };
+    });
   }
 
   async create(
