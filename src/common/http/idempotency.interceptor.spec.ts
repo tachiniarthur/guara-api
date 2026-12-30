@@ -3,7 +3,7 @@ import { Reflector } from "@nestjs/core";
 import { firstValueFrom, of, throwError } from "rxjs";
 import { AppException, ErrorCode } from "@/common/errors";
 import type { CacheService } from "@/infra/cache";
-import { IdempotencyInterceptor, hashBody } from "./idempotency.interceptor";
+import { IdempotencyInterceptor, SkipIdempotency, hashBody } from "./idempotency.interceptor";
 
 class MemoryCache {
   store = new Map<string, unknown>();
@@ -33,6 +33,7 @@ function setup() {
     userId?: string;
     route?: string;
     handler?: CallHandler;
+    isSkipped?: boolean;
   }) => {
     const response = { statusCode: 200, headers: {} as Record<string, string> };
     const res = {
@@ -47,9 +48,16 @@ function setup() {
       path: options.route ?? "/v1/things",
       user: { userId: options.userId ?? "user-a" },
     };
+    class Routes {
+      route() {}
+
+      @SkipIdempotency()
+      streamingRoute() {}
+    }
+    const { route, streamingRoute } = Routes.prototype;
     const context = {
       getType: () => "http",
-      getHandler: () => function handler() {},
+      getHandler: () => (options.isSkipped ? streamingRoute : route),
       switchToHttp: () => ({ getRequest: () => req, getResponse: () => res }),
     } as unknown as ExecutionContext;
     const handle = jest.fn(() => of({ id: Math.random() }));
@@ -71,6 +79,14 @@ async function expectConflict(promise: Promise<unknown>, reason: string) {
 }
 
 describe("IdempotencyInterceptor", () => {
+  it("ignora a chave nas rotas marcadas com @SkipIdempotency", async () => {
+    const { cache, call } = setup();
+    const { handle, result } = call({ key: "k1", isSkipped: true });
+    await result;
+    expect(handle).toHaveBeenCalledTimes(1);
+    expect(cache.setIfAbsent).not.toHaveBeenCalled();
+  });
+
   it("ignora requisições sem header ou que não são POST", async () => {
     const { cache, call } = setup();
     await call({}).result;

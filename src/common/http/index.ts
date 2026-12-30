@@ -1,4 +1,9 @@
-export { IDEMPOTENCY_HEADER, IdempotencyInterceptor, hashBody } from "./idempotency.interceptor";
+export {
+  IDEMPOTENCY_HEADER,
+  IdempotencyInterceptor,
+  SkipIdempotency,
+  hashBody,
+} from "./idempotency.interceptor";
 export { decodeCursor, encodeCursor, toCursorPage } from "./pagination";
 export { RateLimitModule } from "./rate-limit.module";
 export { type RateLimit, RateLimiter } from "./rate-limiter";

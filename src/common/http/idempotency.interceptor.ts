@@ -4,6 +4,7 @@ import {
   HttpStatus,
   Injectable,
   type NestInterceptor,
+  SetMetadata,
 } from "@nestjs/common";
 import { HTTP_CODE_METADATA } from "@nestjs/common/constants";
 import { Reflector } from "@nestjs/core";
@@ -18,7 +19,14 @@ export const IDEMPOTENCY_HEADER = "idempotency-key";
 export const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
 /** Quanto tempo a chave fica "em execução" se o processo morrer no meio. */
 const PROCESSING_TTL_SECONDS = 5 * 60;
+const SKIP_IDEMPOTENCY_KEY = "skipIdempotency";
 const KEY_PATTERN = /^[\w.:-]{1,255}$/;
+
+/**
+ * A rota ignora a `Idempotency-Key`: para respostas em streaming, que não passam pelo retorno do
+ * handler e por isso não têm como ser guardadas nem repetidas.
+ */
+export const SkipIdempotency = (): MethodDecorator => SetMetadata(SKIP_IDEMPOTENCY_KEY, true);
 
 type Entry =
   | { state: "processing"; bodyHash: string }
@@ -46,7 +54,8 @@ export class IdempotencyInterceptor implements NestInterceptor {
 
     const request = context.switchToHttp().getRequest<AuthenticatedRequest>();
     const header = request.headers[IDEMPOTENCY_HEADER];
-    if (request.method !== "POST" || header === undefined) return next.handle();
+    const isSkipped = this.reflector.get<boolean>(SKIP_IDEMPOTENCY_KEY, context.getHandler());
+    if (request.method !== "POST" || header === undefined || isSkipped) return next.handle();
 
     if (typeof header !== "string" || !KEY_PATTERN.test(header)) {
       throw new AppException(ErrorCode.VALIDATION_ERROR, "Idempotency-Key inválida.", {
