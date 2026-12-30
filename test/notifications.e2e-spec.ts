@@ -56,6 +56,15 @@ describe("aparelhos e preferências de aviso (e2e)", () => {
       expect((await listDevices(userId)).data).toHaveLength(1);
     });
 
+    it("guarda os 20 aparelhos usados por último", async () => {
+      const userId = await users.create();
+      const oldest = await register(userId, newToken());
+      for (let index = 0; index < 20; index += 1) await register(userId, newToken());
+      const { data } = await listDevices(userId);
+      expect(data).toHaveLength(20);
+      expect(data.map((device) => device.id)).not.toContain(oldest.body.id);
+    });
+
     it("o token sai da outra conta quando outro usuário registra o mesmo aparelho", async () => {
       const alice = await users.create();
       const bob = await users.create();

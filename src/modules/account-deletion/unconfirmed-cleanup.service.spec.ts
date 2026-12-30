@@ -1,5 +1,6 @@
 import type { ServiceDatabase } from "@/infra/database";
 import type { AuthAdminClient } from "@/integrations";
+import { AccountsRepository } from "./accounts.repository";
 import { UNCONFIRMED_MAX_AGE_DAYS, UnconfirmedCleanupService } from "./unconfirmed-cleanup.service";
 
 function setup(ids: string[]) {
@@ -7,7 +8,11 @@ function setup(ids: string[]) {
   const serviceDb = { db: { execute } } as unknown as ServiceDatabase;
   const deleteUser = jest.fn().mockResolvedValue(undefined);
   const authAdmin = { deleteUser } as unknown as AuthAdminClient;
-  return { execute, deleteUser, service: new UnconfirmedCleanupService(serviceDb, authAdmin) };
+  return {
+    execute,
+    deleteUser,
+    service: new UnconfirmedCleanupService(serviceDb, new AccountsRepository(), authAdmin),
+  };
 }
 
 describe("UnconfirmedCleanupService", () => {

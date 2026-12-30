@@ -60,6 +60,16 @@ export class UsersRepository {
     return row ?? null;
   }
 
+  /** Marca o CPF como confirmado (na primeira vez). `false` se a conta não tem este CPF. */
+  async markCpfVerified(db: DbExecutor, userId: string, cpfHash: string): Promise<boolean> {
+    const rows = await db
+      .update(profiles)
+      .set({ cpfVerifiedAt: sql`coalesce(${profiles.cpfVerifiedAt}, now())` })
+      .where(and(eq(profiles.userId, userId), eq(profiles.cpfHash, cpfHash)))
+      .returning({ userId: profiles.userId });
+    return rows.length > 0;
+  }
+
   // As consultas abaixo olham todas as contas pelas funções do banco liberadas para a API
   // (migrações 0027 a 0031): são das rotas públicas e rodam em `Database.asApi()`.
 

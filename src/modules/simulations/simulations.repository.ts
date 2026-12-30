@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, desc, eq } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { simulations } = schema;
 
@@ -29,6 +29,15 @@ export class SimulationsRepository {
       .from(simulations)
       .where(and(eq(simulations.userId, userId), eq(simulations.id, id)));
     return row ?? null;
+  }
+
+  /** Serializa os salvamentos do mesmo usuário (o teto é conferido por contagem). */
+  lockUserSimulations(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "simulations", userId);
+  }
+
+  countForUser(db: DbExecutor, userId: string): Promise<number> {
+    return db.$count(simulations, eq(simulations.userId, userId));
   }
 
   async insert(db: DbExecutor, userId: string, values: NewSimulation): Promise<SimulationRow> {

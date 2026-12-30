@@ -28,6 +28,8 @@ import type {
 } from "@/shared/schemas";
 import { type PriceAlertRow, PriceAlertsRepository } from "./price-alerts.repository";
 
+/** Teto técnico, para os planos sem limite: cada alerta ativo é uma cotação acompanhada. PROVISÓRIO. */
+export const MAX_ACTIVE_ALERTS = 100;
 const NOT_FOUND = "Não encontramos esse alerta.";
 
 /** Ativo do alerta: ticker e bolsa (`null` = B3). */
@@ -138,11 +140,15 @@ export class PriceAlertsService {
     this.assertNotMet(body.symbol, body.direction, quote, body.targetPriceCents, asset.currency);
 
     const row = await this.database.withUser(userId, async (tx) => {
-      if (plan.limit !== null) {
-        await this.repository.lockUserAlerts(tx, userId);
-        if ((await this.repository.countActive(tx, userId)) >= plan.limit) {
-          throw AppException.planLimitReached(PlanFeature.PRICE_ALERTS);
-        }
+      await this.repository.lockUserAlerts(tx, userId);
+      const activeCount = await this.repository.countActive(tx, userId);
+      if (plan.limit !== null && activeCount >= plan.limit) {
+        throw AppException.planLimitReached(PlanFeature.PRICE_ALERTS);
+      }
+      if (activeCount >= MAX_ACTIVE_ALERTS) {
+        throw AppException.conflict(
+          `Você chegou ao limite de ${MAX_ACTIVE_ALERTS} alertas ativos. Exclua um para criar outro.`,
+        );
       }
       return this.repository.insert(tx, userId, {
         symbol: body.symbol,

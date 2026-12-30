@@ -7,7 +7,7 @@ import {
   InvestorProfileService,
 } from "@/modules/investor-profile/investor-profile.service";
 import { MarketService } from "@/modules/market/market.service";
-import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { addDaysToDayKey, addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import {
   ASSET_CLASSES,
   ASSET_CLASS_LABELS,
@@ -37,6 +37,7 @@ import type {
 import {
   InvestmentsRepository,
   NO_PROVIDER_DETAILS,
+  type MovementRow,
   type PositionRow,
 } from "./investments.repository";
 import { type LoadedPortfolio, PortfolioLoader } from "./portfolio-loader.service";
@@ -178,6 +179,16 @@ export class InvestmentsService {
     };
   }
 
+  /** Quais destas posições são da pessoa, sem avaliar a carteira. */
+  async ownPositionIds(userId: string, ids: string[]): Promise<Set<string>> {
+    if (ids.length === 0) return new Set();
+    return new Set(
+      await this.database.withUser(userId, (tx) =>
+        this.repository.listExistingIds(tx, userId, ids),
+      ),
+    );
+  }
+
   async summary(userId: string, now = new Date()): Promise<InvestmentSummaryResponse> {
     return this.summarize(userId, await this.portfolio.load(userId, now), dayKeyInSaoPaulo(now));
   }
@@ -188,23 +199,36 @@ export class InvestmentsService {
     today: string,
   ): Promise<InvestmentSummaryResponse> {
     const year = Number(today.slice(0, 4));
-    const { movements, belongings, baseline } = await this.database.withUser(
+    const { movements, belongings, baseline, sinceBaseline } = await this.database.withUser(
       userId,
-      async (tx) => ({
-        movements: await this.repository.sumMovements(tx, userId, `${year}-01-01`, today),
-        belongings: await this.belongings.of(tx, userId),
-        baseline: await this.repository.findLastSnapshotBefore(tx, userId, {
+      async (tx) => {
+        const lastSnapshot = await this.repository.findLastSnapshotBefore(tx, userId, {
           from: addMonthsToDayKey(today, -MONTH_CHANGE_BASELINE_MONTHS),
           before: `${today.slice(0, 7)}-01`,
-        }),
-      }),
+        });
+        return {
+          movements: await this.repository.sumMovements(tx, userId, `${year}-01-01`, today),
+          belongings: await this.belongings.of(tx, userId),
+          baseline: lastSnapshot,
+          sinceBaseline: lastSnapshot
+            ? await this.repository.listMovements(
+                tx,
+                userId,
+                addDaysToDayKey(lastSnapshot.snapshotDate, 1),
+                today,
+              )
+            : [],
+        };
+      },
     );
+    // Dinheiro que entrou ou saiu não é ganho nem perda da carteira.
+    const flowsCents = toCashFlows(sinceBaseline).reduce((sum, flow) => sum + flow.amountCents, 0);
     return {
       investedCents: valuation.valueCents,
       costCents: valuation.costCents,
       gainCents: valuation.gainCents,
       returnPct: valuation.returnPct,
-      monthChangeCents: baseline && valuation.valueCents - baseline.investedValueCents,
+      monthChangeCents: baseline && valuation.valueCents - baseline.investedValueCents - flowsCents,
       unvaluedPositions: valuation.unvaluedPositions,
       year,
       contributionsYearCents: movements.contributionCents,
@@ -251,10 +275,7 @@ export class InvestmentsService {
       ),
       this.market.cdiDailySince(start, now),
     ]);
-    const flows: CashFlow[] = movements
-      .filter((m) => flowSign(m.kind) !== 0)
-      .map((m) => ({ date: m.occurredOn, amountCents: flowSign(m.kind) * m.amountCents }));
-    const evolution = portfolioEvolution(points, flows, cdi);
+    const evolution = portfolioEvolution(points, toCashFlows(movements), cdi);
     const last = evolution[evolution.length - 1]!;
     return {
       period: query.period,
@@ -369,4 +390,14 @@ function classValues(valuation: PortfolioValuation): Record<AssetClass, number> 
   return Object.fromEntries(
     ASSET_CLASSES.map((c) => [c, valuation.byClass.find((b) => b.assetClass === c)!.valueCents]),
   ) as Record<AssetClass, number>;
+}
+
+/** Entradas e saídas de dinheiro da carteira (imposto e portabilidade não são fluxo). */
+function toCashFlows(movements: MovementRow[]): CashFlow[] {
+  return movements
+    .filter((movement) => flowSign(movement.kind) !== 0)
+    .map((movement) => ({
+      date: movement.occurredOn,
+      amountCents: flowSign(movement.kind) * movement.amountCents,
+    }));
 }

@@ -8,6 +8,7 @@ import { InsightsModule } from "@/modules/insights/insights.module";
 import { InvestmentsModule } from "@/modules/investments/investments.module";
 import { NotificationsWorkerModule } from "@/modules/notifications/notifications-worker.module";
 import { TransactionsModule } from "@/modules/transactions/transactions.module";
+import { UsersWorkerModule } from "@/modules/users/users-worker.module";
 import { FullExportBuilder } from "./full-export";
 import { ReportGenerator } from "./report-generator";
 import { ReportsPurger } from "./reports-purger";
@@ -33,6 +34,7 @@ import { ReportsScheduler } from "./reports.scheduler";
     InsightsModule,
     InvestmentsModule,
     NotificationsWorkerModule,
+    UsersWorkerModule,
   ],
   providers: [
     ReportsRepository,

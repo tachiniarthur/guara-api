@@ -52,6 +52,7 @@ function setup() {
     deleteDevice: jest.fn().mockResolvedValue(true),
     findSettings: jest.fn(),
     createSettingsIfMissing: jest.fn().mockResolvedValue(undefined),
+    deleteOldestDevices: jest.fn(() => Promise.resolve()),
     updateSettings: jest.fn(),
   };
   const service = new NotificationsService(database as unknown as Database, repository);

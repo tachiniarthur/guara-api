@@ -21,6 +21,7 @@ import {
   spendingSuggestionsResponseSchema,
   updateSimulationRequestSchema,
 } from "@/shared/schemas";
+import { SimulationInputsService } from "./simulation-inputs.service";
 import { SimulationsService } from "./simulations.service";
 
 class SimulationDefaultsDto extends createZodDto(simulationDefaultsResponseSchema) {}
@@ -48,7 +49,10 @@ const ESTIMATE_NOTE =
 @ApiTags("simulations")
 @Controller("simulations")
 export class SimulationsController {
-  constructor(private readonly simulations: SimulationsService) {}
+  constructor(
+    private readonly simulations: SimulationsService,
+    private readonly inputs: SimulationInputsService,
+  ) {}
 
   @Get("defaults")
   @ApiOperation({
@@ -68,7 +72,7 @@ export class SimulationsController {
   })
   @ZodResponse({ type: SpendingSuggestionsDto })
   spendingSuggestions(@CurrentUser() userId: string): Promise<SpendingSuggestionsResponse> {
-    return this.simulations.spendingSuggestions(userId);
+    return this.inputs.spendingSuggestions(userId);
   }
 
   @Post("run")

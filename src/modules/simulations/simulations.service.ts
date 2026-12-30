@@ -4,23 +4,16 @@ import { AppException } from "@/common/errors";
 import { PlanFeature, PlanLimitsService } from "@/common/plans";
 import { RETURN_BY_HORIZON } from "@/config/simulations.config";
 import { Database } from "@/infra/database";
-import { InsightsService } from "@/modules/insights/insights.service";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { MarketService } from "@/modules/market/market.service";
-import { SubscriptionsService } from "@/modules/subscriptions/subscriptions.service";
-import { addDaysToDayKey, addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type {
   CreateSimulationRequest,
-  GoalResolvedInput,
   ResolvedAssumptionsView,
-  RetirementResolvedInput,
   RunSimulationRequest,
   SavedSimulation,
   SimulationDefaultsResponse,
   SimulationListResponse,
   SimulationRun,
-  SpendingCutResolvedInput,
-  SpendingSuggestionsResponse,
 } from "@/shared/schemas";
 import {
   type Assumptions,
@@ -49,6 +42,7 @@ import {
   spendingCutSourceNote,
   spendingCutSummary,
 } from "@/shared/simulations";
+import { type ResolvedRun, SimulationInputsService } from "./simulation-inputs.service";
 import { type SimulationRow, SimulationsRepository } from "./simulations.repository";
 
 /**
@@ -67,10 +61,8 @@ const storedAssumptionsSchema = z.object({
 });
 type StoredAssumptions = z.output<typeof storedAssumptionsSchema>;
 
-/** Categorias e assinaturas sugeridas no modo de corte. PROVISÓRIO. */
-const SPENDING_SUGGESTIONS = 5;
-/** Meses completos na média da categoria. PROVISÓRIO. */
-const AVERAGE_MONTHS = 3;
+/** Teto técnico: a lista recalcula todas a cada leitura. PROVISÓRIO. */
+export const MAX_SAVED_SIMULATIONS = 100;
 
 const storedInputSchemas = {
   retirement: z.object({
@@ -99,11 +91,6 @@ const storedInputSchemas = {
       .default(null),
   }),
 } satisfies Record<SimulationKind, z.ZodType>;
-
-type ResolvedRun =
-  | { kind: "retirement"; input: RetirementResolvedInput }
-  | { kind: "goal"; input: GoalResolvedInput }
-  | { kind: "spending_cut"; input: SpendingCutResolvedInput };
 
 type Rates = Partial<Record<ReferenceRateSeries, ReferenceRate>>;
 
@@ -202,8 +189,7 @@ export class SimulationsService {
     private readonly repository: SimulationsRepository,
     private readonly market: MarketService,
     private readonly investments: InvestmentsService,
-    private readonly insights: InsightsService,
-    private readonly subscriptions: SubscriptionsService,
+    private readonly inputs: SimulationInputsService,
     private readonly plans: PlanLimitsService,
   ) {}
 
@@ -262,14 +248,20 @@ export class SimulationsService {
     const { run, assumptions } = await this.resolve(userId, body, now);
     // Calcula antes de gravar: entrada fora do limite não vira simulação salva.
     compute(run, assumptions);
-    const row = await this.database.withUser(userId, (tx) =>
-      this.repository.insert(tx, userId, {
+    const row = await this.database.withUser(userId, async (tx) => {
+      await this.repository.lockUserSimulations(tx, userId);
+      if ((await this.repository.countForUser(tx, userId)) >= MAX_SAVED_SIMULATIONS) {
+        throw AppException.conflict(
+          `Você chegou ao limite de ${MAX_SAVED_SIMULATIONS} simulações salvas. Exclua uma para salvar outra.`,
+        );
+      }
+      return this.repository.insert(tx, userId, {
         kind: run.kind,
         name: body.name,
         input: run.input,
         assumptions,
-      }),
-    );
+      });
+    });
     return toSaved(row);
   }
 
@@ -356,7 +348,7 @@ export class SimulationsService {
   ): Promise<{ run: ResolvedRun; assumptions: StoredAssumptions }> {
     const [rates, run] = await Promise.all([
       this.market.referenceRates(userId),
-      this.resolveInput(userId, body, now),
+      this.inputs.resolve(userId, body, now),
     ]);
     const resolved = resolveAssumptions(
       body.assumptions,
@@ -389,139 +381,6 @@ export class SimulationsService {
           : null,
     };
     return { run, assumptions };
-  }
-
-  /**
-   * Sugestões do modo "cortar um gasto" (E16): as maiores categorias pela média dos 3 meses
-   * anteriores e as assinaturas ativas. Sem conta conectada, listas vazias.
-   */
-  async spendingSuggestions(
-    userId: string,
-    now = new Date(),
-  ): Promise<SpendingSuggestionsResponse> {
-    const averages = await this.categoryAverages(userId, now);
-    const subscriptions = await this.subscriptions.list(userId, { status: "active" }, now);
-    return {
-      hasAccounts: averages !== null,
-      categories: (averages ?? [])
-        .filter((item) => item.monthlyAverageCents > 0)
-        .slice(0, SPENDING_SUGGESTIONS),
-      subscriptions: subscriptions.data
-        .map((item) => ({
-          subscriptionId: item.id,
-          name: item.name,
-          monthlyAmountCents: item.monthlyAmountCents,
-        }))
-        .sort((a, b) => b.monthlyAmountCents - a.monthlyAmountCents)
-        .slice(0, SPENDING_SUGGESTIONS),
-    };
-  }
-
-  /**
-   * Média por mês de cada categoria nos 3 meses completos antes do atual, da maior à menor.
-   * `null` sem conta conectada.
-   */
-  private async categoryAverages(
-    userId: string,
-    now: Date,
-  ): Promise<Array<{ categoryId: string; name: string; monthlyAverageCents: number }> | null> {
-    const { hasAccounts } = await this.insights.monthly(userId, 1, now);
-    if (!hasAccounts) return null;
-    const firstOfMonth = `${dayKeyInSaoPaulo(now).slice(0, 7)}-01`;
-    const totals = await this.insights.categoryTotals(userId, {
-      from: addMonthsToDayKey(firstOfMonth, -AVERAGE_MONTHS),
-      to: addDaysToDayKey(firstOfMonth, -1),
-    });
-    return totals.flatMap(({ categoryId, name, spentCents }) =>
-      categoryId
-        ? [{ categoryId, name, monthlyAverageCents: Math.round(spentCents / AVERAGE_MONTHS) }]
-        : [],
-    );
-  }
-
-  /** Valor do corte: o informado ou o da origem (média da categoria ou assinatura). */
-  private async resolveSpendingCut(
-    userId: string,
-    input: Extract<RunSimulationRequest, { kind: "spending_cut" }>["input"],
-    now: Date,
-  ): Promise<SpendingCutResolvedInput> {
-    const invalid = (message: string) =>
-      AppException.validation(message, [{ path: "input", code: "custom", message }]);
-    if (input.monthlyAmountCents !== undefined && input.source) {
-      throw invalid("Informe o valor ou a origem do gasto, não os dois.");
-    }
-    if (input.monthlyAmountCents !== undefined) {
-      return {
-        monthlyAmountCents: input.monthlyAmountCents,
-        months: input.months,
-        description: input.description ?? null,
-        source: null,
-      };
-    }
-    if (!input.source) throw invalid("Informe o valor por mês ou de onde ele vem.");
-
-    if (input.source.type === "subscription") {
-      const { subscriptionId } = input.source;
-      const list = await this.subscriptions.list(userId, {}, now);
-      const subscription = list.data.find((item) => item.id === subscriptionId);
-      if (!subscription) throw AppException.notFound("Não encontramos essa assinatura.");
-      return {
-        monthlyAmountCents: subscription.monthlyAmountCents,
-        months: input.months,
-        description: input.description ?? subscription.name,
-        source: { type: "subscription", id: subscription.id, label: subscription.name },
-      };
-    }
-    const { categoryId } = input.source;
-    const averages = await this.categoryAverages(userId, now);
-    if (!averages) throw invalid("Conecte um banco para usar os seus gastos no simulador.");
-    const category = averages.find((item) => item.categoryId === categoryId);
-    if (!category || category.monthlyAverageCents <= 0) {
-      throw invalid("Não há gasto nessa categoria nos últimos 3 meses.");
-    }
-    return {
-      monthlyAmountCents: category.monthlyAverageCents,
-      months: input.months,
-      description: input.description ?? category.name,
-      source: { type: "category", id: category.categoryId, label: category.name },
-    };
-  }
-
-  private async resolveInput(
-    userId: string,
-    body: RunSimulationRequest,
-    now: Date,
-  ): Promise<ResolvedRun> {
-    switch (body.kind) {
-      case "retirement": {
-        const { initialCents, desiredMonthlyIncomeCents, ...rest } = body.input;
-        const fromPortfolio = initialCents === undefined;
-        return {
-          kind: "retirement",
-          input: {
-            ...rest,
-            initialCents: fromPortfolio
-              ? (await this.investments.investedValue(userId, now)).valueCents
-              : initialCents,
-            initialSource: fromPortfolio ? "portfolio" : "user",
-            desiredMonthlyIncomeCents: desiredMonthlyIncomeCents ?? null,
-          },
-        };
-      }
-      case "goal":
-        return {
-          kind: "goal",
-          input: {
-            ...body.input,
-            monthlyContributionCents: body.input.monthlyContributionCents ?? null,
-          },
-        };
-      case "spending_cut":
-        return {
-          kind: "spending_cut",
-          input: await this.resolveSpendingCut(userId, body.input, now),
-        };
-    }
   }
 }
 

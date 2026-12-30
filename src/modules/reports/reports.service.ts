@@ -13,12 +13,12 @@ import type {
   ReportExport,
   ReportExportListResponse,
 } from "@/shared/schemas";
-import { REPORTS_BUCKET, reportPath } from "./report-files";
+import { FAILED_MESSAGE, REPORTS_BUCKET, reportPath } from "./report-files";
 import { type ReportExportRow, ReportsRepository } from "./reports.repository";
 
 /** Pedidos na fila ou gerando ao mesmo tempo, por usuário. PROVISÓRIO. */
 export const MAX_REPORTS_IN_PROGRESS = 2;
-/** Pedido em andamento há mais que isto não trava o limite (worker caiu no meio). */
+/** Pedido em andamento há mais que isto conta como falho (o worker caiu no meio). */
 const STUCK_AFTER_MS = 60 * 60 * 1000;
 /** Período máximo do extrato. PROVISÓRIO. */
 export const MAX_STATEMENT_DAYS = 366;
@@ -26,18 +26,25 @@ const LIST_LIMIT = 50;
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
+/** Situação na leitura: o job de limpeza e o worker podem ainda não ter gravado a mudança. */
+function currentStatus(row: ReportExportRow, now: Date): ReportExport["status"] {
+  if (row.status === "ready" && row.expiresAt !== null && row.expiresAt <= now) return "expired";
+  const isInProgress = row.status === "queued" || row.status === "processing";
+  if (isInProgress && now.getTime() - row.createdAt.getTime() > STUCK_AFTER_MS) return "failed";
+  return row.status as ReportExport["status"];
+}
+
 function toExport(row: ReportExportRow, now: Date): ReportExport {
-  // Vencido mas ainda não limpo pelo job: já aparece como `expired`.
-  const expired = row.status === "ready" && row.expiresAt !== null && row.expiresAt <= now;
+  const status = currentStatus(row, now);
   return {
     id: row.id,
     type: row.type as ReportType,
     format: row.format as ReportFormat,
     params: row.params,
-    status: expired ? "expired" : (row.status as ReportExport["status"]),
+    status,
     fileName: row.fileName,
     sizeBytes: row.sizeBytes,
-    error: row.error,
+    error: status === "failed" ? (row.error ?? FAILED_MESSAGE) : null,
     createdAt: row.createdAt.toISOString(),
     readyAt: iso(row.readyAt),
     expiresAt: iso(row.expiresAt),
@@ -116,6 +123,7 @@ export class ReportsService {
     if (view.status === "expired") {
       throw AppException.conflict("Esse arquivo venceu e foi apagado. Peça o relatório de novo.");
     }
+    if (view.status === "failed") throw AppException.conflict(FAILED_MESSAGE);
     if (view.status !== "ready" || !row.storagePath) {
       throw AppException.conflict("O relatório ainda não está pronto.");
     }
@@ -150,7 +158,6 @@ export class ReportsService {
     this.logger.log({ userId, files: paths.length }, "arquivos de relatório do usuário apagados");
   }
 
-  /** Valida o período ou o mês e devolve o que fica gravado em `params`. */
   /**
    * Exportar é do Plus para cima, dentro do histórico do plano. A cópia completa dos dados
    * (LGPD) vale para qualquer plano.
@@ -166,6 +173,7 @@ export class ReportsService {
     if (month) await this.plans.assertMonth(userId, month.slice(0, 7), now);
   }
 
+  /** Valida o período ou o mês e devolve o que fica gravado em `params`. */
   private paramsOf(body: CreateReportExportRequest, today: string): Record<string, unknown> {
     switch (body.type) {
       case "transactions": {

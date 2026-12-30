@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { PlanFeature, PlanLimitsService } from "@/common/plans";
-import { Database, type DbExecutor } from "@/infra/database";
+import { Database, type DbExecutor, isUniqueViolation } from "@/infra/database";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { SimulationsService } from "@/modules/simulations/simulations.service";
 import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
@@ -36,16 +36,15 @@ interface ProgressContext {
   valuation: PortfolioValuation | null;
 }
 
-const issue = (path: string, message: string) => ({ path, code: "custom", message });
-
-/** Violação de `goal_positions_position_id_key` (corrida entre duas metas pela mesma posição). */
-function isPositionTaken(error: unknown): boolean {
-  for (let current = error; current; current = (current as { cause?: unknown }).cause) {
-    const pg = current as { code?: string; constraint_name?: string };
-    if (pg.code === "23505" && pg.constraint_name === "goal_positions_position_id_key") return true;
-  }
-  return false;
+interface GoalTarget {
+  name: string;
+  targetCents: number;
+  targetDate: string;
+  /** Só quando o valor veio da simulação. */
+  targetConversion: GoalTargetConversion | null;
 }
+
+const POSITION_UNIQUE = "goal_positions_position_id_key";
 
 const positionTaken = (positionIds: string[]) =>
   AppException.conflict("Uma posição só conta para uma meta. Tire-a da outra meta antes.", {
@@ -82,38 +81,16 @@ export class GoalsService {
 
   async create(userId: string, body: CreateGoalRequest, now = new Date()): Promise<Goal> {
     const today = dayKeyInSaoPaulo(now);
-    let { name, targetCents, targetDate } = body;
-    let targetConversion: GoalTargetConversion | null = null;
-    if (body.simulationId) {
-      const fromSimulation = await this.simulations.goalSuggestion(userId, body.simulationId);
-      if (!fromSimulation) {
-        throw AppException.validation("Simulação não encontrada.", [
-          issue("simulationId", "simulação não encontrada"),
-        ]);
-      }
-      name ??= fromSimulation.name;
-      targetDate ??= addMonthsToDayKey(today, fromSimulation.suggestion.months);
-      if (targetCents === undefined) {
-        // O alvo da simulação é em reais de hoje; a meta guarda o nominal na data dela.
-        targetConversion = goalTargetFromSimulation({
-          targetTodayCents: fromSimulation.suggestion.targetTodayCents,
-          annualInflationPct: fromSimulation.annualInflationPct,
-          months: wholeMonthsBetween(today, targetDate),
-        });
-        targetCents = targetConversion.targetNominalCents;
-      }
-    }
-    if (!name || !targetCents || !targetDate) {
-      throw AppException.validation(
-        "A simulação não tem um alvo para virar meta. Informe o valor em targetCents.",
-        [issue("targetCents", "informe o valor da meta")],
-      );
-    }
+    const { name, targetCents, targetDate, targetConversion } = await this.resolveTarget(
+      userId,
+      body,
+      today,
+    );
     assertNotPast(targetDate, today);
 
     const positionIds = body.positionIds ?? [];
     assertSourceFields(body.progressSource, body.currentAmountCents, positionIds);
-    await this.assertOwnPositions(userId, positionIds, now);
+    await this.assertOwnPositions(userId, positionIds);
     const plan = await this.plans.check(userId, PlanFeature.GOALS);
     if (!plan.allowed) throw AppException.planLimitReached(PlanFeature.GOALS);
 
@@ -154,7 +131,7 @@ export class GoalsService {
     const source = body.progressSource ?? (existing.progressSource as Goal["progressSource"]);
     if (body.targetDate !== undefined) assertNotPast(body.targetDate, today);
     assertSourceFields(source, body.currentAmountCents ?? undefined, body.positionIds ?? []);
-    if (body.positionIds) await this.assertOwnPositions(userId, body.positionIds, now);
+    if (body.positionIds) await this.assertOwnPositions(userId, body.positionIds);
 
     const patch: GoalPatch = {
       name: body.name,
@@ -217,18 +194,50 @@ export class GoalsService {
     };
   }
 
-  private async assertOwnPositions(userId: string, positionIds: string[], now: Date) {
-    if (positionIds.length === 0) return;
-    const valuation = await this.investments.investedValue(userId, now);
-    const own = new Set(valuation.positions.map((position) => position.id));
-    const unknown = positionIds.filter((positionId) => !own.has(positionId));
-    if (unknown.length > 0) {
-      throw AppException.validation(
-        "Alguma posição não foi encontrada na sua carteira.",
-        unknown.map((positionId) =>
-          issue(`positionIds.${positionIds.indexOf(positionId)}`, "posição não encontrada"),
-        ),
-      );
+  /** Nome, valor e data da meta: os informados e, no que faltar, os da simulação de origem. */
+  private async resolveTarget(
+    userId: string,
+    body: CreateGoalRequest,
+    today: string,
+  ): Promise<GoalTarget> {
+    const { name, targetCents, targetDate, simulationId } = body;
+    if (!simulationId) return assertComplete({ name, targetCents, targetDate });
+
+    const simulation = await this.simulations.goalSuggestion(userId, simulationId);
+    if (!simulation) throw AppException.invalidField("simulationId", "Simulação não encontrada.");
+    const resolvedDate = targetDate ?? addMonthsToDayKey(today, simulation.suggestion.months);
+    // O alvo da simulação é em reais de hoje; a meta guarda o nominal na data dela.
+    const targetConversion =
+      targetCents === undefined
+        ? goalTargetFromSimulation({
+            targetTodayCents: simulation.suggestion.targetTodayCents,
+            annualInflationPct: simulation.annualInflationPct,
+            months: wholeMonthsBetween(today, resolvedDate),
+          })
+        : null;
+    return assertComplete({
+      name: name ?? simulation.name,
+      targetCents: targetCents ?? targetConversion?.targetNominalCents,
+      targetDate: resolvedDate,
+      targetConversion,
+    });
+  }
+
+  private async assertOwnPositions(userId: string, positionIds: string[]): Promise<void> {
+    const own = await this.investments.ownPositionIds(userId, positionIds);
+    const issues = positionIds.flatMap((positionId, index) =>
+      own.has(positionId)
+        ? []
+        : [
+            {
+              path: `positionIds.${index}`,
+              code: "custom",
+              message: "Essa posição não está na sua carteira.",
+            },
+          ],
+    );
+    if (issues.length > 0) {
+      throw AppException.validation("Alguma posição não foi encontrada na sua carteira.", issues);
     }
   }
 
@@ -237,7 +246,7 @@ export class GoalsService {
     userId: string,
     goalId: string | null,
     positionIds: string[],
-  ) {
+  ): Promise<void> {
     const taken = await this.repository.positionsInOtherGoals(tx, userId, goalId, positionIds);
     if (taken.length > 0) throw positionTaken(taken);
   }
@@ -247,17 +256,33 @@ export class GoalsService {
     try {
       return await work();
     } catch (error) {
-      if (isPositionTaken(error)) throw positionTaken(positionIds);
+      if (isUniqueViolation(error, POSITION_UNIQUE)) throw positionTaken(positionIds);
       throw error;
     }
   }
 }
 
-function assertNotPast(targetDate: string, today: string) {
+function assertComplete({
+  name,
+  targetCents,
+  targetDate,
+  targetConversion = null,
+}: Partial<GoalTarget>): GoalTarget {
+  if (!name || !targetCents || !targetDate) {
+    throw AppException.invalidField(
+      "targetCents",
+      "A simulação não tem um alvo para virar meta. Informe o valor em targetCents.",
+    );
+  }
+  return { name, targetCents, targetDate, targetConversion };
+}
+
+function assertNotPast(targetDate: string, today: string): void {
   if (targetDate < today) {
-    throw AppException.validation("A data da meta já passou. Escolha hoje ou uma data futura.", [
-      issue("targetDate", "data no passado"),
-    ]);
+    throw AppException.invalidField(
+      "targetDate",
+      "A data da meta já passou. Escolha hoje ou uma data futura.",
+    );
   }
 }
 
@@ -265,17 +290,17 @@ function assertSourceFields(
   source: Goal["progressSource"],
   currentAmountCents: number | undefined,
   positionIds: string[],
-) {
+): void {
   if (source === "manual" && positionIds.length > 0) {
-    throw AppException.validation(
+    throw AppException.invalidField(
+      "positionIds",
       "Posições só contam com progressSource=positions. Mude a origem do progresso.",
-      [issue("positionIds", "só com progressSource=positions")],
     );
   }
   if (source === "positions" && currentAmountCents !== undefined) {
-    throw AppException.validation(
+    throw AppException.invalidField(
+      "currentAmountCents",
       "Com progressSource=positions o valor vem das posições; não informe currentAmountCents.",
-      [issue("currentAmountCents", "só com progressSource=manual")],
     );
   }
 }

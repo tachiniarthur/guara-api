@@ -1,4 +1,3 @@
-import type { CacheService } from "@/infra/cache";
 import type { Database } from "@/infra/database";
 import type { AccountBalances, AccountsService } from "@/modules/accounts/accounts.service";
 import type { BudgetsService } from "@/modules/budgets/budgets.service";
@@ -23,7 +22,7 @@ import {
   priceAlertsBlock,
   upcomingSubscriptionsBlock,
 } from "./dashboard-blocks";
-import { DASHBOARD_TTL_SECONDS, DashboardService } from "./dashboard.service";
+import { DashboardService } from "./dashboard.service";
 
 const NOW = new Date("2026-10-23T15:00:00Z");
 
@@ -200,14 +199,6 @@ describe("DashboardService", () => {
       spentCents?: number | null;
     } = {},
   ) {
-    const store = new Map<string, { value: unknown; ttl: number }>();
-    const cache = {
-      get: (key: string) => Promise.resolve(store.get(key)?.value ?? null),
-      set: (key: string, value: unknown, ttl: number) => {
-        store.set(key, { value, ttl });
-        return Promise.resolve();
-      },
-    } as unknown as CacheService;
     const investments = {
       summary: () =>
         Promise.resolve({
@@ -249,7 +240,6 @@ describe("DashboardService", () => {
       list: () => Promise.resolve({ data: [], monthlyTotalCents: 0 }),
     } as unknown as SubscriptionsService;
     const service = new DashboardService(
-      cache,
       investments,
       goals,
       priceAlerts,
@@ -261,11 +251,11 @@ describe("DashboardService", () => {
       budgets,
       subscriptions,
     );
-    return { service, store };
+    return { service };
   }
 
-  it("monta os blocos, sem conta deixa contas e gasto como not_connected e guarda 60 s", async () => {
-    const { service, store } = setup();
+  it("monta os blocos, sem conta deixa contas e gasto como not_connected", async () => {
+    const { service } = setup();
     const response = await service.get("user", NOW);
     expect(response.netWorth).toEqual({
       data: {
@@ -286,17 +276,15 @@ describe("DashboardService", () => {
     });
     expect(response.connectBanks.data).toMatchObject({ connected: 0, needsAttention: 0 });
     expect(response.notifications).toEqual({ data: { unreadCount: 2 }, reason: null });
-    expect(store.get("dashboard:user")?.ttl).toBe(DASHBOARD_TTL_SECONDS);
   });
 
-  it("um bloco que falha vira unavailable, os outros seguem e nada vai para o cache", async () => {
-    const { service, store } = setup({
+  it("um bloco que falha vira unavailable e os outros seguem", async () => {
+    const { service } = setup({
       investments: { summary: () => Promise.reject(AppException.upstreamUnavailable()) },
     });
     const response = await service.get("user", NOW);
     expect(response.netWorth).toEqual({ data: null, reason: "unavailable" });
     expect(response.notifications.data).toEqual({ unreadCount: 2 });
-    expect(store.size).toBe(0);
   });
 
   it("erro inesperado num bloco também não derruba o painel", async () => {

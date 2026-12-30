@@ -1,18 +1,15 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { AppException } from "@/common/errors";
-import { CacheService } from "@/infra/cache";
 import { Database } from "@/infra/database";
 import { AuthAdminClient, MalvoClient } from "@/integrations";
 import { ConnectionsService } from "@/modules/connections/connections.service";
-import { dashboardCacheKey } from "@/modules/dashboard/dashboard.service";
 import { ReportsService } from "@/modules/reports/reports.service";
 
 /**
  * Exclusão de conta (E17, LGPD), na ordem em que nada fica para trás:
  * 1. revoga as conexões na Malvo (o consentimento não pode continuar valendo);
  * 2. apaga os arquivos de relatório do Storage (contrato C3);
- * 3. apaga o usuário no Supabase Auth, o que apaga em cascata todas as tabelas dele;
- * 4. limpa o cache do usuário.
+ * 3. apaga o usuário no Supabase Auth, o que apaga em cascata todas as tabelas dele.
  * Se um passo de fora falha, para antes de apagar o usuário e responde 503: o usuário tenta de
  * novo e os passos já feitos são idempotentes.
  */
@@ -26,7 +23,6 @@ export class AccountDeletionService {
     private readonly malvo: MalvoClient,
     private readonly reports: ReportsService,
     private readonly authAdmin: AuthAdminClient,
-    private readonly cache: CacheService,
   ) {}
 
   async deleteAccount(userId: string): Promise<void> {
@@ -39,8 +35,8 @@ export class AccountDeletionService {
     } catch (error) {
       this.logger.error({ userId, err: error }, "falha ao revogar conexão na exclusão de conta");
       throw AppException.upstreamUnavailable(
-        "Não conseguimos desconectar seus bancos agora. Nada foi apagado; tente de novo em " +
-          "alguns minutos.",
+        "Não conseguimos concluir a exclusão agora. Alguns bancos podem já ter sido " +
+          "desconectados; tente de novo em alguns minutos.",
       );
     }
     try {
@@ -52,7 +48,6 @@ export class AccountDeletionService {
         "Não conseguimos terminar a exclusão agora. Tente de novo em alguns minutos.",
       );
     }
-    await this.cache.delete(dashboardCacheKey(userId));
     this.logger.log(
       { userId, revokedConnections: malvoItems.length },
       "conta excluída a pedido do usuário",

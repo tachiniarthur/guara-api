@@ -22,6 +22,9 @@ interface ExportBody {
   expiresAt: string | null;
 }
 
+/** Só deste spec: o CPF é único entre as contas. */
+const CPF = "39053344705";
+
 /** Corpo cru (binário) da resposta, para CSV, PDF e JSON. */
 const raw = (req: request.Test) =>
   req.buffer(true).parse((response, callback) => {
@@ -56,6 +59,7 @@ describe("relatórios e exportação (e2e)", () => {
     const api = await apiAs(app, auth, userId);
     return {
       get: api.get,
+      put: api.put,
       delete: api.delete,
       post: (body: object) => api.post("/v1/reports/exports", body),
       download: (id: string) => raw(api.get(`/v1/reports/exports/${id}/download`)),
@@ -138,6 +142,7 @@ describe("relatórios e exportação (e2e)", () => {
       values (${userId}, 'ExponentPushToken[segredo]', 'ios')
     `;
     const api = await as(userId);
+    await api.put("/v1/me/cpf", { cpf: CPF }).expect(200);
 
     const monthly = (
       await api
@@ -162,6 +167,7 @@ describe("relatórios e exportação (e2e)", () => {
     const json = await api.download(full.id).expect(200);
     expect(json.headers["content-type"]).toBe("application/json; charset=utf-8");
     const data = JSON.parse((json.body as Buffer).toString("utf8")) as {
+      cpf: string | null;
       tables: Record<string, Array<Record<string, unknown>>>;
     };
     const [{ count }] = await users.sql<[{ count: number }]>`
@@ -177,6 +183,9 @@ describe("relatórios e exportação (e2e)", () => {
     expect(data.tables.user_devices).toEqual([
       expect.not.objectContaining({ expoPushToken: expect.anything() }),
     ]);
+    // O CPF sai legível; a cifra e o índice, não.
+    expect(data.cpf).toBe(CPF);
+    expect(data.tables.profiles![0]).not.toHaveProperty("cpfHash");
     expect(JSON.stringify(data)).not.toContain(other);
     expect(JSON.stringify(data)).not.toContain("ExponentPushToken");
   });
@@ -194,6 +203,23 @@ describe("relatórios e exportação (e2e)", () => {
       .post({ type: "transactions", format: "csv", from: today, to: addDaysToDayKey(today, 1) })
       .expect(422);
     await api.post({ type: "monthly_spending", format: "csv", month: "2999-01" }).expect(422);
+  });
+
+  it("pedido que falhou ou parou no meio: avisa que precisa pedir de novo", async () => {
+    const userId = await users.create();
+    const api = await as(userId);
+    const { id } = (await api.post({ type: "portfolio", format: "csv" }).expect(202))
+      .body as ExportBody;
+    await users.sql`
+      update public.report_exports
+      set status = 'processing', created_at = now() - interval '2 hours' where id = ${id}
+    `;
+    expect((await api.get(`/v1/reports/exports/${id}`).expect(200)).body).toMatchObject({
+      status: "failed",
+      error: "Não conseguimos gerar o relatório. Tente pedir de novo.",
+    });
+    const download = await api.download(id).expect(409);
+    expect((download.body as Buffer).toString()).toContain("Tente pedir de novo");
   });
 
   it("no máximo 2 pedidos em andamento; pronto libera a vaga", async () => {

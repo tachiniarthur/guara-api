@@ -22,8 +22,8 @@ import {
   type DeliveryRow,
   type NotificationRow,
   type PushTicketRef,
-  type SettingsRow,
 } from "./delivery.repository";
+import { NotificationsRepository, type NotificationSettingsRow } from "./notifications.repository";
 
 /** A Expo recomenda consultar os recibos cerca de 15 min depois do envio. */
 export const RECEIPTS_DELAY_MS = 15 * 60 * 1000;
@@ -48,7 +48,7 @@ export class NotificationNotVisibleError extends Error {
 }
 
 type Preferences = Pick<
-  SettingsRow,
+  NotificationSettingsRow,
   | "pushEnabled"
   | "emailEnabled"
   | "budgetAlertsEnabled"
@@ -93,6 +93,7 @@ export class DeliveryService {
   constructor(
     private readonly serviceDb: ServiceDatabase,
     private readonly repository: DeliveryRepository,
+    private readonly preferences: NotificationsRepository,
     private readonly push: PushClient,
     private readonly email: EmailClient,
     @InjectQueue(QueueName.NOTIFICATIONS)
@@ -112,7 +113,7 @@ export class DeliveryService {
     const type = notification.type as NotificationType;
     const template = NOTIFICATION_TEMPLATES[type];
     const preferences =
-      (await this.repository.findSettings(this.db, notification.userId)) ?? DEFAULT_PREFERENCES;
+      (await this.preferences.findSettings(this.db, notification.userId)) ?? DEFAULT_PREFERENCES;
     const allowed = categoryEnabled(template.category, preferences);
 
     const channels: Partial<Record<NotificationChannel, ChannelOutcome>> = {};
@@ -209,7 +210,7 @@ export class DeliveryService {
     notification: NotificationRow,
     delivery: DeliveryRow,
   ): Promise<ChannelOutcome> {
-    const devices = await this.repository.listDevices(this.db, notification.userId);
+    const devices = await this.preferences.listDevices(this.db, notification.userId);
     if (devices.length === 0) return { status: "skipped", reason: "no_devices" };
 
     const tickets = await this.push.send(

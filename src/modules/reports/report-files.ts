@@ -29,3 +29,6 @@ export function reportFileName(
         : today;
   return `guara-${SLUGS[type]}-${detail}.${format}`;
 }
+
+/** Mensagem do pedido que não deu certo. */
+export const FAILED_MESSAGE = "Não conseguimos gerar o relatório. Tente pedir de novo.";

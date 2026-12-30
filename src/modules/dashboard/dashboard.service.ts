@@ -1,6 +1,5 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { AppException, ErrorCode } from "@/common/errors";
-import { CacheService } from "@/infra/cache";
 import { Database } from "@/infra/database";
 import { AccountsService } from "@/modules/accounts/accounts.service";
 import { BudgetsService } from "@/modules/budgets/budgets.service";
@@ -23,12 +22,6 @@ import {
   upcomingSubscriptionsBlock,
 } from "./dashboard-blocks";
 
-/** Chave do cache do painel do usuário (a exclusão de conta apaga). */
-export const dashboardCacheKey = (userId: string) => `dashboard:${userId}`;
-
-/** Cache do painel por usuário. PROVISÓRIO. */
-export const DASHBOARD_TTL_SECONDS = 60;
-
 type Block<T> = { data: T | null; reason: DashboardBlockReason };
 
 const ok = <T>(data: T): Block<T> => ({ data, reason: null });
@@ -45,7 +38,6 @@ export class DashboardService {
   private readonly logger = new Logger(DashboardService.name);
 
   constructor(
-    private readonly cache: CacheService,
     private readonly investments: InvestmentsService,
     private readonly goals: GoalsService,
     private readonly priceAlerts: PriceAlertsService,
@@ -59,10 +51,6 @@ export class DashboardService {
   ) {}
 
   async get(userId: string, now = new Date()): Promise<DashboardResponse> {
-    const key = dashboardCacheKey(userId);
-    const cached = await this.cache.get<DashboardResponse>(key);
-    if (cached) return cached;
-
     const today = dayKeyInSaoPaulo(now);
     // Saldos lidos uma vez: patrimônio e contas usam os mesmos (se falhar, os dois ficam
     // `unavailable`).
@@ -121,7 +109,7 @@ export class DashboardService {
       ),
     ]);
 
-    const response: DashboardResponse = {
+    return {
       generatedAt: now.toISOString(),
       netWorth,
       accounts,
@@ -132,12 +120,6 @@ export class DashboardService {
       priceAlerts,
       notifications,
     };
-    // Painel com bloco falho não fica no cache: a próxima chamada tenta de novo.
-    const failed = Object.values(response).some(
-      (item) => typeof item === "object" && item.reason === "unavailable",
-    );
-    if (!failed) await this.cache.set(key, response, DASHBOARD_TTL_SECONDS);
-    return response;
   }
 
   private async block<T>(name: string, load: () => Promise<Block<T>>): Promise<Block<T>> {

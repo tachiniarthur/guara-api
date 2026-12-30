@@ -3,6 +3,7 @@ import { DeliveryRepository } from "./delivery.repository";
 import { DeliveryService } from "./delivery.service";
 import { InboxRepository } from "./inbox.repository";
 import { NotificationsProcessor } from "./notifications.processor";
+import { NotificationsRepository } from "./notifications.repository";
 import { Notifier } from "./notifier.service";
 
 /**
@@ -14,6 +15,7 @@ import { Notifier } from "./notifier.service";
     NotificationsProcessor,
     DeliveryService,
     DeliveryRepository,
+    NotificationsRepository,
     InboxRepository,
     Notifier,
   ],

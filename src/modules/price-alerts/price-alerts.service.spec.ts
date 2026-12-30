@@ -8,7 +8,7 @@ import {
   UsQuotesLicense,
 } from "@/modules/market/prices";
 import type { PriceAlertRow, PriceAlertsRepository } from "./price-alerts.repository";
-import { PriceAlertsService } from "./price-alerts.service";
+import { MAX_ACTIVE_ALERTS, PriceAlertsService } from "./price-alerts.service";
 
 const NOW = new Date("2026-10-20T14:00:00Z");
 const TX = {} as Tx;
@@ -130,7 +130,7 @@ describe("PriceAlertsService", () => {
       distancePct: "-13.79",
       status: "active",
     });
-    expect(repository.lockUserAlerts).not.toHaveBeenCalled();
+    expect(repository.lockUserAlerts).toHaveBeenCalled();
   });
 
   it.each([
@@ -186,6 +186,17 @@ describe("PriceAlertsService", () => {
     ).rejects.toMatchObject({ code: "PLAN_LIMIT_REACHED" });
     expect(full.repository.lockUserAlerts).toHaveBeenCalled();
     expect(full.repository.insert).not.toHaveBeenCalled();
+
+    // Plano sem limite ainda tem o teto técnico.
+    const crowded = setup();
+    crowded.repository.countActive.mockResolvedValueOnce(MAX_ACTIVE_ALERTS);
+    await expect(
+      crowded.service.create(
+        "u1",
+        { symbol: "PETR4", direction: "buy", targetPriceCents: 5000 },
+        NOW,
+      ),
+    ).rejects.toMatchObject({ code: "CONFLICT" });
 
     const room = setup({ limit: 3 });
     await room.service.create(

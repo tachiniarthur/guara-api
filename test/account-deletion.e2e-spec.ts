@@ -103,7 +103,7 @@ describe("exclusão de conta (e2e)", () => {
     malvo.deleteItem.mockRejectedValueOnce(new Error("malvo fora"));
     const res = await deleteMe(userId, { confirm: true });
     expect(res.status).toBe(503);
-    expect(res.body.error.message).toContain("Nada foi apagado");
+    expect(res.body.error.message).toContain("tente de novo");
     expect(authAdmin.deleteUser).not.toHaveBeenCalled();
     expect((await rowsOf(userId)).users).toBe(1);
     expect(storage.paths(REPORTS_BUCKET)).toContain(`${userId}/r.csv`);

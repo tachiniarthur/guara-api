@@ -7,12 +7,14 @@ import { InsightsService } from "@/modules/insights/insights.service";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { Notifier } from "@/modules/notifications/notifier.service";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
+import { UsersService } from "@/modules/users/users.service";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import {
   REPORT_CONTENT_TYPES,
   REPORT_TTL_DAYS,
   type ReportFormat,
   type ReportType,
+  type StatementRow,
   monthlySpendingCsv,
   monthlySpendingPdf,
   portfolioCsv,
@@ -21,10 +23,9 @@ import {
   statementCsv,
 } from "@/shared/reports";
 import { FullExportBuilder } from "./full-export";
-import { REPORTS_BUCKET, reportFileName, reportPath } from "./report-files";
+import { FAILED_MESSAGE, REPORTS_BUCKET, reportFileName, reportPath } from "./report-files";
 import { type ReportExportRow, ReportsRepository } from "./reports.repository";
 
-const FAILED_MESSAGE = "Não conseguimos gerar o relatório. Tente pedir de novo.";
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export type GenerateOutcome = "ready" | "skipped" | "failed";
@@ -50,6 +51,7 @@ export class ReportGenerator {
     private readonly categories: CategoriesService,
     private readonly insights: InsightsService,
     private readonly investments: InvestmentsService,
+    private readonly users: UsersService,
     private readonly fullExport: FullExportBuilder,
   ) {}
 
@@ -110,7 +112,17 @@ export class ReportGenerator {
       await this.serviceDb.db.transaction((tx) =>
         this.repository.fail(tx, userId, row.id, FAILED_MESSAGE),
       );
+      await this.removeOrphan(row.id, path);
       return "failed";
+    }
+  }
+
+  /** O arquivo pode já estar no bucket, e a limpeza diária só olha os pedidos prontos. */
+  private async removeOrphan(exportId: string, path: string): Promise<void> {
+    try {
+      await this.storage.remove(REPORTS_BUCKET, [path]);
+    } catch (error) {
+      this.logger.error({ exportId, err: error }, "arquivo de relatório falho não foi apagado");
     }
   }
 
@@ -138,15 +150,16 @@ export class ReportGenerator {
           : portfolioCsv(positions.data);
       }
       case "full_export": {
+        const cpf = await this.users.cpfOf(userId);
         const data = await this.serviceDb.db.transaction((tx) =>
-          this.fullExport.build(tx, userId, now),
+          this.fullExport.build(tx, { userId, cpf, now }),
         );
         return Buffer.from(JSON.stringify(data, null, 2), "utf8");
       }
     }
   }
 
-  private async statementRows(userId: string, from: string, to: string) {
+  private async statementRows(userId: string, from: string, to: string): Promise<StatementRow[]> {
     const tree = (await this.categories.list(userId)).data;
     const names = new Map<string, string>();
     for (const category of tree) {

@@ -1,20 +1,9 @@
 import type { INestApplication } from "@nestjs/common";
-import Redis from "ioredis";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { createSpendingRig } from "./utils/spending";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
-
-async function clearDashboardCache() {
-  const redis = new Redis(process.env.REDIS_URL!);
-  try {
-    const keys = await redis.keys("guara:dashboard:*");
-    if (keys.length > 0) await redis.del(...keys);
-  } finally {
-    await redis.quit();
-  }
-}
 
 describe("painel (e2e)", () => {
   const users = createUserFactory();
@@ -23,7 +12,6 @@ describe("painel (e2e)", () => {
   let rig: Awaited<ReturnType<typeof createSpendingRig>>;
 
   beforeAll(async () => {
-    await clearDashboardCache();
     ({ app, auth } = await createTestApp());
     rig = await createSpendingRig();
   });
@@ -31,7 +19,6 @@ describe("painel (e2e)", () => {
   afterAll(async () => {
     await app?.close();
     await rig?.close();
-    await clearDashboardCache();
     await users.cleanup();
   });
 
@@ -69,10 +56,10 @@ describe("painel (e2e)", () => {
     });
   });
 
-  it("com dados: bens entram no patrimônio e no cache por 60 s", async () => {
+  it("com dados: bens entram no patrimônio, e uma mudança aparece na hora", async () => {
     const userId = await users.create();
     const authorization = await tokenFor(userId);
-    await request(app.getHttpServer())
+    const created = await request(app.getHttpServer())
       .post("/v1/belongings")
       .set("Authorization", authorization)
       .send({ kind: "real_estate", name: "Casa", valueCents: 50_000_000, debtCents: 20_000_000 })
@@ -84,9 +71,13 @@ describe("painel (e2e)", () => {
       totalCents: 30_000_000,
     });
 
-    // Dentro dos 60 s o painel vem do cache (mesmo generatedAt).
+    await request(app.getHttpServer())
+      .patch(`/v1/belongings/${created.body.id}`)
+      .set("Authorization", authorization)
+      .send({ valueCents: 60_000_000 })
+      .expect(200);
     const second = await get(authorization).expect(200);
-    expect(second.body.generatedAt).toBe(first.body.generatedAt);
+    expect(second.body.netWorth.data).toMatchObject({ belongingsNetCents: 40_000_000 });
   });
 
   it("com o seed do C1: contas, gasto contra o teto total, assinaturas e conexões", async () => {

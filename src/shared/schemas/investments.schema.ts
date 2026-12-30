@@ -265,7 +265,9 @@ export const investmentSummaryResponseSchema = z.object({
     .number()
     .int()
     .nullable()
-    .describe("Variação desde a última foto do mês anterior; null sem essa foto"),
+    .describe(
+      "Ganho ou perda desde a última foto do mês anterior, sem contar aportes e resgates; null sem essa foto",
+    ),
   unvaluedPositions: z.number().int(),
   year: z.number().int(),
   contributionsYearCents: z.number().int().describe("Soma dos aportes registrados no ano"),

@@ -1,7 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { sql } from "drizzle-orm";
 import { ServiceDatabase } from "@/infra/database";
 import { AuthAdminClient } from "@/integrations";
+import { AccountsRepository } from "./accounts.repository";
 
 /** Cadastro sem o código confirmado há mais que isto é apagado. */
 export const UNCONFIRMED_MAX_AGE_DAYS = 7;
@@ -27,15 +27,18 @@ export class UnconfirmedCleanupService {
 
   constructor(
     private readonly serviceDb: ServiceDatabase,
+    private readonly repository: AccountsRepository,
     private readonly authAdmin: AuthAdminClient,
   ) {}
 
   async run(): Promise<UnconfirmedCleanupResult> {
-    const rows = await this.serviceDb.db.execute<{ id: string }>(
-      sql`select id from public.stale_unconfirmed_users(${UNCONFIRMED_MAX_AGE_DAYS}, ${BATCH})`,
+    const ids = await this.repository.listStaleUnconfirmed(
+      this.serviceDb.db,
+      UNCONFIRMED_MAX_AGE_DAYS,
+      BATCH,
     );
-    const result: UnconfirmedCleanupResult = { found: rows.length, deleted: 0, failed: 0 };
-    for (const { id } of rows) {
+    const result: UnconfirmedCleanupResult = { found: ids.length, deleted: 0, failed: 0 };
+    for (const id of ids) {
       try {
         await this.authAdmin.deleteUser(id);
         result.deleted += 1;

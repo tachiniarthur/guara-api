@@ -36,6 +36,7 @@ function setup() {
     setCpfIfMissing: jest
       .fn<Promise<ProfileRow | null>, [Tx, string, { cpfEncrypted: string; cpfHash: string }]>()
       .mockResolvedValue(null),
+    markCpfVerified: jest.fn<Promise<boolean>, [Tx, string, string]>().mockResolvedValue(true),
   };
   const service = new UsersService(
     database as unknown as Database,
@@ -123,6 +124,32 @@ describe("UsersService", () => {
       await service.updateMe(USER_ID, { avatarUrl: "https://cdn/a.png" });
 
       expect(repository.createProfileIfMissing).toHaveBeenCalledWith(TX, USER_ID);
+    });
+  });
+
+  describe("confirmCpf", () => {
+    it("compara pelo índice cego, com ou sem máscara", async () => {
+      const { service, repository } = setup();
+      for (const document of [CPF, "529.982.247-25"]) {
+        await expect(service.confirmCpf(USER_ID, document)).resolves.toBe(true);
+      }
+      const hash = crypto.blindIndex(CPF, CPF_HASH_CONTEXT);
+      expect(repository.markCpfVerified.mock.calls).toEqual([
+        [TX, USER_ID, hash],
+        [TX, USER_ID, hash],
+      ]);
+      repository.markCpfVerified.mockResolvedValueOnce(false);
+      await expect(service.confirmCpf(USER_ID, "11144477735")).resolves.toBe(false);
+    });
+
+    it.each([
+      ["um CNPJ", "11.222.333/0001-81"],
+      ["titular sem documento", null],
+      ["CPF inválido", "52998224700"],
+    ])("recusa %s sem consultar a conta", async (_label, document) => {
+      const { service, repository } = setup();
+      await expect(service.confirmCpf(USER_ID, document)).resolves.toBe(false);
+      expect(repository.markCpfVerified).not.toHaveBeenCalled();
     });
   });
 

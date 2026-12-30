@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { CryptoService } from "@/infra/crypto";
 import { Database, type Tx, isUniqueViolation } from "@/infra/database";
-import { maskCpf } from "@/shared/cpf";
+import { isValidCpf, maskCpf, onlyDigits } from "@/shared/cpf";
 import type { MeResponse, SetCpfRequest, UpdateMeRequest } from "@/shared/schemas";
 import { CPF_HASH_CONTEXT, cpfAad } from "./cpf-hash";
 import { type ProfileRow, UsersRepository } from "./users.repository";
@@ -64,14 +64,42 @@ export class UsersService {
     });
   }
 
+  /** CPF da conta, legível: só para a cópia dos dados que a própria pessoa pede. */
+  async cpfOf(userId: string): Promise<string | null> {
+    const profile = await this.findProfile(userId);
+    return profile && this.decryptCpf(profile);
+  }
+
+  async hasCpf(userId: string): Promise<boolean> {
+    return (await this.findProfile(userId))?.cpfHash != null;
+  }
+
+  /**
+   * Confere um documento informado pelo banco com o CPF da conta (pelo índice cego, sem decifrar)
+   * e, se for o mesmo, marca o CPF como confirmado. `false` = outro titular.
+   */
+  async confirmCpf(userId: string, document: string | null): Promise<boolean> {
+    const digits = onlyDigits(document ?? "");
+    if (!isValidCpf(digits)) return false;
+    const hash = this.crypto.blindIndex(digits, CPF_HASH_CONTEXT);
+    return this.database.withUser(userId, (tx) => this.users.markCpfVerified(tx, userId, hash));
+  }
+
+  private findProfile(userId: string): Promise<ProfileRow | null> {
+    return this.database.withUser(userId, (tx) => this.users.findProfile(tx, userId));
+  }
+
+  private decryptCpf({ cpfEncrypted, userId }: ProfileRow): string | null {
+    return cpfEncrypted && this.crypto.decrypt(cpfEncrypted, cpfAad(userId));
+  }
+
   private toMe(row: ProfileRow): MeResponse {
+    const cpf = this.decryptCpf(row);
     return {
       id: row.userId,
       displayName: row.displayName,
       avatarUrl: row.avatarUrl,
-      cpfMasked: row.cpfEncrypted
-        ? maskCpf(this.crypto.decrypt(row.cpfEncrypted, cpfAad(row.userId)))
-        : null,
+      cpfMasked: cpf && maskCpf(cpf),
       phone: row.phone,
       createdAt: row.createdAt.toISOString(),
       updatedAt: row.updatedAt.toISOString(),

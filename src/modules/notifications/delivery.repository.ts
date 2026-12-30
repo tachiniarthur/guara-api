@@ -1,14 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 import type { NotificationChannel } from "@/shared/notifications";
 
-const { notifications, notificationDeliveries, userDevices, notificationSettings } = schema;
+const { notifications, notificationDeliveries, userDevices } = schema;
 
 export type DeliveryRow = typeof notificationDeliveries.$inferSelect;
 export type NotificationRow = typeof notifications.$inferSelect;
-export type DeviceRow = typeof userDevices.$inferSelect;
-export type SettingsRow = typeof notificationSettings.$inferSelect;
 
 /** Ticket do Expo guardado na entrega de push, para consultar o recibo depois. */
 export interface PushTicketRef {
@@ -25,23 +23,6 @@ export class DeliveryRepository {
   async findNotification(db: DbExecutor, id: string): Promise<NotificationRow | null> {
     const [row] = await db.select().from(notifications).where(eq(notifications.id, id)).limit(1);
     return row ?? null;
-  }
-
-  async findSettings(db: DbExecutor, userId: string): Promise<SettingsRow | null> {
-    const [row] = await db
-      .select()
-      .from(notificationSettings)
-      .where(eq(notificationSettings.userId, userId))
-      .limit(1);
-    return row ?? null;
-  }
-
-  listDevices(db: DbExecutor, userId: string): Promise<DeviceRow[]> {
-    return db
-      .select()
-      .from(userDevices)
-      .where(eq(userDevices.userId, userId))
-      .orderBy(asc(userDevices.createdAt), asc(userDevices.id));
   }
 
   /** Remove aparelhos cujo token a Expo diz não existir mais (`DeviceNotRegistered`). */

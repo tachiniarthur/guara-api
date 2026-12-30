@@ -8,6 +8,7 @@ import {
   NotificationNotVisibleError,
   RECEIPTS_DELAY_MS,
 } from "./delivery.service";
+import type { NotificationsRepository } from "./notifications.repository";
 
 const NOW = new Date("2026-10-20T14:00:00Z");
 
@@ -123,6 +124,7 @@ function setup(options: {
   const service = new DeliveryService(
     { db: {} } as unknown as ServiceDatabase,
     repository,
+    repository as unknown as NotificationsRepository,
     push,
     email,
     queue as unknown as Queue<CheckPushReceiptsJobData>,

@@ -14,6 +14,9 @@ import {
   type NotificationSettingsRow,
 } from "./notifications.repository";
 
+/** Cada aviso vira um envio por aparelho: os que não aparecem há mais tempo saem. PROVISÓRIO. */
+export const MAX_DEVICES_PER_USER = 20;
+
 /** Aparelhos e preferências de aviso. Único export do módulo. */
 @Injectable()
 export class NotificationsService {
@@ -35,7 +38,9 @@ export class NotificationsService {
   registerDevice(userId: string, input: RegisterDeviceRequest): Promise<Device> {
     return this.database.withUser(userId, async (tx) => {
       await this.repository.claimPushToken(tx, input.expoPushToken);
-      return toDevice(await this.repository.upsertDevice(tx, userId, input));
+      const device = await this.repository.upsertDevice(tx, userId, input);
+      await this.repository.deleteOldestDevices(tx, userId, MAX_DEVICES_PER_USER);
+      return toDevice(device);
     });
   }
 

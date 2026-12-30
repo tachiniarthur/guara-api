@@ -53,6 +53,14 @@ export class InvestmentsRepository {
       .orderBy(asc(investmentPositions.createdAt), asc(investmentPositions.id));
   }
 
+  async listExistingIds(db: DbExecutor, userId: string, ids: string[]): Promise<string[]> {
+    const rows = await db
+      .select({ id: investmentPositions.id })
+      .from(investmentPositions)
+      .where(and(eq(investmentPositions.userId, userId), inArray(investmentPositions.id, ids)));
+    return rows.map((row) => row.id);
+  }
+
   /** Serializa os cadastros do mesmo usuário (o teto de posições é conferido por contagem). */
   lockUserPositions(db: DbExecutor, userId: string): Promise<void> {
     return lockUserResource(db, "investment-positions", userId);

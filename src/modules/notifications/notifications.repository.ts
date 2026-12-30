@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq, notInArray, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
 const { userDevices, notificationSettings } = schema;
@@ -15,8 +15,8 @@ export interface NotificationSettingsPatch {
 }
 
 /**
- * SQL de aparelhos e preferências. Todo método recebe o executor do `withUser()` e filtra por
- * `userId` explicitamente, além do RLS.
+ * SQL de aparelhos e preferências. Todo método recebe o executor (o do `withUser()` ou, no worker,
+ * o da conexão de serviço, sem RLS) e filtra por `userId` explicitamente.
  */
 @Injectable()
 export class NotificationsRepository {
@@ -44,6 +44,19 @@ export class NotificationsRepository {
       })
       .returning();
     return row!;
+  }
+
+  /** Apaga os aparelhos além dos `keep` usados por último. */
+  async deleteOldestDevices(db: DbExecutor, userId: string, keep: number): Promise<void> {
+    const recent = db
+      .select({ id: userDevices.id })
+      .from(userDevices)
+      .where(eq(userDevices.userId, userId))
+      .orderBy(sql`${userDevices.lastSeenAt} desc nulls last`, desc(userDevices.createdAt))
+      .limit(keep);
+    await db
+      .delete(userDevices)
+      .where(and(eq(userDevices.userId, userId), notInArray(userDevices.id, recent)));
   }
 
   /**

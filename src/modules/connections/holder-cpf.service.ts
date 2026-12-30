@@ -1,13 +1,7 @@
 import { Injectable, Logger } from "@nestjs/common";
-import { eq, sql } from "drizzle-orm";
 import { AppException } from "@/common/errors";
-import { CryptoService } from "@/infra/crypto";
-import { type DbExecutor, schema } from "@/infra/database";
 import { MalvoClient } from "@/integrations";
-import { isValidCpf, onlyDigits } from "@/shared/cpf";
-import { CPF_HASH_CONTEXT } from "../users/cpf-hash";
-
-const { profiles } = schema;
+import { UsersService } from "@/modules/users/users.service";
 
 /**
  * Regra do titular: todo banco conectado pelo Open Finance precisa estar no CPF da conta. Chamar
@@ -17,7 +11,7 @@ const { profiles } = schema;
  * - conta ainda sem CPF: desfaz e recusa (`CPF_REQUIRED`), porque não há com o que comparar;
  * - igual: marca o CPF da conta como confirmado pelo banco (`profiles.cpf_verified_at`, só na
  *   primeira vez).
- * A comparação usa o índice cego (o CPF da conta nunca é decifrado aqui).
+ * A comparação usa o índice cego (`UsersService.confirmCpf`): o CPF da conta não é decifrado.
  */
 @Injectable()
 export class HolderCpfService {
@@ -25,32 +19,20 @@ export class HolderCpfService {
 
   constructor(
     private readonly malvo: MalvoClient,
-    private readonly crypto: CryptoService,
+    private readonly users: UsersService,
   ) {}
 
-  async assertSameHolder(db: DbExecutor, userId: string, itemId: string): Promise<void> {
-    const [profile] = await db
-      .select({ cpfHash: profiles.cpfHash })
-      .from(profiles)
-      .where(eq(profiles.userId, userId));
-    if (!profile?.cpfHash) {
+  /** Chamar fora de transação: consulta a Malvo no meio. */
+  async assertSameHolder(userId: string, itemId: string): Promise<void> {
+    if (!(await this.users.hasCpf(userId))) {
       await this.revoke(userId, itemId);
       throw AppException.cpfRequired();
     }
-
     const { document } = await this.malvo.getItemIdentity(itemId);
-    const digits = onlyDigits(document ?? "");
-    const same =
-      isValidCpf(digits) && this.crypto.blindIndex(digits, CPF_HASH_CONTEXT) === profile.cpfHash;
-    if (!same) {
+    if (!(await this.users.confirmCpf(userId, document))) {
       await this.revoke(userId, itemId);
       throw AppException.cpfMismatch();
     }
-
-    await db
-      .update(profiles)
-      .set({ cpfVerifiedAt: sql`coalesce(${profiles.cpfVerifiedAt}, now())` })
-      .where(eq(profiles.userId, userId));
   }
 
   /** Desfaz o consentimento na Malvo; uma falha aqui não libera a conexão (ela já foi recusada). */

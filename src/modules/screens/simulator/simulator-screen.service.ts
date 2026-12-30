@@ -4,6 +4,7 @@ import { GoalsService } from "@/modules/goals/goals.service";
 import { InsightsService } from "@/modules/insights/insights.service";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { InvestorProfileService } from "@/modules/investor-profile/investor-profile.service";
+import { SimulationInputsService } from "@/modules/simulations/simulation-inputs.service";
 import { SimulationsService } from "@/modules/simulations/simulations.service";
 import type {
   GoalSimulatorQuery,
@@ -27,6 +28,7 @@ const HISTORY_MONTHS = 12;
 export class SimulatorScreenService {
   constructor(
     private readonly simulations: SimulationsService,
+    private readonly inputs: SimulationInputsService,
     private readonly investments: InvestmentsService,
     private readonly insights: InsightsService,
     private readonly investorProfile: InvestorProfileService,
@@ -66,7 +68,7 @@ export class SimulatorScreenService {
     const [portfolio, suggestions, monthly, investorProfile, belongings, goals] = await Promise.all(
       [
         this.investments.investedValue(userId, now),
-        this.simulations.spendingSuggestions(userId, now),
+        this.inputs.spendingSuggestions(userId, now),
         this.insights.monthly(userId, HISTORY_MONTHS, now),
         this.investorProfile.getCurrent(userId),
         this.belongings.list(userId),

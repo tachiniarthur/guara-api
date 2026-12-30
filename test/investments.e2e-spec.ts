@@ -513,7 +513,8 @@ describe("investimentos e bens (e2e)", () => {
       values (${userId}, '2026-09-30', 1000000, 1000000, 0, 0, 1000000)
     `;
     const withBaseline = await api.get("/v1/investments/summary").expect(200);
-    expect(withBaseline.body.monthChangeCents).toBe(150_000);
+    // 1.150.000 de hoje menos 1.000.000 da foto e os 50.000 do aporte, que não são ganho.
+    expect(withBaseline.body.monthChangeCents).toBe(100_000);
 
     const fresh = await as(await users.create());
     expect((await fresh.get("/v1/investments/evolution").expect(200)).body).toEqual({

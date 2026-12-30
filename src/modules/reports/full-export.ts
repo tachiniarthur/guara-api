@@ -3,16 +3,39 @@ import { type Column, eq, getTableColumns, getTableName, is } from "drizzle-orm"
 import { PgTable } from "drizzle-orm/pg-core";
 import { type DbExecutor, schema } from "@/infra/database";
 
-/** Colunas que não saem na cópia: segredos técnicos que não são dado pessoal do usuário. */
-const OMIT_COLUMNS: Record<string, readonly string[]> = {
+/**
+ * Colunas que não saem na cópia: segredos e identificadores internos, que não dizem nada sobre a
+ * pessoa. O CPF sai legível em `cpf`, no lugar da cifra e do índice.
+ */
+export const OMIT_COLUMNS: Record<string, readonly string[]> = {
+  bank_accounts: ["providerAccountId"],
+  bank_connections: ["providerItemId"],
+  card_bills: ["providerBillId"],
+  investment_movements: ["externalId"],
+  investment_positions: ["externalId"],
+  notification_deliveries: ["providerRef"],
+  profiles: ["cpfEncrypted", "cpfHash"],
+  report_exports: ["storagePath"],
+  transactions: ["providerTransactionId", "providerCategoryId"],
   user_devices: ["expoPushToken"],
 };
 
 export interface FullExport {
   exportedAt: string;
   notes: string;
+  /** CPF da conta, só dígitos; `null` se não foi informado. */
+  cpf: string | null;
   /** Uma lista de linhas por tabela, em ordem de nome. */
   tables: Record<string, Array<Record<string, unknown>>>;
+}
+
+/** Tabelas com dado de uma pessoa (coluna `user_id`), em ordem de nome. */
+export function listUserTables(): PgTable[] {
+  const values: unknown[] = Object.values(schema);
+  return values
+    .filter((value): value is PgTable => is(value, PgTable))
+    .filter((table) => "userId" in getTableColumns(table))
+    .sort((a, b) => getTableName(a).localeCompare(getTableName(b)));
 }
 
 /**
@@ -22,14 +45,12 @@ export interface FullExport {
  */
 @Injectable()
 export class FullExportBuilder {
-  async build(db: DbExecutor, userId: string, now: Date): Promise<FullExport> {
+  async build(
+    db: DbExecutor,
+    { userId, cpf, now }: { userId: string; cpf: string | null; now: Date },
+  ): Promise<FullExport> {
     const tables: FullExport["tables"] = {};
-    const values: unknown[] = Object.values(schema);
-    const userTables = values
-      .filter((value): value is PgTable => is(value, PgTable))
-      .filter((table) => "userId" in getTableColumns(table))
-      .sort((a, b) => getTableName(a).localeCompare(getTableName(b)));
-    for (const table of userTables) {
+    for (const table of listUserTables()) {
       const name = getTableName(table);
       const columns: Record<string, Column> = getTableColumns(table);
       const rows = await db.select().from(table).where(eq(columns.userId!, userId));
@@ -45,6 +66,7 @@ export class FullExportBuilder {
       notes:
         "Cópia dos seus dados no Guará. Valores em centavos (campos terminados em Cents); " +
         "datas em ISO 8601 (UTC) ou dias de São Paulo (YYYY-MM-DD).",
+      cpf,
       tables,
     };
   }
