@@ -1,3 +1,4 @@
+import { DrizzleQueryError } from "drizzle-orm";
 import pino from "pino";
 import { Writable } from "node:stream";
 import { buildPinoOptions } from "./pino-options";
@@ -57,6 +58,34 @@ describe("redação de logs", () => {
     expect(copy.err.message).toBe("falhou");
     expect(copy.err.token).toBe(REDACTED);
     expect(copy.err.context).toEqual({ content: REDACTED });
+  });
+
+  it("nunca mostra os valores de uma consulta que falhou", () => {
+    const postgresError = Object.assign(new Error('valor "PIX para Fulano" recusado'), {
+      code: "23505",
+      severity: "ERROR",
+      detail: "Key (note)=(PIX para Fulano) already exists.",
+      constraint_name: "notes_unique",
+    });
+    const error = new DrizzleQueryError(
+      "insert into notes values ($1)",
+      ["PIX para Fulano"],
+      postgresError,
+    );
+    const { logger, output } = captureLogger();
+    logger.error({ err: error }, "erro direto");
+    logger.error(error);
+    logger.error({ exception: { cause: error } }, "aninhado");
+    logger.error(postgresError);
+    expect(output()).not.toContain("Fulano");
+    expect(output()).toContain("insert into notes");
+    expect(output()).toContain("notes_unique");
+    expect(output()).toContain("redact.spec");
+  });
+
+  it("o mesmo objeto citado duas vezes sai inteiro nas duas", () => {
+    const account = { id: "a" };
+    expect(redactDeep({ from: account, to: account })).toEqual({ from: account, to: account });
   });
 
   it("lida com referências circulares", () => {

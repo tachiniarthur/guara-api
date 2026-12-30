@@ -22,10 +22,11 @@ import { buildPinoOptions } from "./pino-options";
           },
           // Não loga corpo de requisição nem de resposta (podem ter dados financeiros).
           serializers: {
-            req: (req: { id: unknown; method: unknown; url: unknown; headers: unknown }) => ({
+            req: (req: { id: unknown; method: unknown; url: string; headers: unknown }) => ({
               id: req.id,
               method: req.method,
-              url: req.url,
+              // Sem a query: ela traz o que a pessoa buscou (texto do chat, estabelecimento).
+              path: req.url.split("?")[0],
               headers: req.headers,
             }),
           },
