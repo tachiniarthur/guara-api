@@ -1,3 +1,4 @@
+import type { MonthSpending } from "@/modules/insights/insights.service";
 import { BUDGET_WARNING_BANDS, budgetStatus, usedPct } from "@/shared/budgets";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import {
@@ -8,7 +9,7 @@ import {
   wholeMoneyLabel,
   wholeMoneyValue,
 } from "@/shared/format";
-import type { BudgetPreviewScreenResponse, SpendingSummaryResponse } from "@/shared/schemas";
+import type { BudgetPreviewScreenResponse } from "@/shared/schemas";
 import { numberOnly, toBudgetMarks } from "./budget-progress";
 import { spentIn } from "./budgets-screen.mapper";
 import { closedMonthsAverage } from "./category-average";
@@ -18,7 +19,7 @@ export interface BudgetPreviewSources {
   /** `null` enquanto a pessoa não digitou o valor. */
   limitCents: number | null;
   /** Os meses que o plano mostra, do mais antigo ao atual. */
-  months: SpendingSummaryResponse[];
+  months: MonthSpending[];
 }
 
 type PreviewHistory = BudgetPreviewScreenResponse["history"];

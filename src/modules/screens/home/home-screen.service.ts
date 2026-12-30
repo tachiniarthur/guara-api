@@ -33,30 +33,39 @@ export class HomeScreenService {
   ) {}
 
   async get(userId: string, now = new Date()): Promise<HomeScreenResponse> {
+    // O painel e os blocos da tela usam as mesmas leituras.
+    const portfolio = this.investments.overview(userId, now);
+    const shared = {
+      investments: portfolio.then(({ summary }) => summary),
+      spending: this.insights.spending(userId, undefined, now),
+      budgets: this.budgets.summary(userId, undefined, now),
+      subscriptions: this.subscriptions.list(userId, {}, now),
+      goals: this.goals.list(userId, now),
+    };
     const [
       dashboard,
-      daily,
-      monthly,
+      { allocation },
       spending,
       budgets,
+      subscriptions,
+      goals,
+      daily,
+      monthly,
       transactions,
       anomalies,
-      subscriptions,
-      allocation,
-      goals,
       categories,
       me,
     ] = await Promise.all([
-      this.dashboard.get(userId, now),
+      this.dashboard.build(userId, shared, now),
+      portfolio,
+      shared.spending,
+      shared.budgets,
+      shared.subscriptions,
+      shared.goals,
       this.insights.daily(userId, undefined, now),
       this.insights.monthly(userId, CASH_FLOW_MONTHS, now),
-      this.insights.spending(userId, undefined, now),
-      this.budgets.summary(userId, undefined, now),
       this.transactions.list(userId, { limit: RECENT_TRANSACTIONS }),
       this.anomalies.list(userId, { status: "pending" }),
-      this.subscriptions.list(userId, { status: "active" }, now),
-      this.investments.allocation(userId, now),
-      this.goals.list(userId, now),
       this.categories.list(userId),
       this.users.getMe(userId),
     ]);
@@ -69,7 +78,7 @@ export class HomeScreenService {
         budgets,
         transactions,
         anomalies,
-        subscriptions,
+        activeSubscriptions: subscriptions.data.filter(({ status }) => status === "active"),
         allocation,
         goals,
         categories,

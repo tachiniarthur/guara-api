@@ -1,4 +1,4 @@
-import { categoryNames } from "@/shared/categories";
+import { UNCATEGORIZED_ID, categoryNames } from "@/shared/categories";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   EMPTY_LABEL,
@@ -20,8 +20,6 @@ import type {
 import { isCategoryBudget } from "../budgets/budget-progress";
 import { toLabelSources, toTransactionDays } from "../transactions/transaction-days";
 
-/** Id da página dos lançamentos sem categoria. */
-const UNCATEGORIZED_ID = "uncategorized";
 const FULL_PERCENT = 100;
 
 const BUDGET_STATUS_LABEL = {
@@ -125,18 +123,15 @@ function toSubcategories(
     if (categoryId) countById.set(categoryId, (countById.get(categoryId) ?? 0) + 1);
   }
   const totalCents = spentCents ?? 0;
-  return (totals?.subcategories ?? [])
-    .filter((subcategory) => subcategory.spentCents > 0)
-    .sort((a, b) => b.spentCents - a.spentCents)
-    .map((subcategory) => ({
-      name: subcategory.name,
-      countLabel: toTransactionCount(countById.get(subcategory.categoryId) ?? 0),
-      shareLabel:
-        totalCents > 0
-          ? `${Math.round((subcategory.spentCents / totalCents) * FULL_PERCENT)}%`
-          : EMPTY_LABEL,
-      spent: moneyValue(subcategory.spentCents),
-    }));
+  return (totals?.subcategories ?? []).map((subcategory) => ({
+    name: subcategory.name,
+    countLabel: toTransactionCount(countById.get(subcategory.categoryId) ?? 0),
+    shareLabel:
+      totalCents > 0
+        ? `${Math.round((subcategory.spentCents / totalCents) * FULL_PERCENT)}%`
+        : EMPTY_LABEL,
+    spent: moneyValue(subcategory.spentCents),
+  }));
 }
 
 function toTransactionCount(count: number): string {

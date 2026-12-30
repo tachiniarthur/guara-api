@@ -1,4 +1,4 @@
-import { addMonthsToMonthKey, monthOfDay, monthsBetween } from "./months";
+import { addMonthsToMonthKey, monthOfDay, monthsBetween } from "../dates";
 
 /**
  * Projeção dos gastos fixos dos próximos meses, TS puro. Só meses depois do atual: o mês atual

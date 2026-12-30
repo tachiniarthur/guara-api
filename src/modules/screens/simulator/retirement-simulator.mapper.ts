@@ -9,6 +9,7 @@ import {
   wholeMoneyLabel,
   wholeMoneyValue,
   withSign,
+  perMonthLabel,
 } from "@/shared/format";
 import { goalTargetFromSimulation } from "@/shared/simulations";
 import type {
@@ -30,7 +31,6 @@ import type { SimulatorContext } from "./simulator-context";
 import {
   lastMonthLabel,
   longMonthYearLabel,
-  perMonthLabel,
   planMonth,
   realReturnHint,
   sentence,

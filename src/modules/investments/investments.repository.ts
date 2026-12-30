@@ -70,6 +70,15 @@ export class InvestmentsRepository {
     return db.$count(investmentPositions, eq(investmentPositions.userId, userId));
   }
 
+  async findPosition(db: DbExecutor, userId: string, id: string): Promise<PositionRow | null> {
+    const [row] = await db
+      .select()
+      .from(investmentPositions)
+      .where(and(eq(investmentPositions.userId, userId), eq(investmentPositions.id, id)))
+      .limit(1);
+    return row ?? null;
+  }
+
   /** Trava a posição até o fim da transação (movimentações concorrentes não se perdem). */
   async lockPosition(db: DbExecutor, userId: string, id: string): Promise<PositionRow | null> {
     const [row] = await db

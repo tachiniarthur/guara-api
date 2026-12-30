@@ -1,9 +1,7 @@
 import {
   EMPTY_LABEL,
   countLabel,
-  moneyLabel,
   moneyValue,
-  percentLabel,
   percentValue,
   shortDayLabel,
   wholeMoneyValue,
@@ -14,6 +12,7 @@ import type {
   GoalListResponse,
   HomeOverview,
 } from "@/shared/schemas";
+import { toTargetProgress } from "../alerts/price-alert-row";
 import { monthChangeLabel } from "../investments/month-change";
 
 /** Os quatro cards da visão geral: investimentos, cobranças, metas e alertas de preço. */
@@ -103,15 +102,10 @@ function toPriceAlerts(dashboard: DashboardResponse): HomeOverview["priceAlerts"
 function toNearestAlert(
   alert: NonNullable<DashboardResponse["priceAlerts"]["data"]>["nearTarget"][number],
 ): NonNullable<HomeOverview["priceAlerts"]["nearest"]> {
-  const distance = Math.abs(Number(alert.distancePct));
-  const target = moneyLabel(alert.targetPriceCents, alert.currency);
-  const current = moneyLabel(alert.currentPriceCents, alert.currency);
   return {
     symbol: alert.symbol,
     direction: alert.direction,
     directionLabel: alert.direction === "sell" ? "venda" : "compra",
-    distanceLabel: `Faltam ${percentLabel(distance)}`,
-    progressPct: Math.max(0, Math.round(100 - distance)),
-    condition: `${alert.direction === "sell" ? "Quando subir a" : "Quando cair a"} ${target} · agora ${current}`,
+    ...toTargetProgress(alert),
   };
 }

@@ -6,7 +6,6 @@ import {
   numberLabel,
   plainText,
   shortMonthName,
-  wholeMoneyLabel,
 } from "@/shared/format";
 import type { CompositionSection, TextPart } from "@/shared/schemas";
 import type { SimulatorContext } from "./simulator-context";
@@ -25,11 +24,6 @@ export function shortMonthYearLabel(month: string): string {
 /** "abril de 2028". */
 export function longMonthYearLabel(month: string): string {
   return `${monthName(month)} de ${month.slice(0, 4)}`;
-}
-
-/** "R$ 1.310/mês"; "—" sem valor. */
-export function perMonthLabel(cents: number | null): string {
-  return cents === null ? wholeMoneyLabel(null) : `${wholeMoneyLabel(cents)}/mês`;
 }
 
 /** Nome do último mês fechado; sem lançamentos, "o último mês". */

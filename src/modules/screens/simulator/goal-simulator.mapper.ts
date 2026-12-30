@@ -1,9 +1,4 @@
-import {
-  GOAL_DEFAULTS,
-  RETIREMENT_DEFAULTS,
-  SAVINGS_PLACES,
-  SPENDING_CUT_DEFAULTS,
-} from "@/config/simulations.config";
+import { GOAL_DEFAULTS, SAVINGS_PLACES, SPENDING_CUT_DEFAULTS } from "@/config/simulations.config";
 import {
   capitalize,
   emphasizedText,
@@ -14,6 +9,7 @@ import {
   thousandsLabel,
   wholeMoneyLabel,
   wholeMoneyValue,
+  perMonthLabel,
 } from "@/shared/format";
 import type {
   Goal,
@@ -29,12 +25,11 @@ import {
   type GoalPremises,
   planGoal,
 } from "./goal-plan";
-import { planRetirement } from "./retirement-plan";
+import { defaultRetirementDeposit } from "./retirement-plan";
 import type { SimulatorContext } from "./simulator-context";
 import { monthlyRateToYearlyPct, rateFromMonthly } from "./simulator-math";
 import {
   longMonthYearLabel,
-  perMonthLabel,
   planMonth,
   sentence,
   shortMonthYearLabel,
@@ -322,11 +317,6 @@ function alternativeNote(kind: GoalAlternative["kind"], context: SimulatorContex
 
 function toGoalsSection({ context, name, plan, words }: GoalView): RowsSection {
   const otherGoals = context.openGoals.filter((goal) => goal !== context.mainGoal);
-  const retirement = planRetirement({
-    ...RETIREMENT_DEFAULTS,
-    realReturnPct: context.realReturnPct,
-    initialCents: context.investedCents,
-  });
   return {
     title: "Suas metas",
     subtitle: "Acompanhadas pelo Guará",
@@ -340,7 +330,7 @@ function toGoalsSection({ context, name, plan, words }: GoalView): RowsSection {
       },
       {
         title: "Aposentadoria",
-        detail: `em simulação · aporte de ${perMonthLabel(retirement.depositCents)}`,
+        detail: `em simulação · aporte de ${perMonthLabel(defaultRetirementDeposit(context))}`,
         value: "—",
         tone: "muted",
       },

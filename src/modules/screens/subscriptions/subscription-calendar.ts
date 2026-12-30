@@ -1,4 +1,4 @@
-import { addMonthsToDayKey, lastDayOfMonth } from "@/shared/dates";
+import { addMonthsToMonthKey, lastDayOfMonth } from "@/shared/dates";
 import {
   capitalize,
   countLabel,
@@ -115,9 +115,7 @@ export function toCalendarMonth(
 
 /** Os `count` meses seguidos a partir de `month`. */
 export function monthsFrom(month: string, count: number): string[] {
-  return Array.from({ length: count }, (_, index) =>
-    addMonthsToDayKey(`${month}-01`, index).slice(0, 7),
-  );
+  return Array.from({ length: count }, (_, index) => addMonthsToMonthKey(month, index));
 }
 
 function dayInMonth(month: string, day: number): string {

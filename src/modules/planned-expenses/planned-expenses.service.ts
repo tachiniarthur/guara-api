@@ -7,14 +7,17 @@ import {
   type TransactionItem,
   TransactionsService,
 } from "@/modules/transactions/transactions.service";
-import { dayKeyInSaoPaulo, monthKeyInSaoPaulo } from "@/shared/dates";
+import {
+  addMonthsToMonthKey,
+  dayKeyInSaoPaulo,
+  firstDayOf,
+  monthKeyInSaoPaulo,
+  monthOfDay,
+} from "@/shared/dates";
 import {
   NOT_RECURRING_CATEGORIES,
   RECURRING_LOOKBACK_MONTHS,
-  addMonthsToMonthKey,
   detectRecurringExpense,
-  firstDayOf,
-  monthOfDay,
   projectFixedExpenses,
 } from "@/shared/planned-expenses";
 import type {

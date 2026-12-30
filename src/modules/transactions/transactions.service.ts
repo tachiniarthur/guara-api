@@ -5,6 +5,7 @@ import type { CategorySpending, MerchantTotal } from "@/shared/spending";
 import {
   type CategorySource,
   type DayTotals,
+  type MonthCategorySpending,
   type MonthlyTotals,
   type SpendingTotals,
   type TransactionFilter,
@@ -16,6 +17,7 @@ import {
 export type {
   CategorySource,
   DayTotals,
+  MonthCategorySpending,
   MonthlyTotals,
   SpendingTotals,
   TransactionFilter,
@@ -111,6 +113,15 @@ export class TransactionsService {
     filter: TransactionFilter,
   ): Promise<CategorySpending[]> {
     return this.repository.sumsByCategory(db, userId, filter);
+  }
+
+  /** Gasto por categoria em cada mês do filtro (só as que têm gasto). */
+  sumsByMonthAndCategory(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionFilter,
+  ): Promise<MonthCategorySpending[]> {
+    return this.repository.sumsByMonthAndCategory(db, userId, filter);
   }
 
   /** Estabelecimentos com maior gasto no filtro, até `limit`. */

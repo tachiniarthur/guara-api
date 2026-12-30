@@ -1,5 +1,5 @@
 import { categoryNames } from "@/shared/categories";
-import { addMonthsToDayKey, monthKeyInSaoPaulo } from "@/shared/dates";
+import { addMonthsToMonthKey, monthKeyInSaoPaulo } from "@/shared/dates";
 import { capitalize, countLabel, monthLabels, monthName } from "@/shared/format";
 import type {
   AccountListResponse,
@@ -36,7 +36,7 @@ export interface SpendingSources {
 export function toSpendingScreen(sources: SpendingSources, now: Date): SpendingScreenResponse {
   const { daily, previousDaily, summary } = sources;
   const isClosed = daily.month < monthKeyInSaoPaulo(now);
-  const previousMonth = previousMonthOf(daily.month);
+  const previousMonth = addMonthsToMonthKey(daily.month, -1);
   const pace = toSpendingPace(
     daily,
     previousDaily.find((month) => month.month === previousMonth) ?? null,
@@ -73,8 +73,4 @@ export function toSpendingScreen(sources: SpendingSources, now: Date): SpendingS
       previousMonthLabel: capitalize(monthName(previousMonth)),
     }),
   };
-}
-
-function previousMonthOf(month: string): string {
-  return addMonthsToDayKey(`${month}-01`, -1).slice(0, 7);
 }

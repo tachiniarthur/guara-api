@@ -6,7 +6,12 @@ import { BudgetsService } from "@/modules/budgets/budgets.service";
 import { CategoriesService } from "@/modules/categories/categories.service";
 import { InsightsService } from "@/modules/insights/insights.service";
 import { TransactionsReadService } from "@/modules/transactions/transactions-read.service";
-import { addMonthsToDayKey, monthKeyInSaoPaulo, lastDayOfMonth } from "@/shared/dates";
+import {
+  addMonthsToMonthKey,
+  monthsBetween,
+  monthKeyInSaoPaulo,
+  lastDayOfMonth,
+} from "@/shared/dates";
 import type { SpendingScreenResponse } from "@/shared/schemas";
 import { toSpendingScreen } from "./spending-screen.mapper";
 
@@ -81,7 +86,7 @@ export class SpendingScreenService {
   /** Os dias dos meses anteriores que o plano mostra (o Básico não mostra nenhum). */
   private async previousDaily(userId: string, month: string, now: Date) {
     const months = Array.from({ length: COMPARED_MONTHS }, (_, index) =>
-      addMonthsToDayKey(`${month}-01`, -(index + 1)).slice(0, 7),
+      addMonthsToMonthKey(month, -(index + 1)),
     );
     const visible = await this.plans.filterVisibleMonths(userId, months, now);
     return Promise.all(visible.map((previous) => this.insights.daily(userId, previous, now)));
@@ -89,21 +94,14 @@ export class SpendingScreenService {
 
   /** Totais dos 6 meses até o mostrado, encurtados pelo que o plano mostra. */
   private async monthlyUntil(userId: string, month: string, now: Date) {
-    const count = Math.min(MAX_MONTHS_BACK, monthsUntilNow(month, now) + CHART_MONTHS);
+    const count = Math.min(
+      MAX_MONTHS_BACK,
+      monthsBetween(month, monthKeyInSaoPaulo(now)) + CHART_MONTHS,
+    );
     const monthly = await this.insights.monthly(userId, count, now);
     return {
       ...monthly,
       months: monthly.months.filter((row) => row.month <= month).slice(-CHART_MONTHS),
     };
   }
-}
-
-function monthsUntilNow(month: string, now: Date): number {
-  const [year, monthNumber] = splitMonth(month);
-  const [currentYear, currentMonth] = splitMonth(monthKeyInSaoPaulo(now));
-  return (currentYear - year) * 12 + (currentMonth - monthNumber);
-}
-
-function splitMonth(month: string): [year: number, month: number] {
-  return [Number(month.slice(0, 4)), Number(month.slice(5, 7))];
 }

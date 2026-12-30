@@ -1,4 +1,4 @@
-import { addMonthsToDayKey, monthKeyInSaoPaulo } from "@/shared/dates";
+import { addMonthsToMonthKey, monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   EMPTY_LABEL,
   dayLabel,
@@ -105,7 +105,7 @@ function toHistory(
   { subscription, charges, months }: SubscriptionDetailSources,
   now: Date,
 ): SubscriptionDetailScreenResponse["history"] {
-  const nextMonth = addMonthsToDayKey(`${monthKeyInSaoPaulo(now)}-01`, 1).slice(0, 7);
+  const nextMonth = addMonthsToMonthKey(monthKeyInSaoPaulo(now), 1);
   const hasForecast =
     isActive(subscription) && chargesInMonth([subscription], nextMonth).length > 0;
   const past = months.map((month) => ({

@@ -18,7 +18,7 @@ import {
 import { z } from "zod";
 import { decodeCursor, toCursorPage } from "@/common/http";
 import { type DbExecutor, schema } from "@/infra/database";
-import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { addMonthsToMonthKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type { CursorPage } from "@/shared/schemas";
 import {
   type CategorySpending,
@@ -57,6 +57,12 @@ export interface TransactionItem {
   note: string | null;
   /** Quando o lançamento chegou ao Guará (ISO). */
   createdAt: string;
+}
+
+/** Gasto de uma categoria num mês. */
+export interface MonthCategorySpending extends CategorySpending {
+  /** YYYY-MM (São Paulo). */
+  month: string;
 }
 
 /** Quais lançamentos entram; campos ausentes não filtram. */
@@ -143,6 +149,21 @@ const INCOME = sql<number>`case
   else 0 end`;
 
 const MONTH = sql<string>`to_char(${transactions.occurredOn}, 'YYYY-MM')`;
+
+const CATEGORY_TOTALS = {
+  spent: sql<string>`sum(${SPENDING})`,
+  count: sql<string>`count(*) filter (where ${SPENDING} <> 0)`,
+};
+
+const toCategorySpending = (row: {
+  categoryId: string | null;
+  spent: string;
+  count: string;
+}): CategorySpending => ({
+  categoryId: row.categoryId,
+  spentCents: Number(row.spent),
+  count: Number(row.count),
+});
 
 /** Somas em texto: um `bigint` do Postgres pode não caber num `number`. */
 const TOTALS = {
@@ -302,22 +323,30 @@ export class TransactionsRepository {
     filter: TransactionFilter,
   ): Promise<CategorySpending[]> {
     const rows = await db
-      .select({
-        categoryId: transactions.categoryId,
-        spent: sql<string>`sum(${SPENDING})`,
-        count: sql<string>`count(*) filter (where ${SPENDING} <> 0)`,
-      })
+      .select({ categoryId: transactions.categoryId, ...CATEGORY_TOTALS })
       .from(transactions)
       .where(matches(userId, filter))
       .groupBy(transactions.categoryId);
     return rows
-      .map((row) => ({
-        categoryId: row.categoryId,
-        spentCents: Number(row.spent),
-        count: Number(row.count),
-      }))
+      .map(toCategorySpending)
       .filter((row) => row.count > 0)
       .sort((a, b) => b.spentCents - a.spentCents);
+  }
+
+  /** Gasto por categoria em cada mês do filtro (só as que têm gasto). */
+  async sumsByMonthAndCategory(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionFilter,
+  ): Promise<MonthCategorySpending[]> {
+    const rows = await db
+      .select({ month: MONTH, categoryId: transactions.categoryId, ...CATEGORY_TOTALS })
+      .from(transactions)
+      .where(matches(userId, filter))
+      .groupBy(sql`1`, transactions.categoryId);
+    return rows
+      .map(({ month, ...row }) => ({ month, ...toCategorySpending(row) }))
+      .filter((row) => row.count > 0);
   }
 
   /**
@@ -385,15 +414,15 @@ export class TransactionsRepository {
   ): Promise<MonthlyTotals[]> {
     const months = Math.min(Math.max(options.months, 1), 36);
     const today = dayKeyInSaoPaulo(options.now ?? new Date());
-    const firstDay = addMonthsToDayKey(`${today.slice(0, 7)}-01`, -(months - 1));
+    const firstMonth = addMonthsToMonthKey(today.slice(0, 7), 1 - months);
     const rows = await db
       .select({ month: MONTH, ...TOTALS })
       .from(transactions)
-      .where(matches(userId, { from: firstDay, to: today }))
+      .where(matches(userId, { from: `${firstMonth}-01`, to: today }))
       .groupBy(sql`1`);
     const byMonth = new Map(rows.map((row) => [row.month, row]));
     return Array.from({ length: months }, (_, index) => {
-      const month = addMonthsToDayKey(firstDay, index).slice(0, 7);
+      const month = addMonthsToMonthKey(firstMonth, index);
       return { month, ...toTotals(byMonth.get(month)) };
     });
   }

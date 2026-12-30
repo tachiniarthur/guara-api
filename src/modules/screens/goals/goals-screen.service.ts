@@ -25,9 +25,14 @@ export class GoalsScreenService {
   ) {}
 
   async getOverview(userId: string, now = new Date()): Promise<GoalsScreenResponse> {
+    const goalList = this.goals.list(userId, now);
     const [goals, positions, monthly, { limit }] = await Promise.all([
-      this.goals.list(userId, now),
-      this.listPositions(userId, now),
+      goalList,
+      goalList.then(({ data }) =>
+        data.some(({ positionIds }) => positionIds.length > 0)
+          ? this.listPositions(userId, now)
+          : [],
+      ),
       this.insights.monthly(userId, 1, now),
       this.plans.check(userId, PlanFeature.GOALS),
     ]);

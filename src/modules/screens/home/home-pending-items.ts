@@ -1,4 +1,4 @@
-import { dateLabel, moneyLabel, percentLabel, shortDayLabel } from "@/shared/format";
+import { moneyLabel, percentLabel, shortDayLabel } from "@/shared/format";
 import type { UnusualReason } from "@/shared/notifications/templates";
 import type {
   Anomaly,
@@ -6,8 +6,9 @@ import type {
   BudgetSummaryResponse,
   HomePendingItem,
   Subscription,
-  SubscriptionListResponse,
 } from "@/shared/schemas";
+import { increaseCentsOf } from "../subscriptions/subscription-labels";
+import { timeLabel } from "../transactions/transaction-days";
 
 type BudgetSummaryItem = BudgetSummaryResponse["items"][number];
 
@@ -28,7 +29,7 @@ const TOTAL_BUDGET_NAME = "Gasto do mês";
 export function toPendingItems(
   anomalies: AnomalyListResponse,
   budgets: BudgetSummaryResponse,
-  subscriptions: SubscriptionListResponse,
+  activeSubscriptions: readonly Subscription[],
 ): HomePendingItem[] {
   const budgetsWith = (status: BudgetSummaryItem["status"]) =>
     budgets.items.filter((item) => item.status === status).map(toBudgetItem);
@@ -36,19 +37,19 @@ export function toPendingItems(
     ...anomalies.data.map(toAnomalyItem),
     ...budgetsWith("exceeded"),
     ...budgetsWith("attention"),
-    ...subscriptions.data.flatMap(toSubscriptionItems),
+    ...activeSubscriptions.flatMap(toSubscriptionItems),
   ];
 }
 
 function toAnomalyItem({ id, reasons, transaction }: Anomaly): HomePendingItem {
-  const time = transaction.occurredAt ? ` às ${dateLabel(transaction.occurredAt, "HH:mm")}` : "";
+  const time = timeLabel(transaction);
   const reasonLabels = reasons.map((reason) => UNUSUAL_REASON_LABELS[reason]).join(", ");
   return {
     id: `anomaly-${id}`,
     kind: "anomaly",
     transactionId: transaction.id,
     isUrgent: true,
-    title: `Compra de ${moneyLabel(transaction.amountCents)}${time}`,
+    title: `Compra de ${moneyLabel(transaction.amountCents)}${time ? ` às ${time}` : ""}`,
     detail: `${transaction.merchantName ?? transaction.description} · ${reasonLabels}`,
     source: "Lobo Guará · Fora do padrão",
     reasons,
@@ -82,7 +83,6 @@ function remainingLabel(remainingCents: number | null): string {
 /** Só a assinatura ativa que subiu de preço vira pendência. */
 function toSubscriptionItems(subscription: Subscription): HomePendingItem[] {
   if (subscription.status !== "active" || !subscription.priceIncrease) return [];
-  const increase = subscription.amountCents - subscription.priceIncrease.previousAmountCents;
   const amount = moneyLabel(subscription.amountCents);
   return [
     {
@@ -90,7 +90,7 @@ function toSubscriptionItems(subscription: Subscription): HomePendingItem[] {
       kind: "subscription",
       transactionId: null,
       isUrgent: false,
-      title: `${subscription.name} subiu ${moneyLabel(increase)}`,
+      title: `${subscription.name} subiu ${moneyLabel(increaseCentsOf(subscription))}`,
       detail: subscription.nextChargeOn
         ? `Próxima cobrança de ${amount} em ${shortDayLabel(subscription.nextChargeOn)}`
         : `Cobrança de ${amount}`,

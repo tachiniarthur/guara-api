@@ -1,4 +1,4 @@
-import { countLabel, moneyLabel, moneyValue, percentValue } from "@/shared/format";
+import { countLabel, moneyLabel, moneyValue, percentValue, compactDayLabel } from "@/shared/format";
 import type {
   ReportBreakdownItem,
   ReportEntry,
@@ -18,7 +18,7 @@ import { type BalanceSources, toReportBalance } from "./report-balance";
 import { toReportComparison } from "./report-comparison";
 import { toReportFlow } from "./report-flow";
 import { toPeriodHeader } from "./report-period";
-import { shortDayLabel, sumUnits } from "./report-units";
+import { sumUnits } from "./report-units";
 
 /** Com mais categorias que isto, as menores somam em "Outros". */
 const MAX_BREAKDOWN_ITEMS = 5;
@@ -103,7 +103,7 @@ function toBreakdown(totals: ReportSources["categoryTotals"]): ReportBreakdownIt
 function toMovement(transaction: Transaction, labels: ReportSources["labels"]): ReportMovement {
   return {
     ...toReportEntry(transaction, labels),
-    dateLabel: shortDayLabel(transaction.occurredOn),
+    dateLabel: compactDayLabel(transaction.occurredOn),
   };
 }
 

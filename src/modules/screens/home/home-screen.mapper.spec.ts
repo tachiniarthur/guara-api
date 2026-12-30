@@ -103,18 +103,16 @@ const sources = {
     ],
   },
   anomalies: { data: [] },
-  subscriptions: {
-    data: [
-      {
-        id: "s1",
-        name: "Netflix",
-        amountCents: 4_490,
-        nextChargeOn: "2026-11-08",
-        status: "active",
-        priceIncrease: { previousAmountCents: 3_990 },
-      },
-    ],
-  },
+  activeSubscriptions: [
+    {
+      id: "s1",
+      name: "Netflix",
+      amountCents: 4_490,
+      nextChargeOn: "2026-11-08",
+      status: "active",
+      priceIncrease: { previousAmountCents: 3_990 },
+    },
+  ],
   allocation: {
     items: [
       { assetClass: "fixed_income", label: "Renda fixa", currentPct: "60.00" },

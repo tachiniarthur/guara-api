@@ -1,4 +1,4 @@
-import { RETIREMENT_DEFAULTS, SPENDING_CUT_DEFAULTS } from "@/config/simulations.config";
+import { SPENDING_CUT_DEFAULTS } from "@/config/simulations.config";
 import {
   EMPTY_LABEL,
   countLabel,
@@ -9,6 +9,7 @@ import {
   wholeMoneyLabel,
   wholeMoneyValue,
   withSign,
+  perMonthLabel,
 } from "@/shared/format";
 import type {
   RowsSection,
@@ -18,9 +19,9 @@ import type {
 } from "@/shared/schemas";
 import { defaultGoalPremises, defaultGoalRate } from "./goal-simulator.mapper";
 import { planGoal } from "./goal-plan";
-import { planRetirement } from "./retirement-plan";
+import { defaultRetirementDeposit } from "./retirement-plan";
 import type { CutSource, SimulatorContext } from "./simulator-context";
-import { perMonthLabel, realReturnHint, sentence, toChartPoints } from "./simulator-view";
+import { realReturnHint, sentence, toChartPoints } from "./simulator-view";
 import {
   CUT_PROJECTION_YEARS,
   type SpendingCutPlan,
@@ -208,12 +209,8 @@ function toGoalEffects({ context, plan }: CutView): RowsSection {
 }
 
 function toRetirementEffect(context: SimulatorContext, savingsCents: number) {
-  const retirement = planRetirement({
-    ...RETIREMENT_DEFAULTS,
-    realReturnPct: context.realReturnPct,
-    initialCents: context.investedCents,
-  });
-  const gapCents = Math.max(0, retirement.depositCents - (context.averageSurplusCents ?? 0));
+  const depositCents = defaultRetirementDeposit(context);
+  const gapCents = Math.max(0, depositCents - (context.averageSurplusCents ?? 0));
   const gapAfterCents = Math.max(0, gapCents - savingsCents);
   return {
     title: "Aposentadoria",

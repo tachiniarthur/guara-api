@@ -1,6 +1,6 @@
-import { dayLabel, shortMonthName } from "@/shared/format";
+import { compactDayLabel, dayLabel, shortMonthName } from "@/shared/format";
 import type { SpendingDailyResponse, SpendingMonthlyResponse } from "@/shared/schemas";
-import { type ReportPeriod, dayNumber } from "./report-period";
+import type { ReportPeriod } from "./report-period";
 
 /** Um ponto dos gráficos: um dia (`YYYY-MM-DD`) ou um mês (`YYYY-MM`). */
 export interface ReportUnit {
@@ -87,17 +87,26 @@ export function toClosingBalances(units: ReportUnit[], balanceTodayCents: number
   return closing.reverse();
 }
 
-/** "5 nov" nos dias, "nov" nos meses. */
-export function shortUnitLabel({ key }: ReportUnit): string {
-  return key.length > 7 ? shortDayLabel(key) : shortMonthName(key);
+/** O saldo nas pontas do período. Sem o das contas, ele começa em zero e vira a sobra. */
+export function toBalanceEdges(
+  units: ReportUnit[],
+  accountsTotalCents: number | null,
+): { startCents: number; todayCents: number; leftoverCents: number } {
+  const leftoverCents = sumUnits(units, "incomeCents") - sumUnits(units, "spentCents");
+  const todayCents = accountsTotalCents ?? leftoverCents;
+  return {
+    leftoverCents,
+    todayCents,
+    startCents: todayCents - sumUnits(units, "balanceChangeCents"),
+  };
 }
 
-/** "5 nov". */
-export function shortDayLabel(day: string): string {
-  return `${dayNumber(day)} ${shortMonthName(day)}`;
+/** "5 nov" nos dias, "nov" nos meses. */
+export function shortUnitLabel({ key }: ReportUnit): string {
+  return key.length > 7 ? compactDayLabel(key) : shortMonthName(key);
 }
 
 /** "23 nov · seg". */
 export function timelineDayLabel(day: string): string {
-  return `${shortDayLabel(day)} · ${dayLabel(day, "EEEE").slice(0, 3)}`;
+  return `${compactDayLabel(day)} · ${dayLabel(day, "EEEE").slice(0, 3)}`;
 }

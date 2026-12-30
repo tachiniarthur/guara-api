@@ -1,6 +1,5 @@
-import { dateLabel, wholeMoneyLabel } from "@/shared/format";
+import { dateLabel, wholeMoneyLabel, perMonthLabel } from "@/shared/format";
 import type { SavedSimulation, SavedSimulationsScreenResponse } from "@/shared/schemas";
-import { perMonthLabel } from "./simulator-view";
 
 const KIND_LABELS: Record<SavedSimulation["kind"], string> = {
   retirement: "Aposentadoria",

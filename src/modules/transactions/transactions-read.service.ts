@@ -4,7 +4,12 @@ import { PlanLimitsService } from "@/common/plans";
 import { Database, type DbExecutor } from "@/infra/database";
 import { CategoriesService } from "@/modules/categories/categories.service";
 import { CategoryRulesService } from "@/modules/categories/category-rules.service";
-import { UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
+import {
+  UNCATEGORIZED_ID,
+  UNCATEGORIZED_NAME,
+  categoryNames,
+  categoryScope,
+} from "@/shared/categories";
 import type {
   CategoryRule,
   Transaction,
@@ -20,8 +25,6 @@ import {
 } from "@/shared/spending";
 import { toTransaction } from "./transaction-view";
 import { type TransactionItem, TransactionsService } from "./transactions.service";
-
-const UNCATEGORIZED = "uncategorized";
 
 export interface TransactionSearch {
   text?: string;
@@ -171,7 +174,7 @@ export class TransactionsReadService {
     id: string,
     body: UpdateTransactionRequest,
   ): Promise<UpdateTransactionResponse> {
-    if (body.categoryId === UNCATEGORIZED) {
+    if (body.categoryId === UNCATEGORIZED_ID) {
       throw AppException.invalidField("categoryId", "Para deixar sem categoria, mande null.");
     }
     // Categoria desconhecida é 422 (a mesma checagem do filtro).
@@ -229,14 +232,12 @@ export class TransactionsReadService {
     categoryId: string | undefined,
   ): Promise<Array<string | null> | undefined> {
     if (categoryId === undefined) return undefined;
-    if (categoryId === UNCATEGORIZED) return [null];
-    const tree = (await this.categories.list(userId)).data;
-    const top = tree.find((category) => category.id === categoryId);
-    if (top) return [top.id, ...top.subcategories.map((sub) => sub.id)];
-    if (tree.some((category) => category.subcategories.some((sub) => sub.id === categoryId))) {
-      return [categoryId];
-    }
-    throw AppException.invalidField("categoryId", "Categoria desconhecida.");
+    const scope = categoryScope(
+      categoryNames((await this.categories.list(userId)).data),
+      categoryId,
+    );
+    if (!scope) throw AppException.invalidField("categoryId", "Categoria desconhecida.");
+    return scope;
   }
 
   private async require(userId: string, id: string): Promise<TransactionItem> {

@@ -1,4 +1,4 @@
-import type { SpendingSummaryResponse } from "@/shared/schemas";
+import type { MonthSpending } from "@/modules/insights/insights.service";
 import { type BudgetDetailSources, toBudgetDetailScreen } from "./budget-detail.mapper";
 import { isCategoryBudget } from "./budget-progress";
 import { type BudgetsScreenSources, toBudgetsScreen } from "./budgets-screen.mapper";
@@ -11,7 +11,7 @@ const month = (key: string, spentCents: number) =>
     incomeCents: 500_000,
     spentCents,
     categories: [{ categoryId: "food", spentCents, count: 2 }],
-  }) as unknown as SpendingSummaryResponse;
+  }) as unknown as MonthSpending;
 
 const budgets = {
   month: "2026-11",

@@ -57,11 +57,12 @@ export class InvestmentsScreenService {
   }
 
   async getAllocation(userId: string, now = new Date()): Promise<AllocationView> {
-    const [{ allocation, positions }, { profile }] = await Promise.all([
-      this.investments.overview(userId, now),
+    const [allocation, positionCount, { profile }] = await Promise.all([
+      this.investments.allocation(userId, now),
+      this.investments.countPositions(userId),
       this.investorProfile.getCurrent(userId),
     ]);
-    return toAllocationView(allocation, profile, positions.data.length);
+    return toAllocationView(allocation, profile, positionCount);
   }
 
   async compareProfiles(

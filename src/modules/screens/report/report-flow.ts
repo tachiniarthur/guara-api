@@ -1,7 +1,13 @@
-import { moneyValue, monthName, shortMonthName, wholeMoneyLabel } from "@/shared/format";
+import {
+  moneyValue,
+  monthName,
+  shortMonthName,
+  wholeMoneyLabel,
+  compactDayLabel,
+} from "@/shared/format";
 import type { ReportFlow, SpendingDailyResponse } from "@/shared/schemas";
 import { type ReportPeriod, dayNumber, toRangeLabel } from "./report-period";
-import { type ReportUnit, shortDayLabel, sumUnits } from "./report-units";
+import { type ReportUnit, sumUnits } from "./report-units";
 
 const DAYS_IN_WEEK = 7;
 
@@ -71,7 +77,7 @@ function toGroups(
   switch (getGrouping(period)) {
     case "day":
       return units.map(({ key, incomeCents, spentCents }) => ({
-        label: key === period.to ? "Hoje" : shortDayLabel(key),
+        label: key === period.to ? "Hoje" : compactDayLabel(key),
         shortLabel: String(dayNumber(key)),
         isPartial: false,
         incomeCents,

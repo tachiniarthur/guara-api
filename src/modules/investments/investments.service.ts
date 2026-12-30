@@ -98,6 +98,19 @@ export class InvestmentsService {
     return view;
   }
 
+  countPositions(userId: string): Promise<number> {
+    return this.database.withUser(userId, (tx) => this.repository.countPositions(tx, userId));
+  }
+
+  /** Onde a posição é negociada, sem avaliar a carteira. */
+  async getListing(userId: string, id: string): Promise<Pick<PositionRow, "symbol" | "micCode">> {
+    const row = await this.database.withUser(userId, (tx) =>
+      this.repository.findPosition(tx, userId, id),
+    );
+    if (!row) throw AppException.notFound("Não encontramos essa posição.");
+    return { symbol: row.symbol, micCode: row.micCode };
+  }
+
   /**
    * Pares de posição duplicada: um cadastro manual igual a uma posição do Open Finance (a
    * carteira conta as duas). Só aponta; a pessoa decide entre excluir o manual e mantê-lo.

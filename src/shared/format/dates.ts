@@ -21,6 +21,11 @@ export function relativeDayLabel(dayKey: string, now: Date): string {
   const today = dayKeyInSaoPaulo(now);
   if (dayKey === today) return "Hoje";
   if (dayKey === addDaysToDayKey(today, -1)) return "Ontem";
+  return compactDayLabel(dayKey);
+}
+
+/** "5 nov". */
+export function compactDayLabel(dayKey: string): string {
   return dayLabel(dayKey, "d MMM").replace(".", "");
 }
 

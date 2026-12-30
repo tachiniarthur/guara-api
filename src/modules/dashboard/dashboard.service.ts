@@ -11,7 +11,15 @@ import { InboxService } from "@/modules/notifications/inbox.service";
 import { PriceAlertsService } from "@/modules/price-alerts/price-alerts.service";
 import { SubscriptionsService } from "@/modules/subscriptions/subscriptions.service";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
-import type { DashboardBlockReason, DashboardResponse } from "@/shared/schemas";
+import type {
+  BudgetSummaryResponse,
+  DashboardBlockReason,
+  DashboardResponse,
+  GoalListResponse,
+  InvestmentSummaryResponse,
+  SpendingSummaryResponse,
+  SubscriptionListResponse,
+} from "@/shared/schemas";
 import {
   accountsBlock,
   connectBanksBlock,
@@ -26,6 +34,19 @@ type Block<T> = { data: T | null; reason: DashboardBlockReason };
 
 const ok = <T>(data: T): Block<T> => ({ data, reason: null });
 const NOT_CONNECTED = { data: null, reason: "not_connected" } as const;
+
+/**
+ * O que o painel lê de outros módulos e uma tela maior também pode usar. São promessas: a que
+ * falha derruba só o bloco dela.
+ */
+export interface DashboardSources {
+  investments: Promise<InvestmentSummaryResponse>;
+  spending: Promise<SpendingSummaryResponse>;
+  budgets: Promise<BudgetSummaryResponse>;
+  /** Todas, ativas e paradas. */
+  subscriptions: Promise<SubscriptionListResponse>;
+  goals: Promise<GoalListResponse>;
+}
 
 /**
  * Tela inicial numa chamada (E13). Cada bloco é independente: um que falha vira
@@ -50,7 +71,22 @@ export class DashboardService {
     private readonly subscriptions: SubscriptionsService,
   ) {}
 
-  async get(userId: string, now = new Date()): Promise<DashboardResponse> {
+  get(userId: string, now = new Date()): Promise<DashboardResponse> {
+    return this.build(
+      userId,
+      {
+        investments: this.investments.summary(userId, now),
+        spending: this.insights.spending(userId, undefined, now),
+        budgets: this.budgets.summary(userId, undefined, now),
+        subscriptions: this.subscriptions.list(userId, {}, now),
+        goals: this.goals.list(userId, now),
+      },
+      now,
+    );
+  }
+
+  /** O painel a partir do que quem chama já está lendo, sem ler de novo. */
+  async build(userId: string, sources: DashboardSources, now: Date): Promise<DashboardResponse> {
     const today = dayKeyInSaoPaulo(now);
     // Saldos lidos uma vez: patrimônio e contas usam os mesmos (se falhar, os dois ficam
     // `unavailable`).
@@ -66,10 +102,7 @@ export class DashboardService {
       notifications,
     ] = await Promise.all([
       this.block("netWorth", async () => {
-        const [summary, current] = await Promise.all([
-          this.investments.summary(userId, now),
-          balances,
-        ]);
+        const [summary, current] = await Promise.all([sources.investments, balances]);
         return ok({
           investedCents: summary.investedCents,
           belongingsNetCents: summary.belongings.netCents,
@@ -82,15 +115,12 @@ export class DashboardService {
         return current ? ok(accountsBlock(current)) : NOT_CONNECTED;
       }),
       this.block("monthSpending", async () => {
-        const [spending, budgets] = await Promise.all([
-          this.insights.spending(userId, undefined, now),
-          this.budgets.summary(userId, undefined, now),
-        ]);
+        const [spending, budgets] = await Promise.all([sources.spending, sources.budgets]);
         if (spending.spentCents === null) return NOT_CONNECTED;
         return ok(monthSpendingBlock(spending.month, spending.spentCents, budgets));
       }),
       this.block("upcomingSubscriptions", async () =>
-        ok(upcomingSubscriptionsBlock(await this.subscriptions.list(userId, {}, now), today)),
+        ok(upcomingSubscriptionsBlock(await sources.subscriptions, today)),
       ),
       this.block("connectBanks", async () =>
         ok(
@@ -99,7 +129,7 @@ export class DashboardService {
           ),
         ),
       ),
-      this.block("goals", async () => ok(goalsBlock((await this.goals.list(userId, now)).data))),
+      this.block("goals", async () => ok(goalsBlock((await sources.goals).data))),
       this.block("priceAlerts", async () => {
         const list = await this.priceAlerts.list(userId, { status: "active" });
         return ok(priceAlertsBlock(list.data, list.activeCount));

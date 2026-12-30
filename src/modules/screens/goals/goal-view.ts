@@ -1,14 +1,14 @@
 import {
-  EMPTY_LABEL,
   countLabel,
   dateLabel,
   dayLabel,
   moneyValue,
   monthYearLabel,
-  wholeMoneyLabel,
   wholeMoneyValue,
   yearlyRateLabel,
+  perMonthLabel,
 } from "@/shared/format";
+import { positionShortName } from "../investments/position-item";
 import type { Goal, GoalScreenResponse, Position } from "@/shared/schemas";
 
 const MILESTONES = [25, 50, 75, 100];
@@ -109,17 +109,12 @@ export function monthlyCentsOf(goal: Goal): number | null {
 
 function monthlyLabel(goal: Goal): string {
   if (goal.progress.achieved === true) return "meta atingida";
-  const monthlyCents = monthlyCentsOf(goal);
-  return monthlyCents === null ? EMPTY_LABEL : `${wholeMoneyLabel(monthlyCents)}/mês`;
+  return perMonthLabel(monthlyCentsOf(goal));
 }
 
 function sourceLabel(goal: Goal, positionNames: string[]): string {
   if (goal.progressSource === "manual") return "Valor informado por você";
   return positionNames.join(" · ") || "Posições da carteira";
-}
-
-function positionShortName({ symbol, name }: GoalPosition): string {
-  return symbol ?? name;
 }
 
 function timeLeftLabel(goal: Goal, today: string): string {

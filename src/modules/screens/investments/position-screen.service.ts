@@ -34,7 +34,7 @@ export class PositionScreenService {
   }
 
   async getMarket(userId: string, id: string, now = new Date()): Promise<PositionMarketResponse> {
-    const symbol = await this.getListedSymbol(userId, id, now);
+    const symbol = await this.getListedSymbol(userId, id);
     return toPositionMarket(await this.market.getAsset(userId, symbol, now));
   }
 
@@ -44,7 +44,7 @@ export class PositionScreenService {
     { range }: PositionHistoryQuery,
     now = new Date(),
   ): Promise<PositionHistoryResponse> {
-    const symbol = await this.getListedSymbol(userId, id, now);
+    const symbol = await this.getListedSymbol(userId, id);
     const history = await this.market.getHistory(userId, symbol, range, now);
     const performance = COMPARABLE_RANGES.has(range)
       ? await this.market.getPerformance(userId, symbol, now)
@@ -57,8 +57,8 @@ export class PositionScreenService {
     return toPositionDetails(position, await this.findMarketSource(userId, position, now));
   }
 
-  private async getListedSymbol(userId: string, id: string, now: Date): Promise<string> {
-    const symbol = listedSymbol(await this.investments.get(userId, id, now));
+  private async getListedSymbol(userId: string, id: string): Promise<string> {
+    const symbol = listedSymbol(await this.investments.getListing(userId, id));
     if (!symbol) throw AppException.notFound("Essa posição não tem cotação de mercado.");
     return symbol;
   }

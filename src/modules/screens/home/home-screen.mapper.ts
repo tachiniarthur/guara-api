@@ -4,7 +4,6 @@ import {
   EMPTY_LABEL,
   countLabel,
   greetingLabel,
-  moneyLabel,
   moneyValue,
   monthLabels,
   monthName,
@@ -31,9 +30,10 @@ import type {
   SpendingDailyResponse,
   SpendingMonthlyResponse,
   SpendingSummaryResponse,
-  SubscriptionListResponse,
+  Subscription,
   TransactionListResponse,
 } from "@/shared/schemas";
+import { rowBase } from "../transactions/transaction-days";
 import { toMonthCashFlow, toYearCashFlow } from "./home-cash-flow";
 import { toOverview } from "./home-overview";
 import { toPendingItems } from "./home-pending-items";
@@ -50,7 +50,7 @@ export interface HomeSources {
   budgets: BudgetSummaryResponse;
   transactions: TransactionListResponse;
   anomalies: AnomalyListResponse;
-  subscriptions: SubscriptionListResponse;
+  activeSubscriptions: readonly Subscription[];
   allocation: AllocationResponse;
   goals: GoalListResponse;
   categories: CategoryListResponse;
@@ -73,7 +73,7 @@ export function toHomeScreen(sources: HomeSources, now: Date): HomeScreenRespons
       month: toMonthCashFlow(sources.daily, dashboard),
       year: toYearCashFlow(sources.monthly, now),
     },
-    pendingItems: toPendingItems(anomalies, budgets, sources.subscriptions),
+    pendingItems: toPendingItems(anomalies, budgets, sources.activeSubscriptions),
     overview: toOverview(dashboard, sources.allocation, sources.goals, month.name),
     categoryBudgets: toCategoryBudgets(sources.spending, budgets),
     recentTransactions: toRecentTransactions(sources, now),
@@ -173,21 +173,13 @@ function toRecentTransactions(
   const { nameOf } = categoryNames(categories.data);
   const unusualIds = new Set(anomalies.data.map((anomaly) => anomaly.transaction.id));
   return transactions.data.map((transaction) => {
-    const isDebit = transaction.direction === "debit";
-    const isUnusual = unusualIds.has(transaction.id);
+    const row = rowBase(transaction, { unusualIds });
     const category = nameOf.get(transaction.categoryId ?? "") ?? UNCATEGORIZED_NAME;
     return {
-      id: transaction.id,
-      description: transaction.merchantName ?? transaction.description,
-      detail: isUnusual
+      ...row,
+      detail: row.isUnusual
         ? "Fora do padrão"
         : `${category} · ${relativeDayLabel(transaction.occurredOn, now)}`,
-      direction: transaction.direction,
-      isUnusual,
-      amount: {
-        cents: isDebit ? -transaction.amountCents : transaction.amountCents,
-        formatted: `${isDebit ? "−" : "+"}${moneyLabel(transaction.amountCents)}`,
-      },
     };
   });
 }

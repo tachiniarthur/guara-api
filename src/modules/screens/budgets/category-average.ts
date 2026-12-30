@@ -1,4 +1,4 @@
-import type { SpendingSummaryResponse } from "@/shared/schemas";
+import type { MonthSpending } from "@/modules/insights/insights.service";
 import { sinceFirstMovement } from "@/shared/spending";
 import { spentIn } from "./budgets-screen.mapper";
 
@@ -10,7 +10,7 @@ const AVERAGE_MONTHS = 3;
  * `null` sem nenhum mês fechado com movimento.
  */
 export function closedMonthsAverage(
-  months: readonly SpendingSummaryResponse[],
+  months: readonly MonthSpending[],
   categoryId: string,
 ): { cents: number; monthCount: number } | null {
   const closed = sinceFirstMovement(months.slice(0, -1)).slice(-AVERAGE_MONTHS);

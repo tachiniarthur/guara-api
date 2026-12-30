@@ -1,4 +1,4 @@
-import { addMonthsToDayKey } from "../dates";
+import { addMonthsToMonthKey } from "../dates";
 
 /**
  * Planos do Guará (decisão de produto de 27/10/2026, E18; preços, anual com 10% e limites do Plus
@@ -168,7 +168,7 @@ export const AVAILABLE_PLANS: SellablePlan[] = SELLABLE_PLAN_IDS.map((id) => ({
 /** Primeiro mês (`YYYY-MM`) que o plano mostra; `null` = histórico completo. */
 export function historyStartMonth(limits: PlanLimits, currentMonth: string): string | null {
   if (limits.historyMonths === null) return null;
-  return addMonthsToDayKey(`${currentMonth}-01`, -(limits.historyMonths - 1)).slice(0, 7);
+  return addMonthsToMonthKey(currentMonth, 1 - limits.historyMonths);
 }
 
 /**

@@ -2,6 +2,7 @@ import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { z } from "zod";
 import { ToolRegistry, defineTool } from "@/modules/ai";
 import { brl, pct } from "@/shared/ai";
+import { UNCATEGORIZED_ID } from "@/shared/categories";
 import { monthKeySchema } from "@/shared/schemas/common.schema";
 import { InsightsService } from "./insights.service";
 
@@ -36,7 +37,7 @@ export class InsightsAiTools implements OnModuleInit {
             income: brl(summary.incomeCents),
             balance: brl(summary.balanceCents),
             categories: summary.categories.map((category) => ({
-              categoryId: category.categoryId ?? "uncategorized",
+              categoryId: category.categoryId ?? UNCATEGORIZED_ID,
               name: category.name,
               spent: brl(category.spentCents),
               count: category.count,

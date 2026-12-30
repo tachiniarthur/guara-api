@@ -1,7 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import type { App } from "supertest/types";
-import { monthKeyInSaoPaulo } from "@/shared/dates";
-import { addMonthsToMonthKey } from "@/shared/planned-expenses";
+import { addMonthsToMonthKey, monthKeyInSaoPaulo } from "@/shared/dates";
 import { createSpendingRig } from "./utils/spending";
 import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 

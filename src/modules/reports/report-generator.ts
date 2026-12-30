@@ -139,12 +139,7 @@ export class ReportGenerator {
           : monthlySpendingCsv(summary);
       }
       case "portfolio": {
-        const query = { groupBy: "none", sortBy: "value", order: "desc" } as const;
-        const [summary, positions, allocation] = await Promise.all([
-          this.investments.summary(userId, now),
-          this.investments.list(userId, query, now),
-          this.investments.allocation(userId, now),
-        ]);
+        const { summary, positions, allocation } = await this.investments.overview(userId, now);
         return row.format === "pdf"
           ? renderPdf(portfolioPdf(summary, positions.data, allocation, now), now)
           : portfolioCsv(positions.data);

@@ -7,9 +7,17 @@ import { CategoriesService } from "@/modules/categories/categories.service";
 import { toSpendingTransaction } from "@/modules/transactions/transaction-view";
 import {
   type SpendingTotals,
+  type TransactionFilter,
+  type TransactionItem,
   TransactionsService,
 } from "@/modules/transactions/transactions.service";
-import { type CategoryNames, UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
+import {
+  type CategoryNames,
+  UNCATEGORIZED_ID,
+  UNCATEGORIZED_NAME,
+  categoryNames,
+  categoryScope,
+} from "@/shared/categories";
 import {
   addDaysToDayKey,
   addMonthsToDayKey,
@@ -18,6 +26,7 @@ import {
   monthDaysUntil,
 } from "@/shared/dates";
 import type {
+  CursorPage,
   SpendingCategoryQuery,
   SpendingCategoryResponse,
   SpendingDailyResponse,
@@ -27,6 +36,7 @@ import type {
 } from "@/shared/schemas";
 import {
   type CategorySpending,
+  type CategoryTotal,
   type MerchantTotal,
   type TransactionDirection,
   changeVsAverage,
@@ -40,7 +50,6 @@ const TOP_MERCHANTS = 5;
 const AVERAGE_MONTHS = 3;
 /** Janela padrão da busca de lançamentos (sem `from`). PROVISÓRIO. */
 const SEARCH_DEFAULT_DAYS = 90;
-const UNCATEGORIZED = "uncategorized";
 
 interface MonthSources {
   totals: SpendingTotals;
@@ -70,6 +79,11 @@ export interface TransactionSearchResult {
   /** Há mais lançamentos além do limite. */
   hasMore: boolean;
 }
+
+/** Entradas, saídas (`null` sem conta conectada) e gasto por categoria de cima num mês. */
+export type MonthSpending = SpendingMonthlyResponse["months"][number] & {
+  categories: CategoryTotal[];
+};
 
 export interface CategoryPeriodTotal {
   /** `null` = sem categoria. */
@@ -180,6 +194,42 @@ export class InsightsService {
     });
   }
 
+  /**
+   * O gasto por categoria dos últimos `months` meses, do mais antigo ao atual. O detalhe por
+   * categoria segue a regra de relatório do plano, que pode ser mais curta que a dos totais.
+   */
+  async monthlyByCategory(
+    userId: string,
+    months: number,
+    now = new Date(),
+  ): Promise<MonthSpending[]> {
+    const { hasAccounts, months: allTotals } = await this.monthly(userId, months, now);
+    const visibleMonths = new Set(
+      await this.plans.filterVisibleMonths(
+        userId,
+        allTotals.map(({ month }) => month),
+        now,
+      ),
+    );
+    const totals = allTotals.filter(({ month }) => visibleMonths.has(month));
+    const [first] = totals;
+    if (!hasAccounts || !first) return totals.map((total) => ({ ...total, categories: [] }));
+    const { parentOf } = categoryNames((await this.categories.list(userId)).data);
+    const sums = await this.database.withUser(userId, (tx) =>
+      this.transactions.sumsByMonthAndCategory(tx, userId, {
+        from: `${first.month}-01`,
+        to: dayKeyInSaoPaulo(now),
+      }),
+    );
+    return totals.map((total) => ({
+      ...total,
+      categories: totalsByCategory(
+        sums.filter(({ month }) => month === total.month),
+        parentOf,
+      ),
+    }));
+  }
+
   /** Entradas e saídas de cada dia do mês (do dia 1 até hoje, ou o mês inteiro se fechado). */
   async daily(userId: string, month?: string, now = new Date()): Promise<SpendingDailyResponse> {
     const target = await this.plans.visibleMonth(userId, month, now);
@@ -205,48 +255,29 @@ export class InsightsService {
     });
   }
 
-  async category(
+  /** Uma categoria (com as subcategorias) no mês e uma página dos lançamentos dela. */
+  category(
     userId: string,
     id: string,
-    query: SpendingCategoryQuery,
+    { month, cursor, limit }: SpendingCategoryQuery,
     now = new Date(),
   ): Promise<SpendingCategoryResponse> {
-    const target = await this.plans.visibleMonth(userId, query.month, now);
-    const names = categoryNames((await this.categories.list(userId)).data);
-    const categoryId = id === UNCATEGORIZED ? null : id;
-    if (categoryId !== null && !names.nameOf.has(categoryId)) {
-      throw AppException.notFound("Não encontramos essa categoria.");
-    }
-    const categoryIds =
-      categoryId === null ? [null] : [categoryId, ...(names.childrenOf.get(categoryId) ?? [])];
-    const name = nameOfCategory(names, categoryId);
-    const range = monthDaysUntil(target, dayKeyInSaoPaulo(now));
+    return this.loadCategory({ userId, id, month, now }, (tx, filter) =>
+      this.transactions.list(tx, userId, { ...filter, cursor, limit }),
+    );
+  }
 
-    return this.database.withUser(userId, async (tx) => {
-      if (!(await this.accounts.balances(tx, userId))) {
-        return {
-          categoryId,
-          name,
-          month: target,
-          spentCents: null,
-          transactions: { data: [], nextCursor: null },
-        };
-      }
-      const { spentCents } = await this.transactions.totals(tx, userId, { ...range, categoryIds });
-      const page = await this.transactions.list(tx, userId, {
-        ...range,
-        categoryIds,
-        cursor: query.cursor,
-        limit: query.limit,
-      });
-      return {
-        categoryId,
-        name,
-        month: target,
-        spentCents,
-        transactions: { data: page.data.map(toSpendingTransaction), nextCursor: page.nextCursor },
-      };
-    });
+  /** Uma categoria (com as subcategorias) e todos os lançamentos dela no mês. */
+  categoryMonth(
+    userId: string,
+    id: string,
+    month: string | undefined,
+    now = new Date(),
+  ): Promise<SpendingCategoryResponse> {
+    return this.loadCategory({ userId, id, month, now }, async (tx, filter) => ({
+      data: await this.transactions.listAll(tx, userId, filter),
+      nextCursor: null,
+    }));
   }
 
   /**
@@ -270,13 +301,10 @@ export class InsightsService {
     }
     const from = historyStart !== null && wanted < historyStart ? historyStart : wanted;
     const names = categoryNames((await this.categories.list(userId)).data);
-    let categoryIds: Array<string | null> | undefined;
-    if (filter.categoryId === UNCATEGORIZED) categoryIds = [null];
-    else if (filter.categoryId !== undefined) {
-      if (!names.nameOf.has(filter.categoryId)) {
-        throw AppException.notFound("Não encontramos essa categoria.");
-      }
-      categoryIds = [filter.categoryId, ...(names.childrenOf.get(filter.categoryId) ?? [])];
+    const categoryIds =
+      filter.categoryId === undefined ? undefined : categoryScope(names, filter.categoryId);
+    if (filter.categoryId !== undefined && !categoryIds) {
+      throw AppException.notFound("Não encontramos essa categoria.");
     }
     return this.database.withUser(userId, async (tx) => {
       if (!(await this.accounts.balances(tx, userId))) {
@@ -299,6 +327,34 @@ export class InsightsService {
           categoryName: item.categoryId ? (names.nameOf.get(item.categoryId) ?? null) : null,
         })),
         hasMore: page.nextCursor !== null,
+      };
+    });
+  }
+
+  private async loadCategory(
+    { userId, id, month, now }: { userId: string; id: string; month?: string; now: Date },
+    loadTransactions: (
+      tx: DbExecutor,
+      filter: TransactionFilter,
+    ) => Promise<CursorPage<TransactionItem>>,
+  ): Promise<SpendingCategoryResponse> {
+    const target = await this.plans.visibleMonth(userId, month, now);
+    const names = categoryNames((await this.categories.list(userId)).data);
+    const categoryIds = categoryScope(names, id);
+    if (!categoryIds) throw AppException.notFound("Não encontramos essa categoria.");
+    const categoryId = id === UNCATEGORIZED_ID ? null : id;
+    const category = { categoryId, name: nameOfCategory(names, categoryId), month: target };
+    const filter = { ...monthDaysUntil(target, dayKeyInSaoPaulo(now)), categoryIds };
+    return this.database.withUser(userId, async (tx) => {
+      if (!(await this.accounts.balances(tx, userId))) {
+        return { ...category, spentCents: null, transactions: { data: [], nextCursor: null } };
+      }
+      const { spentCents } = await this.transactions.totals(tx, userId, filter);
+      const page = await loadTransactions(tx, filter);
+      return {
+        ...category,
+        spentCents,
+        transactions: { data: page.data.map(toSpendingTransaction), nextCursor: page.nextCursor },
       };
     });
   }

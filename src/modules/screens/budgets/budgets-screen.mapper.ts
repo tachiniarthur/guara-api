@@ -1,3 +1,4 @@
+import type { MonthSpending } from "@/modules/insights/insights.service";
 import {
   capitalize,
   countLabel,
@@ -12,9 +13,8 @@ import type {
   BudgetSituation,
   BudgetSummaryResponse,
   BudgetsScreenResponse,
-  SpendingSummaryResponse,
 } from "@/shared/schemas";
-import { addMonthsToDayKey } from "@/shared/dates";
+import { addMonthsToMonthKey } from "@/shared/dates";
 import { type CategoryBudgetSummary, isCategoryBudget, toBudgetProgress } from "./budget-progress";
 
 /** Na página de tetos, "perto do teto" começa aqui (o primeiro aviso é só nos 80%). */
@@ -24,7 +24,7 @@ const FULL_PERCENT = 100;
 export interface BudgetsScreenSources {
   budgets: BudgetSummaryResponse;
   /** Os meses anteriores que o plano mostra, do mais novo ao mais antigo. */
-  previousMonths: SpendingSummaryResponse[];
+  previousMonths: MonthSpending[];
 }
 
 export function toBudgetsScreen({
@@ -32,7 +32,7 @@ export function toBudgetsScreen({
   previousMonths,
 }: BudgetsScreenSources): BudgetsScreenResponse {
   const categoryBudgets = budgets.items.filter(isCategoryBudget);
-  const restartLabel = `1º de ${monthName(addMonthsToDayKey(`${budgets.month}-01`, 1))}`;
+  const restartLabel = `1º de ${monthName(addMonthsToMonthKey(budgets.month, 1))}`;
   const items = categoryBudgets.map(toBudgetRow);
   return {
     month: monthLabels(budgets.month),
@@ -63,7 +63,7 @@ export function toBudgetRow(item: CategoryBudgetSummary): BudgetRow {
 }
 
 /** Quanto se gastou da categoria num mês. */
-export function spentIn(month: SpendingSummaryResponse, categoryId: string): number {
+export function spentIn(month: MonthSpending, categoryId: string): number {
   return month.categories.find((item) => item.categoryId === categoryId)?.spentCents ?? 0;
 }
 
@@ -120,7 +120,7 @@ function toTightest(items: readonly BudgetRow[]): BudgetsScreenResponse["tightes
 
 /** Como os tetos de hoje teriam ficado num mês anterior. */
 function toPreviousMonth(
-  month: SpendingSummaryResponse,
+  month: MonthSpending,
   budgets: readonly CategoryBudgetSummary[],
 ): BudgetsScreenResponse["previousMonths"][number] {
   const exceeded = budgets.flatMap(({ budget, categoryName }) => {

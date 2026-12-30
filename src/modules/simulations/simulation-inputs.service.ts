@@ -39,8 +39,10 @@ export class SimulationInputsService {
     userId: string,
     now = new Date(),
   ): Promise<SpendingSuggestionsResponse> {
-    const averages = await this.categoryAverages(userId, now);
-    const subscriptions = await this.subscriptions.list(userId, { status: "active" }, now);
+    const [averages, subscriptions] = await Promise.all([
+      this.categoryAverages(userId, now),
+      this.subscriptions.list(userId, { status: "active" }, now),
+    ]);
     return {
       hasAccounts: averages !== null,
       categories: (averages ?? [])
@@ -65,13 +67,15 @@ export class SimulationInputsService {
     userId: string,
     now: Date,
   ): Promise<Array<{ categoryId: string; name: string; monthlyAverageCents: number }> | null> {
-    const { hasAccounts } = await this.insights.monthly(userId, 1, now);
-    if (!hasAccounts) return null;
     const firstOfMonth = `${dayKeyInSaoPaulo(now).slice(0, 7)}-01`;
-    const totals = await this.insights.categoryTotals(userId, {
-      from: addMonthsToDayKey(firstOfMonth, -AVERAGE_MONTHS),
-      to: addDaysToDayKey(firstOfMonth, -1),
-    });
+    const [{ hasAccounts }, totals] = await Promise.all([
+      this.insights.monthly(userId, 1, now),
+      this.insights.categoryTotals(userId, {
+        from: addMonthsToDayKey(firstOfMonth, -AVERAGE_MONTHS),
+        to: addDaysToDayKey(firstOfMonth, -1),
+      }),
+    ]);
+    if (!hasAccounts) return null;
     return totals.flatMap(({ categoryId, name, spentCents }) =>
       categoryId
         ? [{ categoryId, name, monthlyAverageCents: Math.round(spentCents / AVERAGE_MONTHS) }]

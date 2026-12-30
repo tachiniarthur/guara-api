@@ -84,18 +84,17 @@ export function toMovement(row: MovementRow): MovementResponse["movement"] {
   };
 }
 
+const toNumber = (decimal: string | null) => (decimal === null ? null : Number(decimal));
+
+const SORT_KEYS: Record<PositionListQuery["sortBy"], (position: Position) => number | null> = {
+  value: ({ valueCents }) => valueCents,
+  portfolio_pct: ({ portfolioPct }) => toNumber(portfolioPct),
+  return_pct: ({ returnPct }) => toNumber(returnPct),
+};
+
 /** Ordena; sem valor (ou sem retorno) fica sempre no fim. Empate: nome. */
 export function sortPositions(positions: Position[], query: PositionListQuery): Position[] {
-  const key = (p: Position): number | null =>
-    query.sortBy === "value"
-      ? p.valueCents
-      : query.sortBy === "portfolio_pct"
-        ? p.portfolioPct === null
-          ? null
-          : Number(p.portfolioPct)
-        : p.returnPct === null
-          ? null
-          : Number(p.returnPct);
+  const key = SORT_KEYS[query.sortBy];
   const direction = query.order === "asc" ? 1 : -1;
   return [...positions].sort((a, b) => {
     const ka = key(a);

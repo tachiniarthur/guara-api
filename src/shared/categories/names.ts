@@ -3,6 +3,9 @@ import type { Category } from "../schemas/categories.schema";
 /** Nome de quem não tem categoria, igual em todas as telas. */
 export const UNCATEGORIZED_NAME = "Sem categoria";
 
+/** Como as rotas e o assistente chamam o grupo dos lançamentos sem categoria. */
+export const UNCATEGORIZED_ID = "uncategorized";
+
 export interface CategoryNames {
   nameOf: Map<string, string>;
   /** Categoria de cima de cada uma; `null` nas de primeiro nível. */
@@ -28,4 +31,16 @@ export function categoryNames(tree: readonly Category[]): CategoryNames {
     }
   }
   return { nameOf, parentOf, childrenOf };
+}
+
+/**
+ * As categorias que um filtro alcança: a de cima com as subcategorias, a subcategoria sozinha ou
+ * `null` (sem categoria) em `uncategorized`. `undefined` quando a categoria não existe.
+ */
+export function categoryScope(
+  { nameOf, childrenOf }: CategoryNames,
+  id: string,
+): Array<string | null> | undefined {
+  if (id === UNCATEGORIZED_ID) return [null];
+  return nameOf.has(id) ? [id, ...(childrenOf.get(id) ?? [])] : undefined;
 }

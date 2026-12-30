@@ -133,7 +133,11 @@ function toTransactionRow(
   };
 }
 
-function rowBase(transaction: SpendingTransaction, { unusualIds }: TransactionLabelSources) {
+/** O que toda linha de lançamento mostra, sem o detalhe. */
+export function rowBase(
+  transaction: SpendingTransaction,
+  { unusualIds }: Pick<TransactionLabelSources, "unusualIds">,
+) {
   return {
     id: transaction.id,
     description: transaction.merchantName ?? transaction.description,

@@ -1,5 +1,7 @@
+import { RETIREMENT_DEFAULTS } from "@/config/simulations.config";
 import { type Decimal, dec } from "@/shared/finance";
 import { monthsToReach } from "@/shared/simulations";
+import type { SimulatorContext } from "./simulator-context";
 import {
   type PlanPoint,
   type SavingPlan,
@@ -57,6 +59,14 @@ export function wealthForIncome({
   withdrawalPct,
 }: Pick<RetirementPremises, "monthlyIncomeCents" | "withdrawalPct">): Decimal {
   return dec(monthlyIncomeCents).times(12).dividedBy(dec(withdrawalPct).dividedBy(100));
+}
+
+/** Quanto guardar por mês com as premissas iniciais do simulador de aposentadoria. */
+export function defaultRetirementDeposit({
+  realReturnPct,
+  investedCents,
+}: Pick<SimulatorContext, "realReturnPct" | "investedCents">): number {
+  return depositFor({ ...RETIREMENT_DEFAULTS, realReturnPct, initialCents: investedCents });
 }
 
 export function planRetirement(premises: RetirementPremises): RetirementPlan {

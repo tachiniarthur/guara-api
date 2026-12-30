@@ -1,5 +1,5 @@
 import { detectRecurringExpense } from "./detect";
-import { addMonthsToMonthKey, monthsBetween } from "./months";
+import { addMonthsToMonthKey, monthsBetween } from "../dates";
 import { projectFixedExpenses } from "./projection";
 
 describe("meses", () => {

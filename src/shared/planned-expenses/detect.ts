@@ -1,4 +1,4 @@
-import { addMonthsToMonthKey, monthOfDay } from "./months";
+import { addMonthsToMonthKey, monthOfDay } from "../dates";
 
 /**
  * Gasto recorrente nos lançamentos (sugestão de gasto futuro), TS puro. Regras PROVISÓRIAS:

@@ -1,5 +1,4 @@
 import { countLabel, relativeInstantLabel } from "@/shared/format";
-import type { NotificationType } from "@/shared/notifications/templates";
 import type {
   AlertsScreenResponse,
   BudgetSummaryResponse,
@@ -8,14 +7,13 @@ import type {
   PriceAlertsScreenResponse,
 } from "@/shared/schemas";
 import { isCategoryBudget, toBudgetProgress } from "../budgets/budget-progress";
+import { notificationTypesOf } from "../notifications/notifications-screen.mapper";
 import { toPriceAlertRow } from "./price-alert-row";
 
 /** Notificações que são avisos de gasto ou de preço. */
-export const ALERT_NOTIFICATION_TYPES: NotificationType[] = [
-  "price_alert_triggered",
-  "budget_threshold_reached",
-  "budget_exceeded",
-  "unusual_transaction",
+export const ALERT_NOTIFICATION_TYPES = [
+  ...notificationTypesOf("spending"),
+  ...notificationTypesOf("investments"),
 ];
 
 export interface AlertsScreenSources {

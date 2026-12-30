@@ -7,6 +7,7 @@ import {
   monthYearLabel,
   wholeMoneyLabel,
   wholeMoneyValue,
+  perMonthLabel,
 } from "@/shared/format";
 import type {
   Goal,
@@ -41,7 +42,7 @@ export function toGoalsScreen(
     goals: goals.map((goal) => toGoalView(goal, positions, today)),
     summary: {
       saved: wholeMoneyValue(savedCents),
-      plannedMonthlyLabel: open.length === 0 ? EMPTY_LABEL : `${wholeMoneyLabel(plannedCents)}/mês`,
+      plannedMonthlyLabel: open.length === 0 ? EMPTY_LABEL : perMonthLabel(plannedCents),
       plannedMonthlyNote: `para ${countLabel(open.length, "meta", "metas")} em andamento`,
       monthBalance: wholeMoneyValue(currentMonth?.balanceCents ?? null),
       monthBalanceNote: `em ${monthName(currentMonth?.month ?? monthKeyInSaoPaulo(now))}`,

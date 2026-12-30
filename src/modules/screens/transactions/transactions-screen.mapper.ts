@@ -1,7 +1,6 @@
 import {
   EMPTY_LABEL,
   countLabel,
-  dateLabel,
   leftoverLabel,
   moneyLabel,
   moneyValue,
@@ -15,6 +14,7 @@ import type {
   TransactionsScreenResponse,
 } from "@/shared/schemas";
 import { toSpendingByCategory } from "../spending/spending-by-category";
+import { timeLabel } from "./transaction-days";
 
 export interface TransactionsScreenSources {
   hasTransactions: boolean;
@@ -52,9 +52,9 @@ function toUnusualNotice({ data }: AnomalyListResponse, month: string): string |
   const anomaly = data.find(({ transaction }) => transaction.occurredOn.startsWith(month));
   if (!anomaly) return null;
   const { transaction } = anomaly;
-  const time = transaction.occurredAt ? ` às ${dateLabel(transaction.occurredAt, "HH:mm")}` : "";
+  const time = timeLabel(transaction);
   return (
-    `A compra de ${moneyLabel(transaction.amountCents)}${time} está fora do seu padrão. ` +
+    `A compra de ${moneyLabel(transaction.amountCents)}${time ? ` às ${time}` : ""} está fora do seu padrão. ` +
     "Clique nela para confirmar se foi você."
   );
 }

@@ -80,3 +80,8 @@ function unitsLabel(value: number, digits: number): string {
   });
   return `R$${NON_BREAKING_SPACE}${number}`;
 }
+
+/** "R$ 1.310/mês"; "—" sem valor. */
+export function perMonthLabel(cents: number | null): string {
+  return cents === null ? wholeMoneyLabel(null) : `${wholeMoneyLabel(cents)}/mês`;
+}

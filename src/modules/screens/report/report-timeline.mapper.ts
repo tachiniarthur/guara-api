@@ -12,7 +12,13 @@ import {
 import { toStartLabel } from "./report-balance";
 import { type ReportPeriod, toPeriodHeader } from "./report-period";
 import { toReportEntry } from "./report-screen.mapper";
-import { type ReportUnit, sumUnits, timelineDayLabel, toClosingBalances } from "./report-units";
+import {
+  type ReportUnit,
+  sumUnits,
+  timelineDayLabel,
+  toBalanceEdges,
+  toClosingBalances,
+} from "./report-units";
 
 interface BalanceHistory {
   period: ReportPeriod;
@@ -29,8 +35,7 @@ export function toReportTimeline({
 }: BalanceHistory & { canExport: boolean }): ReportTimelineResponse {
   const incomeCents = sumUnits(units, "incomeCents");
   const spentCents = sumUnits(units, "spentCents");
-  const todayCents = accountsTotalCents ?? incomeCents - spentCents;
-  const startCents = todayCents - sumUnits(units, "balanceChangeCents");
+  const { startCents, todayCents } = toBalanceEdges(units, accountsTotalCents);
   return {
     period: toPeriodHeader(period),
     start: { label: toStartLabel(period), value: moneyLabel(startCents) },
@@ -48,8 +53,8 @@ export function toReportTimelineDays(
   { period, units, accountsTotalCents }: BalanceHistory,
   labels: TransactionLabelSources,
 ): ReportTimelineDaysResponse["days"] {
-  const leftoverCents = sumUnits(units, "incomeCents") - sumUnits(units, "spentCents");
-  const closing = toClosingBalances(units, accountsTotalCents ?? leftoverCents);
+  const { todayCents } = toBalanceEdges(units, accountsTotalCents);
+  const closing = toClosingBalances(units, todayCents);
   const closingByDay = new Map(
     period.unit === "day" ? units.map(({ key }, index) => [key, closing[index]]) : [],
   );

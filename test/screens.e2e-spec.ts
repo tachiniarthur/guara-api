@@ -4,7 +4,11 @@ import request from "supertest";
 import type { App } from "supertest/types";
 import { ServiceDatabase, schema } from "@/infra/database";
 import { moneyLabel } from "@/shared/format";
-import type { InvestorQuestionnaireScreenResponse } from "@/shared/schemas";
+import type {
+  BudgetPreviewScreenResponse,
+  BudgetsScreenResponse,
+  InvestorQuestionnaireScreenResponse,
+} from "@/shared/schemas";
 import { createSpendingRig } from "./utils/spending";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
@@ -172,6 +176,19 @@ describe("rotas por tela (e2e)", () => {
     for (const path of ["report", "report/timeline", "report/timeline/days"]) {
       await basicAccount(`/v1/screens/${path}?period=3m`).expect(403);
     }
+  });
+
+  it("o gasto por categoria de meses anteriores só aparece no plano que tem o relatório deles", async () => {
+    const historyOf = async (plan: "basic" | "pro") => {
+      const api = await seededApi({ plan });
+      const list = await api("/v1/screens/budgets").expect(200);
+      const preview = await api("/v1/screens/budgets/preview?categoryId=food").expect(200);
+      const { previousMonths } = list.body as BudgetsScreenResponse;
+      const { history } = preview.body as BudgetPreviewScreenResponse;
+      return [previousMonths.length, history.months.length];
+    };
+    expect(await historyOf("basic")).toEqual([0, 1]);
+    expect(await historyOf("pro")).toEqual([2, 6]);
   });
 
   it("a linha do tempo filtra o tipo em todas as páginas e soma com o relatório", async () => {
