@@ -1,12 +1,23 @@
 import type { INestApplication } from "@nestjs/common";
+import { eq } from "drizzle-orm";
 import request from "supertest";
 import type { App } from "supertest/types";
+import { ServiceDatabase, schema } from "@/infra/database";
+import type { InvestorQuestionnaireScreenResponse } from "@/shared/schemas";
 import { createSpendingRig } from "./utils/spending";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+
+const { planSubscriptions } = schema;
+
+/** Telas que quem não tem plano também vê. */
+const OPEN_PATHS = ["/v1/screens/shell", "/v1/screens/profile", "/v1/screens/plans"];
 
 /** Rotas por tela que não dependem de id nem de recurso do plano. */
 const SCREEN_PATHS = [
   "/v1/screens/home",
+  "/v1/screens/investor-profile",
+  "/v1/screens/notifications",
+  "/v1/screens/notifications/items?topic=spending",
   "/v1/screens/spending",
   "/v1/screens/transactions",
   "/v1/screens/transactions/days",
@@ -77,7 +88,7 @@ describe("rotas por tela (e2e)", () => {
   it("responde com e sem dados, em qualquer plano", async () => {
     const emptyAccount = await apiFor(await users.create());
     const basicAccount = await seededApi({ plan: "basic" });
-    for (const path of SCREEN_PATHS) {
+    for (const path of [...OPEN_PATHS, ...SCREEN_PATHS]) {
       await emptyAccount(path).expect(200);
       await basicAccount(path).expect(200);
     }
@@ -89,6 +100,47 @@ describe("rotas por tela (e2e)", () => {
       await request(app.getHttpServer()).get(path).expect(401);
       await withoutPlan(path).expect(402);
     }
+    for (const path of OPEN_PATHS) {
+      await request(app.getHttpServer()).get(path).expect(401);
+    }
+  });
+
+  it("sem plano, o perfil mostra só os dados da conta", async () => {
+    const userId = await users.create();
+    await rig.seedAndSync(userId);
+    await rig.app
+      .get(ServiceDatabase)
+      .db.delete(planSubscriptions)
+      .where(eq(planSubscriptions.userId, userId));
+    const api = await apiFor(userId);
+    const profile = await api("/v1/screens/profile").expect(200);
+    expect(profile.body.investorProfile).toBeNull();
+    expect(profile.body.banks).toMatchObject({ planName: null, connections: [] });
+    const plans = await api("/v1/screens/plans").expect(200);
+    expect(plans.body.current).toBeNull();
+    expect(plans.body.plans).toHaveLength(3);
+  });
+
+  it("o resultado do questionário não grava nada", async () => {
+    const userId = await users.create();
+    const api = await apiFor(userId);
+    const response = await api("/v1/screens/investor-profile").expect(200);
+    const screen = response.body as InvestorQuestionnaireScreenResponse;
+    const answers = Object.fromEntries(
+      screen.questions.map(({ id, options }) => [id, options[0]!.id]),
+    );
+    const send = async (body: object) =>
+      request(app.getHttpServer())
+        .post("/v1/screens/investor-profile/result")
+        .set("Authorization", `Bearer ${await auth.sign({ sub: userId })}`)
+        .send(body);
+    const result = await send({ questionnaireVersion: screen.version, answers });
+    expect(result.status).toBe(200);
+    expect(result.body.suggested).toBe("conservative");
+    expect(result.body.answers).toHaveLength(screen.questions.length);
+    expect((await send({ questionnaireVersion: screen.version, answers: {} })).status).toBe(422);
+    const after = await api("/v1/screens/investor-profile").expect(200);
+    expect(after.body.current).toBeNull();
   });
 
   it("o detalhe de um item de outra conta é 404", async () => {

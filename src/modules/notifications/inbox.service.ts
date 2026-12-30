@@ -4,6 +4,8 @@ import { AppException } from "@/common/errors";
 import { decodeCursor, toCursorPage } from "@/common/http";
 import { AppConfig } from "@/config";
 import { Database } from "@/infra/database";
+import { monthRangeInSaoPaulo } from "@/shared/dates";
+import type { NotificationType } from "@/shared/notifications";
 import type {
   Notification,
   NotificationListQuery,
@@ -38,12 +40,17 @@ export class InboxService {
     private readonly config: AppConfig,
   ) {}
 
-  list(userId: string, query: NotificationListQuery): Promise<NotificationListResponse> {
+  /** Página da inbox. `types`: só esses tipos de aviso. */
+  list(
+    userId: string,
+    query: NotificationListQuery & { types?: NotificationType[] },
+  ): Promise<NotificationListResponse> {
     const after = query.cursor ? decodeCursor(query.cursor, cursorSchema) : undefined;
     return this.database.withUser(userId, async (tx) => {
       const rows = await this.inbox.list(tx, userId, {
         limit: query.limit,
         unread: query.unread,
+        types: query.types,
         after: after && { createdAt: new Date(after.createdAt), id: after.id },
       });
       return toCursorPage(
@@ -59,6 +66,18 @@ export class InboxService {
     return this.database.withUser(userId, async (tx) => ({
       count: await this.inbox.countUnread(tx, userId),
     }));
+  }
+
+  /** Avisos criados no mês de `date` (São Paulo), por tipo. */
+  async countByTypeInMonth(
+    userId: string,
+    date: Date,
+  ): Promise<Partial<Record<NotificationType, number>>> {
+    const { start, end } = monthRangeInSaoPaulo(date);
+    const rows = await this.database.withUser(userId, (tx) =>
+      this.inbox.countByType(tx, userId, { from: start, until: end }),
+    );
+    return Object.fromEntries(rows.map(({ type, count }) => [type, count]));
   }
 
   markRead(userId: string, id: string): Promise<void> {

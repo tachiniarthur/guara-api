@@ -1,3 +1,4 @@
+export * from "./account.schema";
 export * from "./alerts.schema";
 export * from "./allocation.schema";
 export * from "./assets.schema";
@@ -7,6 +8,9 @@ export * from "./formatted.schema";
 export * from "./goals.schema";
 export * from "./home.schema";
 export * from "./investments.schema";
+export * from "./investor-profile.schema";
+export * from "./notifications.schema";
+export * from "./plans.schema";
 export * from "./report.schema";
 export * from "./simulator.schema";
 export * from "./spending.schema";

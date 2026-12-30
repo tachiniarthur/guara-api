@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { BILLING_PERIODS, PLAN_IDS, SUPPORT_CHANNELS } from "../plans/catalog";
 
+export const planIdSchema = z.enum(PLAN_IDS);
+
 const limit = (what: string) => z.number().int().nullable().describe(`${what}; null = sem limite`);
 
 export const planLimitsSchema = z.object({
@@ -32,7 +34,7 @@ export const planPricingSchema = z.object({
 });
 
 export const planSchema = z.object({
-  id: z.enum(PLAN_IDS),
+  id: planIdSchema,
   name: z.string(),
   monthlyPriceCents: z.number().int().nullable().describe("null = sob consulta"),
   annualPriceCents: z.number().int().nullable().describe("Total do anual; null = sob consulta"),

@@ -28,3 +28,12 @@ export function plainText(text: string): TextPart {
 export function emphasizedText(text: string): TextPart {
   return { text, isEmphasized: true };
 }
+
+/** Primeira e última iniciais ("Marina Duarte" vira "MD"); um nome só, as duas primeiras letras. */
+export function initialsLabel(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  const first = words[0] ?? "";
+  const last = words.at(-1) ?? "";
+  const initials = words.length > 1 ? `${first.charAt(0)}${last.charAt(0)}` : first.slice(0, 2);
+  return initials.toUpperCase();
+}

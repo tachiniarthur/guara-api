@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { and, count, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, count, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
+import type { NotificationType } from "@/shared/notifications";
 
 const { notifications } = schema;
 
@@ -47,7 +48,12 @@ export class InboxRepository {
   list(
     db: DbExecutor,
     userId: string,
-    options: { limit: number; unread?: boolean; after?: { createdAt: Date; id: string } },
+    options: {
+      limit: number;
+      unread?: boolean;
+      types?: NotificationType[];
+      after?: { createdAt: Date; id: string };
+    },
   ): Promise<NotificationRow[]> {
     return db
       .select()
@@ -56,6 +62,7 @@ export class InboxRepository {
         and(
           eq(notifications.userId, userId),
           options.unread ? isNull(notifications.readAt) : undefined,
+          options.types ? inArray(notifications.type, options.types) : undefined,
           options.after
             ? sql`(${createdAtMs}, ${notifications.id}) < (${options.after.createdAt.toISOString()}::timestamptz, ${options.after.id}::uuid)`
             : undefined,
@@ -71,6 +78,25 @@ export class InboxRepository {
       .from(notifications)
       .where(and(eq(notifications.userId, userId), isNull(notifications.readAt)));
     return row?.count ?? 0;
+  }
+
+  /** Quantas de cada tipo foram criadas entre `from` (inclusive) e `until`. */
+  countByType(
+    db: DbExecutor,
+    userId: string,
+    period: { from: Date; until: Date },
+  ): Promise<{ type: string; count: number }[]> {
+    return db
+      .select({ type: notifications.type, count: count() })
+      .from(notifications)
+      .where(
+        and(
+          eq(notifications.userId, userId),
+          gte(notifications.createdAt, period.from),
+          lt(notifications.createdAt, period.until),
+        ),
+      )
+      .groupBy(notifications.type);
   }
 
   /** Marca como lida (mantém a data da primeira leitura). `false` se não existe. */

@@ -1,9 +1,13 @@
 import { Module } from "@nestjs/common";
+import { AccountScreenModule } from "./account/account-screen.module";
 import { AlertsScreenModule } from "./alerts/alerts-screen.module";
 import { BudgetsScreenModule } from "./budgets/budgets-screen.module";
 import { GoalsScreenModule } from "./goals/goals-screen.module";
 import { HomeScreenModule } from "./home/home-screen.module";
 import { InvestmentsScreenModule } from "./investments/investments-screen.module";
+import { InvestorProfileScreenModule } from "./investor-profile/investor-profile-screen.module";
+import { NotificationsScreenModule } from "./notifications/notifications-screen.module";
+import { PlansScreenModule } from "./plans/plans-screen.module";
 import { ReportScreenModule } from "./report/report-screen.module";
 import { SimulatorScreenModule } from "./simulator/simulator-screen.module";
 import { SpendingScreenModule } from "./spending/spending-screen.module";
@@ -18,6 +22,10 @@ import { TransactionsScreenModule } from "./transactions/transactions-screen.mod
 @Module({
   imports: [
     HomeScreenModule,
+    AccountScreenModule,
+    PlansScreenModule,
+    InvestorProfileScreenModule,
+    NotificationsScreenModule,
     ReportScreenModule,
     SpendingScreenModule,
     TransactionsScreenModule,
