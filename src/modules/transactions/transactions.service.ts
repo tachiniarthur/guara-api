@@ -60,6 +60,28 @@ export class TransactionsService {
     return items;
   }
 
+  count(db: DbExecutor, userId: string, filter: TransactionFilter): Promise<number> {
+    return this.repository.count(db, userId, filter);
+  }
+
+  /** Os maiores lançamentos do filtro, do maior ao menor. */
+  largest(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionListFilter,
+  ): Promise<TransactionItem[]> {
+    return this.repository.largest(db, userId, filter);
+  }
+
+  /** O maior lançamento de cada dia do filtro, um por sentido. */
+  largestByDay(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionFilter,
+  ): Promise<TransactionItem[]> {
+    return this.repository.largestByDay(db, userId, filter);
+  }
+
   /** Entradas menos saídas de cada dia com lançamento no filtro (`YYYY-MM-DD` → centavos). */
   netByDay(
     db: DbExecutor,

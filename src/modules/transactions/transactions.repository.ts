@@ -61,7 +61,8 @@ export interface TransactionFilter {
   accountIds?: string[];
   /** `null` na lista = sem categoria. */
   categoryIds?: Array<string | null>;
-  kinds?: TransactionKind[];
+  ids?: string[];
+  kinds?: readonly TransactionKind[];
   directions?: TransactionDirection[];
   /** Estabelecimentos normalizados (`merchant_key`). */
   merchantKeys?: string[];
@@ -159,7 +160,8 @@ function matches(userId: string, filter: TransactionFilter): SQL | undefined {
   if (filter.from) conditions.push(gte(transactions.occurredOn, filter.from));
   if (filter.to) conditions.push(lte(transactions.occurredOn, filter.to));
   if (filter.accountIds) conditions.push(inArray(transactions.accountId, filter.accountIds));
-  if (filter.kinds) conditions.push(inArray(transactions.kind, filter.kinds));
+  if (filter.ids) conditions.push(inArray(transactions.id, filter.ids));
+  if (filter.kinds) conditions.push(inArray(transactions.kind, [...filter.kinds]));
   if (filter.directions) conditions.push(inArray(transactions.direction, filter.directions));
   if (filter.merchantKeys) conditions.push(inArray(transactions.merchantKey, filter.merchantKeys));
   if (filter.search) {
@@ -199,6 +201,39 @@ export class TransactionsRepository {
       .orderBy(desc(transactions.occurredOn), desc(transactions.id))
       .limit(limit + 1);
     return toCursorPage(rows, limit, (row) => ({ occurredOn: row.occurredOn, id: row.id }), toItem);
+  }
+
+  async count(db: DbExecutor, userId: string, filter: TransactionFilter): Promise<number> {
+    return db.$count(transactions, matches(userId, filter));
+  }
+
+  /** Os maiores lançamentos do filtro, do maior ao menor. */
+  async largest(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionListFilter,
+  ): Promise<TransactionItem[]> {
+    const rows = await db
+      .select()
+      .from(transactions)
+      .where(matches(userId, filter))
+      .orderBy(desc(transactions.amountCents), desc(transactions.occurredOn), desc(transactions.id))
+      .limit(filter.limit);
+    return rows.map(toItem);
+  }
+
+  /** O maior lançamento de cada dia do filtro, um por sentido. */
+  async largestByDay(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionFilter,
+  ): Promise<TransactionItem[]> {
+    const rows = await db
+      .selectDistinctOn([transactions.occurredOn, transactions.direction])
+      .from(transactions)
+      .where(matches(userId, filter))
+      .orderBy(transactions.occurredOn, transactions.direction, desc(transactions.amountCents));
+    return rows.map(toItem);
   }
 
   /** Entradas menos saídas (sem regra de gasto) de cada dia com lançamento no filtro. */

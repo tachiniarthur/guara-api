@@ -79,6 +79,13 @@ export interface TransactionSearchResult {
   hasMore: boolean;
 }
 
+export interface CategoryPeriodTotal {
+  /** `null` = sem categoria. */
+  categoryId: string | null;
+  name: string;
+  spentCents: number;
+}
+
 /**
  * Análises de gastos (E06): para onde foi o dinheiro no mês e ao longo do tempo. Lê só pelos
  * services do C1; a regra de gasto e receita é a de `shared/spending`. Sem nenhuma conta
@@ -165,6 +172,30 @@ export class InsightsService {
         topMerchants: topMerchants(items, TOP_MERCHANTS),
       };
     });
+  }
+
+  /** Gasto por categoria de cima num período qualquer (dias de SP, inclusive), do maior ao menor. */
+  async categoryTotals(
+    userId: string,
+    range: { from: string; to: string },
+  ): Promise<CategoryPeriodTotal[]> {
+    const names = categoryNames((await this.categories.list(userId)).data);
+    const sums = await this.database.withUser(userId, (tx) =>
+      this.transactions.sumsByCategory(tx, userId, range),
+    );
+    const totals = new Map<string | null, number>();
+    for (const { categoryId, spentCents } of sums) {
+      const topId = categoryId && (names.parentOf.get(categoryId) ?? categoryId);
+      totals.set(topId, (totals.get(topId) ?? 0) + spentCents);
+    }
+    return [...totals]
+      .filter(([, spentCents]) => spentCents > 0)
+      .map(([categoryId, spentCents]) => ({
+        categoryId,
+        name: categoryId ? (names.nameOf.get(categoryId) ?? categoryId) : UNCATEGORIZED_NAME,
+        spentCents,
+      }))
+      .sort((a, b) => b.spentCents - a.spentCents);
   }
 
   async monthly(

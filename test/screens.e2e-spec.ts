@@ -25,6 +25,10 @@ const SCREEN_PATHS = [
   "/v1/screens/investments/allocation/profiles",
   "/v1/screens/investments/duplicates",
   "/v1/screens/investments/belongings/preview?valueCents=100000",
+  "/v1/screens/report",
+  "/v1/screens/report?period=7d",
+  "/v1/screens/report/timeline",
+  "/v1/screens/report/timeline/days?kind=unusual",
 ];
 
 const POSITION_BODY = {
@@ -102,6 +106,36 @@ describe("rotas por tela (e2e)", () => {
     const basicAccount = await seededApi({ plan: "basic" });
     await basicAccount("/v1/screens/spending?month=2020-01").expect(403);
     await basicAccount("/v1/screens/spending/categories/food?month=2020-01").expect(403);
+    for (const path of ["report", "report/timeline", "report/timeline/days"]) {
+      await basicAccount(`/v1/screens/${path}?period=3m`).expect(403);
+    }
+  });
+
+  it("a linha do tempo filtra o tipo em todas as páginas e soma com o relatório", async () => {
+    const api = await seededApi();
+    const report = await api("/v1/screens/report?period=3m").expect(200);
+    const collect = async (kind: string) => {
+      const items: Array<{ direction: string; isUnusual: boolean }> = [];
+      let cursor: string | null = null;
+      do {
+        const query: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
+        const { body } = await api(
+          `/v1/screens/report/timeline/days?period=3m&kind=${kind}${query}`,
+        ).expect(200);
+        const page = body as { days: Array<{ items: typeof items }>; nextCursor: string | null };
+        items.push(...page.days.flatMap((day) => day.items));
+        cursor = page.nextCursor;
+      } while (cursor);
+      return items;
+    };
+    const all = await collect("all");
+    const income = await collect("income");
+    const expenses = await collect("expense");
+    expect(report.body.movements.linkLabel).toBe(`Ver ${all.length} lançamentos`);
+    expect(income.every((item) => item.direction === "credit")).toBe(true);
+    expect(expenses.every((item) => item.direction === "debit")).toBe(true);
+    expect(income.length + expenses.length).toBe(all.length);
+    expect((await collect("unusual")).every((item) => item.isUnusual)).toBe(true);
   });
 
   it("posição e bem de outra conta são 404, e o mercado depende do plano", async () => {

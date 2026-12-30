@@ -28,6 +28,11 @@ export const SPENDING_CREDIT_KINDS: readonly TransactionKind[] = ["refund"];
 /** Créditos destes tipos somam na receita. */
 export const INCOME_CREDIT_KINDS: readonly TransactionKind[] = ["income", "other"];
 
+/** Tipos que mexem no dinheiro da pessoa: fora transferência entre contas próprias e fatura. */
+export const CASH_FLOW_KINDS: readonly TransactionKind[] = TRANSACTION_KINDS.filter(
+  (kind) => kind !== "transfer_own" && kind !== "card_bill_payment",
+);
+
 export interface TransactionForTotals {
   direction: TransactionDirection;
   kind: TransactionKind;

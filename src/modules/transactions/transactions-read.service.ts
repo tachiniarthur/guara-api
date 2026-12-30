@@ -13,6 +13,11 @@ import type {
   UpdateTransactionRequest,
   UpdateTransactionResponse,
 } from "@/shared/schemas";
+import {
+  CASH_FLOW_KINDS,
+  type TransactionDirection,
+  type TransactionKind,
+} from "@/shared/spending";
 import { type TransactionItem, TransactionsService } from "./transactions.service";
 
 const UNCATEGORIZED = "uncategorized";
@@ -23,12 +28,23 @@ export interface TransactionSearch {
   from: string;
   to: string;
   accountIds?: string[];
+  ids?: string[];
+  kinds?: readonly TransactionKind[];
+  direction?: TransactionDirection;
   cursor?: string;
   limit: number;
 }
 
 export interface TransactionSearchPage extends TransactionListResponse {
   netCentsByDay: Map<string, number>;
+}
+
+export interface CashFlowHighlights {
+  count: number;
+  /** Do maior ao menor. */
+  largest: Transaction[];
+  /** O maior de cada dia, um por sentido. */
+  largestByDay: Transaction[];
 }
 
 /** Minúsculas e sem acento. */
@@ -108,11 +124,14 @@ export class TransactionsReadService {
    * categoria. Traz também o saldo de cada dia inteiro, que uma página pode cortar no meio.
    */
   async search(userId: string, search: TransactionSearch): Promise<TransactionSearchPage> {
-    const { text, from, to, accountIds, cursor, limit } = search;
+    const { text, from, to, accountIds, ids, kinds, direction, cursor, limit } = search;
     const filter = {
       from,
       to,
       accountIds,
+      ids,
+      kinds,
+      directions: direction ? [direction] : undefined,
       search: text,
       searchCategoryIds: text === undefined ? undefined : await this.categoriesNamed(userId, text),
     };
@@ -122,6 +141,24 @@ export class TransactionsReadService {
         data: page.data.map(toTransaction),
         nextCursor: page.nextCursor,
         netCentsByDay: await this.transactions.netByDay(tx, userId, filter),
+      };
+    });
+  }
+
+  /** Os movimentos que mais pesaram no período, sem transferência própria nem fatura. */
+  async cashFlowHighlights(
+    userId: string,
+    period: { from: string; to: string },
+    limit: number,
+  ): Promise<CashFlowHighlights> {
+    const filter = { from: period.from, to: period.to, kinds: CASH_FLOW_KINDS };
+    return this.database.withUser(userId, async (tx) => {
+      const largest = await this.transactions.largest(tx, userId, { ...filter, limit });
+      const largestByDay = await this.transactions.largestByDay(tx, userId, filter);
+      return {
+        count: await this.transactions.count(tx, userId, filter),
+        largest: largest.map(toTransaction),
+        largestByDay: largestByDay.map(toTransaction),
       };
     });
   }

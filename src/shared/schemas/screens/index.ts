@@ -7,6 +7,7 @@ export * from "./formatted.schema";
 export * from "./goals.schema";
 export * from "./home.schema";
 export * from "./investments.schema";
+export * from "./report.schema";
 export * from "./spending.schema";
 export * from "./subscriptions.schema";
 export * from "./transactions.schema";

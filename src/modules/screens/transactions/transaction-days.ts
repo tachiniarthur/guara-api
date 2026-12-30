@@ -86,18 +86,25 @@ export function toTransactionDays(
   now: Date,
   netCentsByDay?: ReadonlyMap<string, number>,
 ): TransactionDay[] {
+  return [...groupByDay(transactions)].map(([date, items]) => ({
+    date,
+    title: dayTitle(date, now),
+    total: dayTotal(netCentsByDay?.get(date) ?? netCentsOf(items)),
+    items: items.map((item) => toTransactionRow(item, sources)),
+  }));
+}
+
+/** Lançamentos de cada dia (`YYYY-MM-DD`), na ordem recebida. */
+export function groupByDay(
+  transactions: readonly SpendingTransaction[],
+): Map<string, SpendingTransaction[]> {
   const itemsByDay = new Map<string, SpendingTransaction[]>();
   for (const transaction of transactions) {
     const items = itemsByDay.get(transaction.occurredOn);
     if (items) items.push(transaction);
     else itemsByDay.set(transaction.occurredOn, [transaction]);
   }
-  return [...itemsByDay].map(([date, items]) => ({
-    date,
-    title: dayTitle(date, now),
-    total: dayTotal(netCentsByDay?.get(date) ?? netCentsOf(items)),
-    items: items.map((item) => toTransactionRow(item, sources)),
-  }));
+  return itemsByDay;
 }
 
 /** Entradas menos saídas do dia, sempre com sinal ("−R$ 1.259,40"). */
@@ -148,7 +155,7 @@ function accountLabelOf(
   return accountLabel(accountById.get(transaction.accountId));
 }
 
-function categoryLabelOf(
+export function categoryLabelOf(
   transaction: SpendingTransaction,
   { categories }: TransactionLabelSources,
 ): string {

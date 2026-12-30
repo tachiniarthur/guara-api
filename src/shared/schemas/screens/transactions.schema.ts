@@ -3,7 +3,7 @@ import { cursorPaginationQuerySchema } from "../pagination.schema";
 import { moneyValueSchema, monthLabelsSchema } from "./formatted.schema";
 import { categorySpendingSchema } from "./spending.schema";
 
-const transactionRowSchema = z.object({
+export const transactionRowSchema = z.object({
   id: z.uuid(),
   description: z.string(),
   detail: z.string().describe('"02:14 · Banco Dev crédito · Eletrônicos"'),
