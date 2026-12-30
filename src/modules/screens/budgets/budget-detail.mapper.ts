@@ -1,6 +1,7 @@
 import {
   countLabel,
   dayLabel,
+  joinWithAnd,
   moneyValue,
   monthLabels,
   monthName,
@@ -15,13 +16,11 @@ import type {
   SpendingSummaryResponse,
 } from "@/shared/schemas";
 import { accountLabel, signedAmount, timeLabel } from "../transactions/transaction-days";
-
 import { type CategoryBudgetSummary, numberOnly, toBudgetProgress } from "./budget-progress";
 import { spentIn, toBudgetRow } from "./budgets-screen.mapper";
+import { closedMonthsAverage } from "./category-average";
 
 const COUNTED_TRANSACTIONS = 5;
-/** Meses fechados na média do rodapé. */
-const AVERAGE_MONTHS = 3;
 
 export interface BudgetDetailSources {
   item: CategoryBudgetSummary;
@@ -79,7 +78,7 @@ function toHistory(
   const overNote =
     over.length === 0
       ? ""
-      : ` · ${over.join(" e ")} ${over.length === 1 ? "passou" : "passaram"} do limite`;
+      : ` · ${joinWithAnd(over)} ${over.length === 1 ? "passou" : "passaram"} do limite`;
   const description = rows
     .map(
       (row) =>
@@ -99,11 +98,10 @@ function toHistoryFootnote(rows: BudgetDetailScreenResponse["history"]["months"]
   const current = rows.at(-1);
   if (!current) return "";
   const untilToday = `*${monthName(current.month)} até hoje.`;
-  const previous = rows.slice(0, -1).slice(-AVERAGE_MONTHS);
-  if (previous.length === 0) return untilToday;
-  const average = previous.reduce((sum, row) => sum + row.spentCents, 0) / previous.length;
-  const period = countLabel(previous.length, "mês anterior", "meses anteriores");
-  return `${untilToday} Média dos ${period}: ${wholeMoneyLabel(average)}.`;
+  const average = closedMonthsAverage(rows.map(({ spentCents }) => spentCents));
+  if (average === null) return untilToday;
+  const period = countLabel(average.monthCount, "mês anterior", "meses anteriores");
+  return `${untilToday} Média dos ${period}: ${wholeMoneyLabel(average.cents)}.`;
 }
 
 function toNotices(item: CategoryBudgetSummary): BudgetDetailScreenResponse["notices"] {

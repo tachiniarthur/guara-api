@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { budgetStatusSchema } from "../budgets.schema";
-import { moneyValueSchema, monthLabelsSchema } from "./formatted.schema";
+import { labeledValueSchema, moneyValueSchema, monthLabelsSchema } from "./formatted.schema";
 
 const budgetMarkSchema = z.object({
   percent: z.number().int().describe("Onde fica na barra do teto (80 ou 100)"),
@@ -98,3 +98,60 @@ export const budgetDetailScreenResponseSchema = z.object({
   }),
 });
 export type BudgetDetailScreenResponse = z.output<typeof budgetDetailScreenResponseSchema>;
+
+/** `GET /v1/screens/budgets/options`: as categorias de gasto que ainda não têm teto. */
+export const budgetOptionsScreenResponseSchema = z.object({
+  categories: z.array(z.object({ id: z.string(), name: z.string() })),
+});
+export type BudgetOptionsScreenResponse = z.output<typeof budgetOptionsScreenResponseSchema>;
+
+export const budgetPreviewQuerySchema = z.object({
+  categoryId: z.string().regex(/^[a-z][a-z_]*$/, "id de categoria"),
+  limitCents: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(100_000_000_00)
+    .optional()
+    .describe("O teto que a pessoa está digitando; sem ele, só o histórico"),
+});
+export type BudgetPreviewQuery = z.output<typeof budgetPreviewQuerySchema>;
+
+/** `GET /v1/screens/budgets/preview`: como o teto ficaria com os gastos da categoria. */
+export const budgetPreviewScreenResponseSchema = z.object({
+  averageHint: z.string().nullable().describe('"Sua média nos últimos 3 meses: R$ 910"'),
+  progress: z
+    .object({
+      spent: moneyValueSchema.describe("Sem centavos"),
+      limit: moneyValueSchema.describe("Sem centavos"),
+      usedPct: z.number(),
+      usedPctLabel: z.string().describe('"74%"'),
+      status: budgetStatusSchema,
+      marks: z.array(budgetMarkSchema),
+      note: z.string().describe("Os avisos que a pessoa vai receber"),
+    })
+    .nullable()
+    .describe("null sem `limitCents`"),
+  history: z.object({
+    title: z.string().describe('"Alimentação nos últimos 6 meses"'),
+    note: z.string().nullable().describe("Os meses que teriam passado; null sem `limitCents`"),
+    footnote: z.string().describe('"*novembro até o dia 23"'),
+    description: z.string().describe("O gráfico em palavras, para leitores de tela"),
+    averageCents: z.number().int().nullable(),
+    limitCents: z.number().int().nullable(),
+    months: z.array(
+      z.object({
+        month: z.string(),
+        label: z.string(),
+        spentCents: z.number().int(),
+        spentLabel: z.string(),
+        isOverLimit: z.boolean(),
+        isCurrent: z.boolean(),
+      }),
+    ),
+    average: labeledValueSchema,
+    largest: labeledValueSchema,
+    overLimit: labeledValueSchema,
+  }),
+});
+export type BudgetPreviewScreenResponse = z.output<typeof budgetPreviewScreenResponseSchema>;

@@ -3,15 +3,20 @@ import { AppException } from "@/common/errors";
 import { PlanLimitsService } from "@/common/plans";
 import { AccountsReadService } from "@/modules/accounts/accounts-read.service";
 import { BudgetsService } from "@/modules/budgets/budgets.service";
+import { CategoriesService } from "@/modules/categories/categories.service";
 import { InsightsService } from "@/modules/insights/insights.service";
 import { addMonthsToDayKey, monthKeyInSaoPaulo } from "@/shared/dates";
 import {
   type BudgetDetailScreenResponse,
+  type BudgetOptionsScreenResponse,
+  type BudgetPreviewQuery,
+  type BudgetPreviewScreenResponse,
   type BudgetsScreenResponse,
   PAGINATION_MAX_LIMIT,
   type SpendingSummaryResponse,
 } from "@/shared/schemas";
 import { toBudgetDetailScreen } from "./budget-detail.mapper";
+import { toBudgetPreviewScreen } from "./budget-preview.mapper";
 import { isCategoryBudget } from "./budget-progress";
 import { toBudgetsScreen } from "./budgets-screen.mapper";
 
@@ -27,6 +32,7 @@ export class BudgetsScreenService {
     private readonly insights: InsightsService,
     private readonly accounts: AccountsReadService,
     private readonly plans: PlanLimitsService,
+    private readonly categories: CategoriesService,
   ) {}
 
   async list(userId: string, now = new Date()): Promise<BudgetsScreenResponse> {
@@ -54,6 +60,42 @@ export class BudgetsScreenService {
       category,
       accounts,
     });
+  }
+
+  /** As categorias de gasto que ainda não têm teto, na ordem de exibição. */
+  async getOptions(userId: string): Promise<BudgetOptionsScreenResponse> {
+    const [categories, budgets] = await Promise.all([
+      this.categories.list(userId),
+      this.budgets.list(userId),
+    ]);
+    const taken = new Set(budgets.data.map(({ categoryId }) => categoryId));
+    return {
+      categories: categories.data
+        .filter(({ id, kind }) => kind === "expense" && !taken.has(id))
+        .map(({ id, name }) => ({ id, name })),
+    };
+  }
+
+  async preview(
+    userId: string,
+    { categoryId, limitCents }: BudgetPreviewQuery,
+    now = new Date(),
+  ): Promise<BudgetPreviewScreenResponse> {
+    const [categories, currentMonth, previousMonths] = await Promise.all([
+      this.categories.list(userId),
+      this.insights.spending(userId, undefined, now),
+      this.previousMonths(userId, CHART_PREVIOUS_MONTHS, now),
+    ]);
+    const category = categories.data.find(({ id }) => id === categoryId);
+    if (!category) throw AppException.notFound("Não encontramos essa categoria.");
+    return toBudgetPreviewScreen(
+      {
+        category,
+        limitCents: limitCents ?? null,
+        months: [...previousMonths.reverse(), currentMonth],
+      },
+      now,
+    );
   }
 
   /** Os meses antes do atual que o plano mostra, do mais novo ao mais antigo. */
