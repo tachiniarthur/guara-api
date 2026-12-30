@@ -247,6 +247,19 @@ describe("investimentos e bens (e2e)", () => {
     await api.post(`/v1/investments/positions/${manual.body.id}/keep-separate`, {}).expect(204);
     expect((await api.get("/v1/investments/duplicates").expect(200)).body.data).toEqual([]);
 
+    // O que vem da instituição não muda à mão: a próxima sincronização desfaria.
+    const fromBank = `/v1/investments/positions/${openFinance!.id}`;
+    await api.patch(fromBank, { quantity: "2" }).expect(409);
+    await api.delete(fromBank).expect(409);
+    await api
+      .post(`${fromBank}/movements`, {
+        kind: "contribution",
+        amountCents: 100,
+        occurredOn: "2026-10-15",
+      })
+      .expect(409);
+    await other.delete(fromBank).expect(404);
+
     // Um manual novo igual volta a avisar; excluir o manual resolve.
     const again = await api.post("/v1/investments/positions", cdb).expect(201);
     expect((await api.get("/v1/investments/duplicates")).body.data).toHaveLength(1);
@@ -324,6 +337,14 @@ describe("investimentos e bens (e2e)", () => {
       averagePriceCents: 3500,
       country: null,
     });
+    await api
+      .patch(`/v1/investments/positions/${stock.id}`, { originalAveragePrice: "10" })
+      .expect(422);
+    // Corrigir só o nome não mexe no teto nem nos números.
+    const renamed = await api
+      .patch(`/v1/investments/positions/${fixed.id}`, { name: "CDB renomeado" })
+      .expect(200);
+    expect(renamed.body).toMatchObject({ name: "CDB renomeado", manualValueCents: 1_000_000 });
     await api
       .patch(`/v1/investments/positions/${fixed.id}`, { manualValueCents: null })
       .expect(422);

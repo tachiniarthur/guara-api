@@ -260,6 +260,22 @@ describe("cotações dos EUA (e2e)", () => {
       expect(response.status).toBe(422);
     });
 
+    it("correção: preço médio em US$, com o em reais pelo mesmo câmbio; em reais, 422", async () => {
+      const patch = async (body: object) =>
+        request(app.getHttpServer())
+          .patch(`/v1/investments/positions/${positionId}`)
+          .set("Authorization", `Bearer ${await auth.sign({ sub: allowed })}`)
+          .send(body);
+      expect((await patch({ averagePriceCents: 100 })).status).toBe(422);
+      const response = await patch({ originalAveragePrice: "626.6666666666" });
+      expect(response.status).toBe(200);
+      // O dobro em US$ é o dobro em reais (2 × 1.689,77).
+      expect(response.body).toMatchObject({
+        originalAveragePrice: "626.6666666666",
+        averagePriceCents: 337954,
+      });
+    });
+
     it("sem o dia da compra, com preço em reais ou ticker desconhecido: 422", async () => {
       const { purchasedOn: _p, ...noDate } = aapl;
       expect((await post(allowed, "positions", noDate)).status).toBe(422);

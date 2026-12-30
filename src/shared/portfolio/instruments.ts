@@ -49,6 +49,14 @@ export const INSTRUMENT_SHORT_LABELS: Record<InstrumentType, string> = {
   treasury: "Título público",
 };
 
+const ACRONYMS: ReadonlySet<InstrumentType> = new Set(["etf", "bdr", "cdb", "lci_lca"]);
+
+/** Nome do instrumento no meio de uma frase: minúsculo, menos as siglas e o Tesouro Direto. */
+export function instrumentLabelInSentence(type: InstrumentType): string {
+  const label = INSTRUMENT_LABELS[type];
+  return ACRONYMS.has(type) || type === "treasury" ? label : label.toLowerCase();
+}
+
 /** Instrumentos negociados com ticker: o valor vem da cotação do catálogo. */
 export const QUOTED_INSTRUMENTS: ReadonlySet<InstrumentType> = new Set([
   "stock",

@@ -7,7 +7,6 @@ import {
   InvestorProfileService,
 } from "@/modules/investor-profile/investor-profile.service";
 import { MarketService } from "@/modules/market/market.service";
-import { PricesService, toBrlCents } from "@/modules/market/prices";
 import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import {
   ASSET_CLASSES,
@@ -16,8 +15,6 @@ import {
   type CashFlow,
   type PortfolioValuation,
   type ValuePoint,
-  applyMovement,
-  applyOriginalAverage,
   compareAllocation,
   findDuplicatePairs,
   flowSign,
@@ -26,30 +23,26 @@ import {
 } from "@/shared/portfolio";
 import type {
   AllocationResponse,
-  CreateMovementRequest,
   CreatePositionRequest,
   DuplicatePositionsResponse,
   EvolutionQuery,
   EvolutionResponse,
   ExposureResponse,
   InvestmentSummaryResponse,
-  MovementResponse,
   Position,
   PositionListQuery,
   PositionListResponse,
   PositionPreviewResponse,
-  UpdatePositionRequest,
 } from "@/shared/schemas";
 import {
   InvestmentsRepository,
   NO_PROVIDER_DETAILS,
-  type NewPosition,
   type PositionRow,
 } from "./investments.repository";
-import { type LoadedPortfolio, PortfolioLoader, valueRows } from "./portfolio-loader.service";
-import { assertWithinLimit, invalidField } from "./position-errors";
+import { type LoadedPortfolio, PortfolioLoader } from "./portfolio-loader.service";
+import { valueRows } from "./portfolio-valuation";
 import { PositionRegistration } from "./position-registration.service";
-import { sortPositions, toMovement, toPosition } from "./position.mapper";
+import { sortPositions, toPosition } from "./position.mapper";
 
 const COUNTRY_LABELS = { brazil: "Brasil", abroad: "Exterior", unknown: "Sem país definido" };
 
@@ -72,9 +65,9 @@ export interface PortfolioOverview {
 }
 
 /**
- * Carteira de investimentos com cadastro manual: CRUD de posições, aportes e resgates,
- * prévia do efeito na alocação, resumo, evolução, alocação × perfil e exposição por país.
- * Bens entram no patrimônio total do resumo, nunca na alocação.
+ * Leitura da carteira: posições, duplicadas, prévia do efeito na alocação, resumo, evolução,
+ * alocação × perfil e exposição por país. Bens entram no patrimônio total do resumo, nunca na
+ * alocação. Quem grava é o `PositionsService` e o `MovementsService`.
  */
 @Injectable()
 export class InvestmentsService {
@@ -84,7 +77,6 @@ export class InvestmentsService {
     private readonly market: MarketService,
     private readonly profile: InvestorProfileService,
     private readonly belongings: BelongingsTotals,
-    private readonly prices: PricesService,
     private readonly portfolio: PortfolioLoader,
     private readonly registration: PositionRegistration,
   ) {}
@@ -104,172 +96,12 @@ export class InvestmentsService {
     return view;
   }
 
-  async create(userId: string, body: CreatePositionRequest, now = new Date()): Promise<Position> {
-    const values = await this.registration.resolve(userId, body, now);
-    const row = await this.database.withUser(userId, (tx) =>
-      this.repository.insertPosition(tx, userId, values),
-    );
-    return this.get(userId, row.id, now);
-  }
-
-  /** Correção da posição: muda os dados sem gravar aporte nem resgate. */
-  async update(
-    userId: string,
-    id: string,
-    body: UpdatePositionRequest,
-    now = new Date(),
-  ): Promise<Position> {
-    const today = dayKeyInSaoPaulo(now);
-    await this.database.withUser(userId, async (tx) => {
-      const row = await this.repository.lockPosition(tx, userId, id);
-      if (!row) throw AppException.notFound("Não encontramos essa posição.");
-      const patch: Partial<NewPosition> = {};
-      if (body.name !== undefined) patch.name = body.name;
-      if (body.assetClass !== undefined) patch.assetClass = body.assetClass;
-      if (body.risk !== undefined) patch.risk = body.risk;
-      if (body.country !== undefined) patch.country = body.country;
-      if (body.quantity !== undefined) patch.quantity = body.quantity;
-      if (body.averagePriceCents !== undefined) patch.averagePriceCents = body.averagePriceCents;
-      if (body.manualValueCents === null) {
-        if (!row.symbol) {
-          throw invalidField(
-            "manualValueCents",
-            "Ativo sem cotação precisa de um valor informado.",
-          );
-        }
-        patch.manualValueCents = null;
-        patch.manualValueDate = null;
-      } else if (body.manualValueCents !== undefined) {
-        patch.manualValueCents = body.manualValueCents;
-        patch.manualValueDate = body.manualValueDate ?? today;
-      } else if (body.manualValueDate !== undefined) {
-        if (row.manualValueCents === null) {
-          throw invalidField("manualValueDate", "Informe o valor junto com a data.");
-        }
-        patch.manualValueDate = body.manualValueDate;
-      }
-      if (patch.manualValueDate && patch.manualValueDate > today) {
-        throw invalidField("manualValueDate", "A data do valor não pode ser futura.");
-      }
-      assertWithinLimit({ ...row, ...patch }, "quantity");
-      await this.repository.updatePosition(tx, userId, id, patch);
-    });
-    return this.get(userId, id, now);
-  }
-
-  async remove(userId: string, id: string): Promise<void> {
-    const deleted = await this.database.withUser(userId, (tx) =>
-      this.repository.deletePosition(tx, userId, id),
-    );
-    if (!deleted) throw AppException.notFound("Não encontramos essa posição.");
-  }
-
   /**
    * Pares de posição duplicada: um cadastro manual igual a uma posição do Open Finance (a
    * carteira conta as duas). Só aponta; a pessoa decide entre excluir o manual e mantê-lo.
    */
   async duplicates(userId: string, now = new Date()): Promise<DuplicatePositionsResponse> {
     return listDuplicates(await this.portfolio.load(userId, now), dayKeyInSaoPaulo(now));
-  }
-
-  /** "São investimentos diferentes": o cadastro manual para de aparecer como duplicado. */
-  async keepSeparate(userId: string, id: string, now = new Date()): Promise<void> {
-    await this.database.withUser(userId, async (tx) => {
-      const row = await this.repository.lockPosition(tx, userId, id);
-      if (!row) throw AppException.notFound("Não encontramos essa posição.");
-      if (row.source !== "manual") {
-        throw AppException.conflict("Só o cadastro manual pode ser mantido separado.");
-      }
-      await this.repository.updatePosition(tx, userId, id, { keptSeparateAt: now });
-    });
-  }
-
-  /** Aporte ou resgate: atualiza quantidade e preço médio e grava o evento, na mesma transação. */
-  async addMovement(
-    userId: string,
-    id: string,
-    body: CreateMovementRequest,
-    now = new Date(),
-  ): Promise<MovementResponse> {
-    const today = dayKeyInSaoPaulo(now);
-    if (body.occurredOn > today) {
-      throw invalidField("occurredOn", "A data da movimentação não pode ser futura.");
-    }
-    // Valor em US$ (posição dos EUA): o câmbio do dia sai antes da transação, que trava a linha.
-    let usdAmountCents: number | null = null;
-    if (body.originalAmount !== undefined) {
-      if (body.amountCents !== undefined) {
-        throw invalidField("amountCents", "Informe o valor em reais ou em US$, não os dois.");
-      }
-      const fx = await this.prices.fxOn(body.occurredOn, now);
-      usdAmountCents = toBrlCents(body.originalAmount, "USD", fx);
-      if (usdAmountCents === null) {
-        throw AppException.upstreamUnavailable(
-          "Não conseguimos o dólar do dia da movimentação. Tente de novo mais tarde.",
-        );
-      }
-    }
-    const movement = await this.database.withUser(userId, async (tx) => {
-      const row = await this.repository.lockPosition(tx, userId, id);
-      if (!row) throw AppException.notFound("Não encontramos essa posição.");
-      if (row.symbol && body.quantity === undefined) {
-        throw invalidField("quantity", "Informe a quantidade: este ativo tem cotação.");
-      }
-      if (row.micCode && body.originalAmount === undefined) {
-        throw invalidField("originalAmount", "Informe o valor em US$: a posição é dos EUA.");
-      }
-      if (!row.micCode && body.originalAmount !== undefined) {
-        throw invalidField("originalAmount", "Valor em US$ só para posição dos EUA.");
-      }
-      const amountCents = usdAmountCents ?? body.amountCents;
-      if (amountCents === undefined) throw invalidField("amountCents", "Informe o valor.");
-      const result = applyMovement(
-        {
-          quantity: row.quantity,
-          averagePriceCents: row.averagePriceCents,
-          manualValueCents: row.manualValueCents,
-          manualValueDate: row.manualValueDate,
-        },
-        {
-          kind: body.kind,
-          amountCents,
-          quantity: body.quantity ?? null,
-          occurredOn: body.occurredOn,
-        },
-      );
-      if (!result.ok) {
-        const messages = {
-          quantity_exceeds: ["quantity", "A quantidade resgatada é maior que a da posição."],
-          amount_exceeds: [
-            "amountCents",
-            "O valor resgatado é maior que o valor atual da posição.",
-          ],
-          no_base: ["quantity", "A posição está zerada: informe a quantidade."],
-        } as const;
-        const [path, message] = messages[result.reason];
-        throw invalidField(path, message);
-      }
-      assertWithinLimit(result.position, "amountCents");
-      const originalAveragePrice =
-        row.originalAveragePrice !== null && body.originalAmount !== undefined
-          ? applyOriginalAverage(
-              { quantity: row.quantity, originalAveragePrice: row.originalAveragePrice },
-              { kind: body.kind, quantity: body.quantity!, originalAmount: body.originalAmount },
-            )
-          : row.originalAveragePrice;
-      await this.repository.updatePosition(tx, userId, id, {
-        ...result.position,
-        originalAveragePrice,
-      });
-      return this.repository.insertMovement(tx, userId, {
-        positionId: id,
-        kind: body.kind,
-        amountCents,
-        quantity: body.quantity ?? null,
-        occurredOn: body.occurredOn,
-      });
-    });
-    return { movement: toMovement(movement), position: await this.get(userId, id, now) };
   }
 
   /** Efeito de uma posição nova na alocação, sem gravar nada. */
@@ -285,8 +117,9 @@ export class InvestmentsService {
     ]);
     const today = dayKeyInSaoPaulo(now);
     const draft: PositionRow = {
-      ...values,
       ...NO_PROVIDER_DETAILS,
+      ...values,
+      purchasedOn: values.purchasedOn ?? null,
       id: "00000000-0000-0000-0000-000000000000",
       userId,
       symbol: values.symbol ?? null,

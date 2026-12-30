@@ -82,6 +82,23 @@ export class QuotesService {
     return result;
   }
 
+  /**
+   * O mesmo, para quem não pode confundir "o ativo não tem cotação" com "a fonte não respondeu":
+   * no segundo caso, lança. Só o primeiro fica gravado no cache.
+   */
+  async getQuotesOrFail(
+    targets: QuoteTarget[],
+    now = new Date(),
+  ): Promise<Map<string, QuoteSnapshot | null>> {
+    const quotes = await this.getQuotes(targets, now);
+    for (const [symbol, quote] of quotes) {
+      if (quote === null && !(await this.cache.read(quoteKey(symbol)))) {
+        throw new Error(`a fonte de cotações não respondeu por ${symbol}`);
+      }
+    }
+    return quotes;
+  }
+
   /** Busca na fonte sem olhar o cache e grava o resultado (job de atualização). */
   async refresh(
     targets: QuoteTarget[],

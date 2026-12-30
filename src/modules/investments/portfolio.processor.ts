@@ -18,6 +18,10 @@ export class PortfolioProcessor extends WorkerHost {
       case PortfolioJob.SNAPSHOT: {
         const result = await this.snapshots.snapshotAll();
         this.logger.log({ jobId: job.id, ...result }, "fotos diárias da carteira gravadas");
+        // Falhar o job faz a fila tentar de novo; quem já tem a foto do dia não é refeito.
+        if (result.failed > 0) {
+          throw new Error(`${result.failed} de ${result.users} fotos diárias falharam`);
+        }
         return result;
       }
       default:

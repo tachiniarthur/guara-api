@@ -15,6 +15,7 @@ import {
   INSTRUMENT_LABELS,
   type InstrumentType,
   QUOTED_INSTRUMENTS,
+  instrumentLabelInSentence,
 } from "@/shared/portfolio";
 import type { CreatePositionRequest } from "@/shared/schemas";
 import type { NewPosition } from "./investments.repository";
@@ -152,7 +153,7 @@ export class PositionRegistration {
     } else if (NOT_HOLDABLE.has(asset.assetType)) {
       issues.add("symbol", "Índices não podem virar posição.");
     } else if (asset.assetType !== instrumentType) {
-      const catalogLabel = INSTRUMENT_LABELS[asset.assetType as InstrumentType].toLowerCase();
+      const catalogLabel = instrumentLabelInSentence(asset.assetType as InstrumentType);
       issues.add("instrumentType", `${symbol} é ${catalogLabel} no catálogo.`);
     }
     return asset?.name;
@@ -184,8 +185,8 @@ export class PositionRegistration {
       return unresolved;
     }
     if (asset.instrumentType !== body.instrumentType) {
-      const assetLabel = INSTRUMENT_LABELS[asset.instrumentType as InstrumentType];
-      issues.add("instrumentType", `${symbol} é ${assetLabel.replace(/^Ação$/, "ação")} na bolsa.`);
+      const assetLabel = instrumentLabelInSentence(asset.instrumentType as InstrumentType);
+      issues.add("instrumentType", `${symbol} é ${assetLabel} na bolsa.`);
       return unresolved;
     }
     const fx = await this.prices.fxOn(purchasedOn, now);

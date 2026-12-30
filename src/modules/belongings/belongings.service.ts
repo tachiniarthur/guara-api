@@ -15,11 +15,11 @@ import {
   type NewBelonging,
 } from "./belongings.repository";
 
-function invalid(path: string, message: string): AppException {
-  return AppException.validation(message, [{ path, code: "custom", message }]);
-}
+/** Teto técnico. PROVISÓRIO. */
+export const MAX_BELONGINGS_PER_USER = 100;
 
-const futureDate = () => invalid("valueDate", "A data do valor não pode ser futura.");
+const futureDate = () =>
+  AppException.invalidField("valueDate", "A data do valor não pode ser futura.");
 
 function toBelonging(row: BelongingRow): Belonging {
   return {
@@ -86,9 +86,15 @@ export class BelongingsService {
       valueDate,
       debtCents: body.debtCents ?? null,
     };
-    const row = await this.database.withUser(userId, (tx) =>
-      this.repository.insert(tx, userId, values),
-    );
+    const row = await this.database.withUser(userId, async (tx) => {
+      await this.repository.lockUserBelongings(tx, userId);
+      if ((await this.repository.countForUser(tx, userId)) >= MAX_BELONGINGS_PER_USER) {
+        throw AppException.conflict(
+          `Você chegou ao limite de ${MAX_BELONGINGS_PER_USER} bens. Apague um para cadastrar outro.`,
+        );
+      }
+      return this.repository.insert(tx, userId, values);
+    });
     return toBelonging(row);
   }
 
@@ -99,11 +105,9 @@ export class BelongingsService {
     now = new Date(),
   ): Promise<Belonging> {
     const patch = patchFor(body, dayKeyInSaoPaulo(now));
-    const row = await this.database.withUser(userId, async (tx) => {
-      const current = await this.repository.find(tx, userId, id);
-      if (!current) return null;
-      return this.repository.update(tx, userId, id, patch);
-    });
+    const row = await this.database.withUser(userId, (tx) =>
+      this.repository.update(tx, userId, id, patch),
+    );
     if (!row) throw AppException.notFound("Não encontramos esse bem.");
     return toBelonging(row);
   }

@@ -8,7 +8,7 @@ import {
 } from "@/shared/portfolio";
 import type { MovementResponse, Position, PositionListQuery } from "@/shared/schemas";
 import type { MovementRow, PositionRow } from "./investments.repository";
-import type { PortfolioQuotes } from "./portfolio-loader.service";
+import type { PortfolioQuotes } from "./portfolio-valuation";
 
 /** A posição como a API devolve: cadastro, cotação e avaliação juntos. */
 export function toPosition(

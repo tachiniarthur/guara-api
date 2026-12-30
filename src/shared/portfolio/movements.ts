@@ -45,16 +45,17 @@ export interface MovementInput {
   occurredOn: string;
 }
 
+/** Por que a posição não comporta a movimentação. */
+export type MovementFailure = "quantity_exceeds" | "amount_exceeds" | "no_base";
+
 export type MovementResult =
-  | { ok: true; position: PositionState }
-  | { ok: false; reason: "quantity_exceeds" | "amount_exceeds" | "no_base" };
+  { ok: true; position: PositionState } | { ok: false; reason: MovementFailure };
 
 /** Quantidade com no máximo 8 casas, como a coluna. */
 const quantityText = (value: ReturnType<typeof dec>) => value.toDecimalPlaces(8).toFixed();
 
 const roundCents = (value: ReturnType<typeof dec>) => value.toDecimalPlaces(0).toNumber();
 
-type FailureReason = Extract<MovementResult, { ok: false }>["reason"];
 type Balance = Pick<PositionState, "quantity" | "averagePriceCents">;
 
 export function applyMovement(position: PositionState, movement: MovementInput): MovementResult {
@@ -75,7 +76,7 @@ export function applyMovement(position: PositionState, movement: MovementInput):
 }
 
 /** Aporte: soma a quantidade (se veio) e recalcula o preço médio pelo valor pago. */
-function contribute(position: PositionState, movement: MovementInput): Balance | FailureReason {
+function contribute(position: PositionState, movement: MovementInput): Balance | MovementFailure {
   const quantity = dec(position.quantity);
   const total = quantity.plus(movement.quantity ?? 0);
   if (total.isZero()) return "no_base";
@@ -87,7 +88,7 @@ function contribute(position: PositionState, movement: MovementInput): Balance |
 }
 
 /** Resgate: tira a quantidade e mantém o preço médio; por valor, tira a mesma fração do custo. */
-function redeem(position: PositionState, movement: MovementInput): Balance | FailureReason {
+function redeem(position: PositionState, movement: MovementInput): Balance | MovementFailure {
   const quantity = dec(position.quantity);
   if (movement.quantity !== null) {
     if (dec(movement.quantity).gt(quantity)) return "quantity_exceeds";

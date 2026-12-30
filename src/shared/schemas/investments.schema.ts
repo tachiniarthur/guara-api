@@ -83,7 +83,10 @@ export const updatePositionRequestSchema = z
     risk: riskLevelSchema.optional(),
     country: countrySchema.nullable().optional(),
     quantity: quantitySchema.optional(),
-    averagePriceCents: centsSchema.optional(),
+    averagePriceCents: centsSchema.optional().describe("Ativo do Brasil"),
+    originalAveragePrice: originalAmountSchema
+      .optional()
+      .describe("Ativo dos EUA: preço médio em US$ (o em reais acompanha pelo câmbio da compra)"),
     manualValueCents: centsSchema.nullable().optional(),
     manualValueDate: day.optional(),
   })

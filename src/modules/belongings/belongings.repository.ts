@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { belongings } = schema;
 
@@ -27,6 +27,15 @@ export class BelongingsRepository {
       .from(belongings)
       .where(and(eq(belongings.userId, userId), eq(belongings.id, id)));
     return row ?? null;
+  }
+
+  /** Serializa os cadastros do mesmo usuário (o teto de bens é conferido por contagem). */
+  lockUserBelongings(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "belongings", userId);
+  }
+
+  countForUser(db: DbExecutor, userId: string): Promise<number> {
+    return db.$count(belongings, eq(belongings.userId, userId));
   }
 
   async insert(db: DbExecutor, userId: string, values: NewBelonging): Promise<BelongingRow> {

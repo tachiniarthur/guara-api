@@ -71,6 +71,19 @@ describe("QuotesService", () => {
     expect(quotes.get("VALE3")).toMatchObject({ priceCents: 1234 });
   });
 
+  it("sem cotação e fonte fora do ar são diferentes para quem pede certeza", async () => {
+    const { service, brapi } = setup();
+    brapi.getQuotes.mockResolvedValueOnce([]);
+    const target = { symbol: "PETR4", assetType: "stock" } as const;
+    await expect(service.getQuotesOrFail([target], OPEN)).resolves.toEqual(
+      new Map([["PETR4", null]]),
+    );
+    brapi.getQuotes.mockRejectedValue(new UpstreamError("brapi", "unavailable", 503, "x"));
+    await expect(
+      service.getQuotesOrFail([{ symbol: "VALE3", assetType: "stock" }], OPEN),
+    ).rejects.toThrow("VALE3");
+  });
+
   it("se a Brapi falha, serve a última cotação conhecida ou null, sem gravar", async () => {
     const { service, brapi, store } = setup();
     await service.getQuotes([{ symbol: "PETR4", assetType: "stock" }], OPEN);

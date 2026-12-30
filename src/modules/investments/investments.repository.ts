@@ -1,12 +1,15 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { investmentPositions, investmentMovements, portfolioSnapshots } = schema;
 
 export type PositionRow = typeof investmentPositions.$inferSelect;
 
-/** Campos que só o Open Finance preenche: vazios numa posição cadastrada à mão. */
+/**
+ * Campos que o Open Finance preenche: vazios numa posição cadastrada à mão (menos a data da compra,
+ * que o cadastro de ativo dos EUA pede).
+ */
 export const NO_PROVIDER_DETAILS = {
   marketValueCents: null,
   marketValueOn: null,
@@ -23,12 +26,6 @@ export const NO_PROVIDER_DETAILS = {
   providerSubtype: null,
 } satisfies Partial<PositionRow>;
 
-/** Ativo do Brasil: sem bolsa estrangeira, em reais. */
-export const DOMESTIC_LISTING = {
-  micCode: null,
-  currency: "BRL",
-  originalAveragePrice: null,
-} satisfies Partial<PositionRow>;
 export type NewPosition = Omit<
   typeof investmentPositions.$inferInsert,
   "id" | "userId" | "createdAt" | "updatedAt"
@@ -56,12 +53,13 @@ export class InvestmentsRepository {
       .orderBy(asc(investmentPositions.createdAt), asc(investmentPositions.id));
   }
 
-  async findPosition(db: DbExecutor, userId: string, id: string): Promise<PositionRow | null> {
-    const [row] = await db
-      .select()
-      .from(investmentPositions)
-      .where(and(eq(investmentPositions.userId, userId), eq(investmentPositions.id, id)));
-    return row ?? null;
+  /** Serializa os cadastros do mesmo usuário (o teto de posições é conferido por contagem). */
+  lockUserPositions(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "investment-positions", userId);
+  }
+
+  countPositions(db: DbExecutor, userId: string): Promise<number> {
+    return db.$count(investmentPositions, eq(investmentPositions.userId, userId));
   }
 
   /** Trava a posição até o fim da transação (movimentações concorrentes não se perdem). */
@@ -204,7 +202,11 @@ export class InvestmentsRepository {
   }
 
   /** Worker: usuários com ao menos uma posição, em páginas por id. */
-  async listUsersWithPositions(db: DbExecutor, afterUserId: string | null, limit: number) {
+  async listUsersWithPositions(
+    db: DbExecutor,
+    afterUserId: string | null,
+    limit: number,
+  ): Promise<string[]> {
     const rows = await db
       .selectDistinct({ userId: investmentPositions.userId })
       .from(investmentPositions)
@@ -214,12 +216,12 @@ export class InvestmentsRepository {
     return rows.map((row) => row.userId);
   }
 
-  /** Worker: tickers de todas as posições (para o `refresh-quotes`). */
+  /** Worker: tickers da B3 de todas as posições (para o `refresh-quotes`). */
   async listTrackedSymbols(db: DbExecutor): Promise<string[]> {
     const rows = await db
       .selectDistinct({ symbol: investmentPositions.symbol })
       .from(investmentPositions)
-      .where(isNotNull(investmentPositions.symbol));
+      .where(and(isNotNull(investmentPositions.symbol), isNull(investmentPositions.micCode)));
     return rows.flatMap((row) => (row.symbol ? [row.symbol] : []));
   }
 }

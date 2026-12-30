@@ -1,12 +1,18 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { ServiceDatabase } from "@/infra/database";
 import { BelongingsTotals } from "@/modules/belongings/belongings-totals.service";
-import { PricesService } from "@/modules/market/prices";
-import { type QuoteSnapshot, QuotesService } from "@/modules/market/quotes.service";
+import { PricesService, type QuoteInBrl } from "@/modules/market/prices";
+import { QuotesService } from "@/modules/market/quotes.service";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
-import { type AssetClass, type QuoteForValuation, valuePortfolio } from "@/shared/portfolio";
 import type { AssetType } from "@/shared/schemas";
-import { InvestmentsRepository } from "./investments.repository";
+import { InvestmentsRepository, type PositionRow } from "./investments.repository";
+import {
+  type PortfolioQuotes,
+  domesticRows,
+  foreignListings,
+  toPortfolioQuotes,
+  valueRows,
+} from "./portfolio-valuation";
 
 const USERS_PAGE = 200;
 
@@ -68,51 +74,8 @@ export class PortfolioSnapshotService {
           await this.belongings.of(tx, userId),
         ] as const,
     );
-    const targets = rows.flatMap((row) =>
-      row.symbol && !row.micCode
-        ? [{ symbol: row.symbol, assetType: row.instrumentType as AssetType }]
-        : [],
-    );
-    // Ativos dos EUA: em reais pelo câmbio do momento. A licença vale por usuário (com `dev`, só
-    // os da allowlist têm cotação; os demais ficam sem valor na foto, como na tela).
-    const abroad = rows.flatMap((row) =>
-      row.symbol && row.micCode ? [{ symbol: row.symbol, micCode: row.micCode }] : [],
-    );
-    const snapshots =
-      targets.length > 0
-        ? await this.quotes.getQuotes(targets, now)
-        : new Map<string, QuoteSnapshot | null>();
-    const quotes = new Map<string, QuoteForValuation | null>();
-    for (const [symbol, snapshot] of snapshots) {
-      quotes.set(symbol, {
-        priceCents: snapshot?.priceCents ?? null,
-        quotedOn: snapshot?.quotedAt ? dayKeyInSaoPaulo(snapshot.quotedAt) : null,
-      });
-    }
-    if (abroad.length > 0) {
-      for (const [key, found] of await this.prices.quotesInBrl(userId, abroad, now)) {
-        quotes.set(key, {
-          priceCents: found?.priceBrlCents ?? null,
-          quotedOn: found?.quote.asOf ? dayKeyInSaoPaulo(found.quote.asOf) : null,
-        });
-      }
-    }
-    const valuation = valuePortfolio(
-      rows.map((row) => ({
-        id: row.id,
-        assetClass: row.assetClass as AssetClass,
-        quantity: row.quantity,
-        averagePriceCents: row.averagePriceCents,
-        symbol: row.symbol,
-        micCode: row.micCode,
-        manualValueCents: row.manualValueCents,
-        manualValueDate: row.manualValueDate,
-        marketValueCents: row.marketValueCents,
-        marketValueOn: row.marketValueOn,
-        country: row.country,
-      })),
-      quotes,
-    );
+    const quotes = await this.getQuotes(userId, rows, now);
+    const valuation = valueRows(rows, quotes.forValuation);
     return db.transaction((tx) =>
       this.repository.insertSnapshot(tx, {
         userId,
@@ -123,6 +86,37 @@ export class PortfolioSnapshotService {
         belongingsNetCents: belongings.netCents,
         totalCents: valuation.valueCents + belongings.netCents,
       }),
+    );
+  }
+
+  /**
+   * Cotações da carteira pelas mesmas regras da tela. A diferença: com a fonte fora do ar e sem
+   * nenhuma cotação anterior, a foto falha (e o job tenta de novo) em vez de gravar um patrimônio
+   * menor que o real, que apareceria como queda na evolução. Ativos dos EUA dependem da licença de
+   * cada usuário: sem ela ficam sem valor na foto, como na tela.
+   */
+  private async getQuotes(
+    userId: string,
+    rows: PositionRow[],
+    now: Date,
+  ): Promise<PortfolioQuotes> {
+    const targets = domesticRows(rows).map((row) => ({
+      symbol: row.symbol,
+      assetType: row.instrumentType as AssetType,
+    }));
+    const abroad = foreignListings(rows);
+    const domestic = await this.quotes.getQuotesOrFail(targets, now);
+    const foreign =
+      abroad.length > 0
+        ? await this.prices.quotesInBrl(userId, abroad, now)
+        : new Map<string, QuoteInBrl | null>();
+    return toPortfolioQuotes(
+      [...domestic].map(([symbol, snapshot]) => ({
+        symbol,
+        priceCents: snapshot?.priceCents ?? null,
+        quotedAt: snapshot?.quotedAt ?? null,
+      })),
+      foreign,
     );
   }
 }

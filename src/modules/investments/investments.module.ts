@@ -7,8 +7,10 @@ import { InvestmentsController } from "./investments.controller";
 import { InvestmentsRepository } from "./investments.repository";
 import { InvestmentsService } from "./investments.service";
 import { InvestmentsAiTools } from "./investments.ai-tools";
+import { MovementsService } from "./movements.service";
 import { PortfolioLoader } from "./portfolio-loader.service";
 import { PositionRegistration } from "./position-registration.service";
+import { PositionsService } from "./positions.service";
 
 /** Carteira de investimentos (cadastro manual) no processo HTTP. */
 @Module({
@@ -20,6 +22,8 @@ import { PositionRegistration } from "./position-registration.service";
     InvestmentsRepository,
     PortfolioLoader,
     PositionRegistration,
+    PositionsService,
+    MovementsService,
   ],
   exports: [InvestmentsService],
 })

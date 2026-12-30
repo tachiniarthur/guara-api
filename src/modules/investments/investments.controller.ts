@@ -29,6 +29,8 @@ import {
   updatePositionRequestSchema,
 } from "@/shared/schemas";
 import { InvestmentsService } from "./investments.service";
+import { MovementsService } from "./movements.service";
+import { PositionsService } from "./positions.service";
 
 class PositionDto extends createZodDto(positionSchema) {}
 class PositionListDto extends createZodDto(positionListResponseSchema) {}
@@ -49,7 +51,11 @@ class DuplicatePositionsDto extends createZodDto(duplicatePositionsResponseSchem
 @ApiTags("investments")
 @Controller("investments")
 export class InvestmentsController {
-  constructor(private readonly investments: InvestmentsService) {}
+  constructor(
+    private readonly investments: InvestmentsService,
+    private readonly positions: PositionsService,
+    private readonly movements: MovementsService,
+  ) {}
 
   @Get("summary")
   @ApiOperation({
@@ -119,7 +125,7 @@ export class InvestmentsController {
     description: "Ele para de aparecer em `/duplicates`. Só para posição manual (409 nas outras).",
   })
   keepSeparate(@CurrentUser() userId: string, @Param() params: PositionIdParamDto): Promise<void> {
-    return this.investments.keepSeparate(userId, params.id);
+    return this.positions.keepSeparate(userId, params.id);
   }
 
   @Post("positions/preview")
@@ -140,7 +146,7 @@ export class InvestmentsController {
   @ApiOperation({ summary: "Cadastra uma posição manual" })
   @ZodResponse({ status: 201, type: PositionDto })
   create(@CurrentUser() userId: string, @Body() body: CreatePositionDto): Promise<Position> {
-    return this.investments.create(userId, body);
+    return this.positions.create(userId, body);
   }
 
   @Get("positions/:id")
@@ -153,7 +159,9 @@ export class InvestmentsController {
   @Patch("positions/:id")
   @ApiOperation({
     summary: "Corrige a posição",
-    description: "Correção não gera aporte nem resgate. Para movimentar, use `/movements`.",
+    description:
+      "Correção não gera aporte nem resgate. Para movimentar, use `/movements`. Posição do Open " +
+      "Finance só muda pela instituição (409).",
   })
   @ZodResponse({ type: PositionDto })
   update(
@@ -161,14 +169,14 @@ export class InvestmentsController {
     @Param() params: PositionIdParamDto,
     @Body() body: UpdatePositionDto,
   ): Promise<Position> {
-    return this.investments.update(userId, params.id, body);
+    return this.positions.update(userId, params.id, body);
   }
 
   @Delete("positions/:id")
   @HttpCode(204)
   @ApiOperation({ summary: "Remove a posição e as movimentações dela" })
   remove(@CurrentUser() userId: string, @Param() params: PositionIdParamDto): Promise<void> {
-    return this.investments.remove(userId, params.id);
+    return this.positions.remove(userId, params.id);
   }
 
   @Post("positions/:id/movements")
@@ -182,6 +190,6 @@ export class InvestmentsController {
     @Param() params: PositionIdParamDto,
     @Body() body: CreateMovementDto,
   ): Promise<MovementResponse> {
-    return this.investments.addMovement(userId, params.id, body);
+    return this.movements.add(userId, params.id, body);
   }
 }

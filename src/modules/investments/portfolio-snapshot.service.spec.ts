@@ -3,7 +3,6 @@ import type { BelongingsTotals } from "@/modules/belongings/belongings-totals.se
 import type { PricesService } from "@/modules/market/prices";
 import type { QuotesService } from "@/modules/market/quotes.service";
 import {
-  DOMESTIC_LISTING,
   type InvestmentsRepository,
   NO_PROVIDER_DETAILS,
   type PositionRow,
@@ -29,7 +28,9 @@ const position = (userId: string, overrides: Partial<PositionRow> = {}): Positio
   externalId: null,
   keptSeparateAt: null,
   ...NO_PROVIDER_DETAILS,
-  ...DOMESTIC_LISTING,
+  micCode: null,
+  currency: "BRL",
+  originalAveragePrice: null,
   createdAt: NOW,
   updatedAt: NOW,
   ...overrides,
@@ -54,7 +55,7 @@ function setup(users: string[], failing: string[] = []) {
     ),
   };
   const quotes = {
-    getQuotes: jest.fn(() =>
+    getQuotesOrFail: jest.fn(() =>
       Promise.resolve(
         new Map([["PETR4", { priceCents: 5800, quotedAt: "2026-10-20T20:00:00.000Z" }]]),
       ),
@@ -95,7 +96,10 @@ describe("PortfolioSnapshotService", () => {
       written: 1,
       failed: 0,
     });
-    expect(quotes.getQuotes).toHaveBeenCalledWith([{ symbol: "PETR4", assetType: "stock" }], NOW);
+    expect(quotes.getQuotesOrFail).toHaveBeenCalledWith(
+      [{ symbol: "PETR4", assetType: "stock" }],
+      NOW,
+    );
     expect(repository.insertSnapshot).toHaveBeenCalledWith(
       {},
       {
