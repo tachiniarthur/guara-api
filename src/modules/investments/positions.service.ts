@@ -14,7 +14,7 @@ import { assertManual, assertWithinLimit } from "./position-errors";
 import { PositionRegistration } from "./position-registration.service";
 
 /** Teto técnico: cada ticker novo entra na atualização de cotações de todos. PROVISÓRIO. */
-export const MAX_POSITIONS_PER_USER = 500;
+const MAX_POSITIONS_PER_USER = 500;
 
 /**
  * Cadastro manual de posições: criar, corrigir, apagar e manter separada de uma igual do Open

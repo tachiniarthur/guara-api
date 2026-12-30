@@ -3,13 +3,13 @@ import { isValidCpf } from "../cpf";
 import { isValidBrMobile } from "../phone";
 
 /** CPF no fio: 11 dígitos, sem máscara, com os dígitos verificadores certos. */
-export const cpfSchema = z
+const cpfSchema = z
   .string()
   .regex(/^\d{11}$/, "CPF: informe os 11 dígitos")
   .refine(isValidCpf, "CPF inválido");
 
 /** Celular no fio: E.164 brasileiro (+5511987654321). */
-export const phoneSchema = z
+const phoneSchema = z
   .string()
   .refine(isValidBrMobile, "Celular: informe +55, o DDD e os 9 dígitos");
 

@@ -8,7 +8,7 @@ import { QueueName } from "@/infra/queue";
  * FIPE. O Guará não usa mais a FIPE (o valor é sempre o que a pessoa informa), mas o agendamento
  * fica gravado no Redis: sem esta limpeza ele continuaria criando jobs que ninguém processa.
  */
-export const RETIRED_FIPE_SCHEDULER = "refresh-fipe-values";
+const RETIRED_FIPE_SCHEDULER = "refresh-fipe-values";
 
 /**
  * Na subida do worker, apaga o agendamento antigo da FIPE e os jobs que ele deixou na fila

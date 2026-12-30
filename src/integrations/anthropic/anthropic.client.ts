@@ -14,7 +14,6 @@ export type LlmMessage = Anthropic.MessageParam;
 export type LlmTool = Anthropic.Tool;
 export type LlmEvent = Anthropic.MessageStreamEvent;
 export type LlmResponse = Anthropic.Message;
-export type LlmContentBlock = Anthropic.ContentBlock;
 export type LlmToolUseBlock = Anthropic.ToolUseBlock;
 export type LlmToolResult = Anthropic.ToolResultBlockParam;
 export type LlmUsage = Anthropic.Usage;

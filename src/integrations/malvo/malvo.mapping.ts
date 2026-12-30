@@ -168,7 +168,7 @@ const BILL_PAYMENT = /\bPAG(AMENTO|TO)\b|\bFATURA\b/i;
  * ligado): no cartão, débito é compra e crédito é estorno, menos o pagamento da fatura; na conta,
  * crédito é receita e débito é compra, menos o pagamento de fatura de cartão.
  */
-export function transactionKind(
+function transactionKind(
   raw: Pick<MalvoTransactionRaw, "type" | "description">,
   accountType: MappedAccount["type"],
 ): MappedTransaction["kind"] {
@@ -281,7 +281,7 @@ const RATE_INDEXES: Record<string, NonNullable<MappedPosition["rateIndex"]>> = {
 /** Código da B3; a raiz pode ter número ("B3SA3"). */
 const TICKER = /^[A-Z][A-Z0-9]{3}\d{1,2}[A-Z]?$/;
 
-export function instrumentOf(raw: Pick<MalvoInvestmentRaw, "type" | "subtype">): InstrumentType {
+function instrumentOf(raw: Pick<MalvoInvestmentRaw, "type" | "subtype">): InstrumentType {
   if (raw.subtype && INSTRUMENTS[raw.subtype]) return INSTRUMENTS[raw.subtype]!;
   if (raw.type === "ETF") return "etf";
   if (raw.type === "MUTUAL_FUND") return "fund";

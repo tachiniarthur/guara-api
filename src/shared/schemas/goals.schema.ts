@@ -2,7 +2,6 @@ import { z } from "zod";
 import { centsSchema, percentSchema, signedCentsSchema } from "./common.schema";
 
 export const goalProgressSourceSchema = z.enum(["manual", "positions"]);
-export type GoalProgressSource = z.output<typeof goalProgressSourceSchema>;
 
 const name = z.string().trim().min(1).max(80);
 const positionIds = z

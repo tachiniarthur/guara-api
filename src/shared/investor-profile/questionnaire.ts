@@ -13,7 +13,7 @@ import type { AllocationByClass } from "../portfolio/asset-classes";
 export const INVESTOR_PROFILES = ["conservative", "moderate", "aggressive"] as const;
 export type InvestorProfileKind = (typeof INVESTOR_PROFILES)[number];
 
-export interface QuestionnaireOption {
+interface QuestionnaireOption {
   id: string;
   label: string;
   /** A opção em poucas palavras, para o resumo das respostas. */
@@ -22,7 +22,7 @@ export interface QuestionnaireOption {
   points: number;
 }
 
-export interface QuestionnaireQuestion {
+interface QuestionnaireQuestion {
   id: string;
   label: string;
   /** Rótulo curto da pergunta no resumo das respostas ("Prazo"). */

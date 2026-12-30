@@ -11,7 +11,7 @@ const LOOKBACK_DAYS = 400;
  * Categorias que não viram assinatura mesmo sendo mensais (aluguel, impostos, movimentações).
  * PROVISÓRIO.
  */
-export const NOT_SUBSCRIPTION_CATEGORIES = new Set([
+const NOT_SUBSCRIPTION_CATEGORIES = new Set([
   "housing",
   "taxes",
   "transfers",

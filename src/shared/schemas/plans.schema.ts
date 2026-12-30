@@ -5,7 +5,7 @@ export const planIdSchema = z.enum(PLAN_IDS);
 
 const limit = (what: string) => z.number().int().nullable().describe(`${what}; null = sem limite`);
 
-export const planLimitsSchema = z.object({
+const planLimitsSchema = z.object({
   bankConnections: z.number().int().describe("Conexões com bancos pela Malvo"),
   aiQuestionsPerMonth: z.number().int().describe("Perguntas ao chat no mês (recomeça no dia 1)"),
   budgets: limit("Tetos de gasto"),
@@ -23,7 +23,7 @@ export const planLimitsSchema = z.object({
 const cents = (what: string) => z.number().int().describe(`${what}, em centavos`);
 
 /** As duas formas de pagar o plano (o anual com o desconto). */
-export const planPricingSchema = z.object({
+const planPricingSchema = z.object({
   monthly: z.object({ priceCents: cents("Preço do mês") }),
   annual: z.object({
     totalCents: cents("Total cobrado no ano"),
@@ -33,7 +33,7 @@ export const planPricingSchema = z.object({
   }),
 });
 
-export const planSchema = z.object({
+const planSchema = z.object({
   id: planIdSchema,
   name: z.string(),
   monthlyPriceCents: z.number().int().nullable().describe("null = sob consulta"),
@@ -87,10 +87,8 @@ export const activatePlanRequestSchema = z.strictObject({
     .default("monthly")
     .describe("Mensal ou anual (10% de desconto); sem o campo, mensal"),
 });
-export type ActivatePlanRequest = z.output<typeof activatePlanRequestSchema>;
 
 /** Body de `PUT /v1/me/plan/billing-period`: trocar entre mensal e anual. */
 export const changeBillingPeriodRequestSchema = z.strictObject({
   billingPeriod: z.enum(BILLING_PERIODS),
 });
-export type ChangeBillingPeriodRequest = z.output<typeof changeBillingPeriodRequestSchema>;

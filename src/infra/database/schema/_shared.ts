@@ -25,7 +25,7 @@ const authUsers = pgSchema("auth").table("users", { id: uuid("id").primaryKey() 
  * `0009_api_role` (concedido ao usuário da `DATABASE_URL`); `anon` e `authenticated`, os papéis
  * do PostgREST, não têm nenhum privilégio no `public`.
  */
-export const apiRole = pgRole("guara_api").existing();
+const apiRole = pgRole("guara_api").existing();
 /** `(select auth.uid())`: o select faz o Postgres avaliar uma vez por consulta, não por linha. */
 const authUid = sql`(select auth.uid())`;
 

@@ -10,10 +10,10 @@ export const ONBOARDING_STEPS = [
   "investor_profile",
   "notification_channels",
 ] as const;
-export const onboardingStepSchema = z.enum(ONBOARDING_STEPS);
+const onboardingStepSchema = z.enum(ONBOARDING_STEPS);
 export type OnboardingStep = z.output<typeof onboardingStepSchema>;
 
-export const onboardingStepStatusSchema = z.enum(["pending", "completed", "skipped"]);
+const onboardingStepStatusSchema = z.enum(["pending", "completed", "skipped"]);
 export type OnboardingStepStatus = z.output<typeof onboardingStepStatusSchema>;
 
 export const onboardingResponseSchema = z.object({

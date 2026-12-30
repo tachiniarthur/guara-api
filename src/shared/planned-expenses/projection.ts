@@ -29,7 +29,7 @@ export interface PlannedForProjection {
   endMonth: string | null;
 }
 
-export interface ProjectionItem {
+interface ProjectionItem {
   kind: "subscription" | "planned";
   id: string;
   name: string;

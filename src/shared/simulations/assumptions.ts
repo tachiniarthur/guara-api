@@ -8,8 +8,7 @@
 import { Decimal, dec, percentToFraction } from "../finance";
 import type { Assumptions } from "./projection";
 
-export const REFERENCE_RATE_SERIES = ["cdi", "selic_target", "ipca_12m"] as const;
-export type ReferenceRateSeries = (typeof REFERENCE_RATE_SERIES)[number];
+export type ReferenceRateSeries = "cdi" | "selic_target" | "ipca_12m";
 
 /** Sincronização mais velha que isso: a taxa vem com `stale: true` (o job roda todo dia). */
 export const REFERENCE_RATE_STALE_HOURS = 48;
@@ -42,9 +41,9 @@ export function referenceRateView(rate: ReferenceRate | undefined, now: Date): R
   };
 }
 
-export type AssumptionField = keyof Assumptions;
+type AssumptionField = keyof Assumptions;
 export type ReturnSource = "user" | "cdi" | "long_term_real";
-export type InflationSource = "user" | "ipca_12m";
+type InflationSource = "user" | "ipca_12m";
 
 /** Regra da rentabilidade padrão por prazo (valores em `config/simulations.config.ts`). */
 export interface ReturnByHorizonConfig {

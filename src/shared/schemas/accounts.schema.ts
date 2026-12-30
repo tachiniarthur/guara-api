@@ -2,7 +2,7 @@ import { z } from "zod";
 import { percentSchema, signedCentsSchema } from "./common.schema";
 import { spendingTransactionSchema } from "./insights.schema";
 
-export const accountSchema = z.object({
+const accountSchema = z.object({
   id: z.uuid(),
   type: z.enum(["checking", "savings", "credit_card"]),
   name: z.string(),

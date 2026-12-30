@@ -6,11 +6,11 @@ import { micCodeSchema, tickerSchema } from "./market.schema";
 
 export const instrumentTypeSchema = z.enum(INSTRUMENT_TYPES);
 export const riskLevelSchema = z.enum(RISK_LEVELS);
-export const positionSourceSchema = z.enum(["manual", "malvo"]);
-export const movementKindSchema = z.enum(MOVEMENT_KINDS);
+const positionSourceSchema = z.enum(["manual", "malvo"]);
+const movementKindSchema = z.enum(MOVEMENT_KINDS);
 
 /** Quantidade em decimal com até 12 dígitos inteiros e 8 casas ("10", "0.00012345"). */
-export const quantitySchema = z
+const quantitySchema = z
   .string()
   .trim()
   .regex(/^\d{1,12}(\.\d{1,8})?$/, {
@@ -21,14 +21,14 @@ const day = z.iso.date();
  * Valor na moeda do ativo (posição dos EUA, em US$), texto decimal com até 12 dígitos inteiros e
  * 10 casas ("185.42"). Nunca float.
  */
-export const originalAmountSchema = z
+const originalAmountSchema = z
   .string()
   .trim()
   .regex(/^\d{1,12}(\.\d{1,10})?$/, {
     message: "valor inválido (use ponto e até 10 casas, ex.: 185.42)",
   });
 /** País ISO 3166-1 alfa-2 ("BR", "US"). */
-export const countrySchema = z
+const countrySchema = z
   .string()
   .trim()
   .toUpperCase()
@@ -173,7 +173,7 @@ export const positionSchema = z.object({
 });
 export type Position = z.output<typeof positionSchema>;
 
-export const POSITION_SORTS = ["value", "portfolio_pct", "return_pct"] as const;
+const POSITION_SORTS = ["value", "portfolio_pct", "return_pct"] as const;
 
 export const positionListQuerySchema = z.object({
   groupBy: z.enum(["none", "class"]).default("none"),
@@ -182,7 +182,7 @@ export const positionListQuerySchema = z.object({
 });
 export type PositionListQuery = z.output<typeof positionListQuerySchema>;
 
-export const positionGroupSchema = z.object({
+const positionGroupSchema = z.object({
   assetClass: assetClassSchema,
   label: z.string(),
   valueCents: z.number().int(),
@@ -209,7 +209,7 @@ export const duplicatePositionsResponseSchema = z.object({
 });
 export type DuplicatePositionsResponse = z.output<typeof duplicatePositionsResponseSchema>;
 
-export const movementSchema = z.object({
+const movementSchema = z.object({
   id: z.uuid(),
   positionId: z.uuid(),
   kind: movementKindSchema,
@@ -225,7 +225,7 @@ export const movementResponseSchema = z.object({
 });
 export type MovementResponse = z.output<typeof movementResponseSchema>;
 
-export const allocationComparisonItemSchema = z.object({
+const allocationComparisonItemSchema = z.object({
   assetClass: assetClassSchema,
   label: z.string(),
   valueCents: z.number().int(),

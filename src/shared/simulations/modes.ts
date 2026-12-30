@@ -18,8 +18,7 @@ import {
   toNominal,
 } from "./projection";
 
-export const SIMULATION_KINDS = ["retirement", "goal", "spending_cut"] as const;
-export type SimulationKind = (typeof SIMULATION_KINDS)[number];
+export type SimulationKind = "retirement" | "goal" | "spending_cut";
 
 /**
  * Alvo para criar uma meta a partir da simulação. A simulação pensa em reais de hoje; a meta

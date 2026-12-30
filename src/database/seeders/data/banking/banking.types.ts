@@ -1,6 +1,6 @@
 import type { TransactionDirection, TransactionKind } from "@/shared/spending";
 
-export type SeedAccountType = "checking" | "savings" | "credit_card";
+type SeedAccountType = "checking" | "savings" | "credit_card";
 
 export interface SeedAccount {
   key: string;

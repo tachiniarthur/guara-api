@@ -47,9 +47,9 @@ export interface QuoteForValuation {
 }
 
 /** Cotação do catálogo, valor informado pela instituição (Open Finance) ou valor manual. */
-export type ValuationSource = "quote" | "institution" | "manual";
+type ValuationSource = "quote" | "institution" | "manual";
 
-export interface ValuedPosition {
+interface ValuedPosition {
   id: string;
   assetClass: AssetClass;
   country: string | null;
@@ -97,7 +97,7 @@ function percentOf(part: Decimal | number, whole: Decimal | number): string | nu
   return total.isZero() ? null : toPercentString(dec(part).dividedBy(total));
 }
 
-export function valuePosition(
+function valuePosition(
   position: PositionForValuation,
   quote: QuoteForValuation | null,
 ): Omit<ValuedPosition, "portfolioPct"> {
@@ -132,13 +132,13 @@ export function valuePosition(
   };
 }
 
-export interface ClassTotal {
+interface ClassTotal {
   assetClass: AssetClass;
   valueCents: number;
   pct: string | null;
 }
 
-export type CountryGroup = "brazil" | "abroad" | "unknown";
+type CountryGroup = "brazil" | "abroad" | "unknown";
 
 export interface PortfolioValuation {
   positions: ValuedPosition[];

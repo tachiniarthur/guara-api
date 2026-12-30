@@ -7,7 +7,7 @@ import { CacheService } from "@/infra/cache";
 import { type FetchPricesJobData, MarketJob, QueueName } from "@/infra/queue";
 
 /** Quanto a API espera o worker buscar antes de responder com o que tiver. */
-export const FETCH_WAIT_MS = 8_000;
+const FETCH_WAIT_MS = 8_000;
 /** Intervalo mínimo entre dois pedidos iguais. */
 const ASK_AGAIN_SECONDS = 60;
 

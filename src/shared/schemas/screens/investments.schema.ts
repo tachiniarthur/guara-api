@@ -12,7 +12,7 @@ import {
   percentValueSchema,
 } from "./formatted.schema";
 
-export const positionOriginSchema = z.enum(["manual", "open_finance"]);
+const positionOriginSchema = z.enum(["manual", "open_finance"]);
 
 /** Uma posição numa lista da carteira. */
 export const positionItemSchema = z.object({

@@ -7,10 +7,9 @@
  *   cartão já contou).
  */
 
-export const TRANSACTION_DIRECTIONS = ["debit", "credit"] as const;
-export type TransactionDirection = (typeof TRANSACTION_DIRECTIONS)[number];
+export type TransactionDirection = "debit" | "credit";
 
-export const TRANSACTION_KINDS = [
+const TRANSACTION_KINDS = [
   "purchase",
   "transfer_own",
   "card_bill_payment",

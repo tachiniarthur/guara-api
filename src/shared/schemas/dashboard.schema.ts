@@ -8,7 +8,7 @@ import { billingPeriodSchema } from "./subscriptions.schema";
  * não tem nenhuma (o front mostra o card "conecte seus bancos"); `unavailable` = a fonte falhou
  * agora. `null` = bloco com dado.
  */
-export const dashboardBlockReasonSchema = z.enum(["not_connected", "unavailable"]).nullable();
+const dashboardBlockReasonSchema = z.enum(["not_connected", "unavailable"]).nullable();
 export type DashboardBlockReason = z.output<typeof dashboardBlockReasonSchema>;
 
 const block = <T extends z.ZodType>(data: T) =>

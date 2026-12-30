@@ -23,7 +23,7 @@ export interface PurchaseForAnomaly {
   merchantKey: string | null;
 }
 
-export const MIN_HISTORY_DAYS = 30;
+const MIN_HISTORY_DAYS = 30;
 const AMOUNT_WINDOW_DAYS = 90;
 const NIGHT_WINDOW_DAYS = 90;
 const NEW_CATEGORY_WINDOW_DAYS = 180;
@@ -36,15 +36,10 @@ const MIN_SAMPLES = 3;
 const DAY_MS = 86_400_000;
 
 /** Ordem do motivo mais forte para o mais fraco (o primeiro vai no texto do aviso). */
-export const REASON_ORDER: readonly UnusualReason[] = [
-  "amount",
-  "night",
-  "new_category",
-  "duplicate",
-];
+const REASON_ORDER: readonly UnusualReason[] = ["amount", "night", "new_category", "duplicate"];
 
 /** Hora em São Paulo (UTC−3, sem horário de verão desde 2019). */
-export const saoPauloHour = (date: Date) => (date.getUTCHours() + 21) % 24;
+const saoPauloHour = (date: Date) => (date.getUTCHours() + 21) % 24;
 
 function median(values: number[]): number {
   const sorted = [...values].sort((a, b) => a - b);

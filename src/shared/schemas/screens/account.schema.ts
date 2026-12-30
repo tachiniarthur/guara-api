@@ -12,7 +12,7 @@ export const shellResponseSchema = z.object({
 export type ShellResponse = z.output<typeof shellResponseSchema>;
 
 /** Situação de uma conexão para a pessoa. */
-export const connectionHealthSchema = z.enum(["working", "updating", "attention", "failed"]);
+const connectionHealthSchema = z.enum(["working", "updating", "attention", "failed"]);
 export type ConnectionHealth = z.output<typeof connectionHealthSchema>;
 
 const connectionItemSchema = z.object({

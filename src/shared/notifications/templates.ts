@@ -28,8 +28,7 @@ export const NOTIFICATION_TYPES = [
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
-export const NOTIFICATION_CHANNELS = ["push", "email"] as const;
-export type NotificationChannel = (typeof NOTIFICATION_CHANNELS)[number];
+export type NotificationChannel = "push" | "email";
 
 /** Qual preferência do usuário liga ou desliga o tipo. `general` não tem chave própria. */
 export type NotificationCategory = "price_alerts" | "budget_alerts" | "unusual_alerts" | "general";
@@ -63,7 +62,7 @@ export interface NotificationData {
   consent_expired: ConsentNoticeData;
 }
 
-export type ConsentNoticeData = {
+type ConsentNoticeData = {
   connectionId: string;
   institutionName: string;
   /** Dia do vencimento em São Paulo, YYYY-MM-DD. */
@@ -79,7 +78,7 @@ const CONSENT_EMAIL_FOOTER =
 export const UNUSUAL_REASONS = ["amount", "night", "new_category", "duplicate"] as const;
 export type UnusualReason = (typeof UNUSUAL_REASONS)[number];
 
-export type UnusualTransactionData = {
+type UnusualTransactionData = {
   transactionId: string;
   /** Do mais forte para o mais fraco; o primeiro vai no texto. */
   reasons: UnusualReason[];
@@ -101,7 +100,7 @@ const UNUSUAL_REASON_TEXT: Record<UnusualReason, (data: UnusualTransactionData) 
   duplicate: () => "Tem o mesmo valor e o mesmo lugar de outra compra nas últimas 24 horas.",
 };
 
-export type BudgetNoticeData = {
+type BudgetNoticeData = {
   budgetId: string;
   /** `null` = teto total do mês. */
   categoryId: string | null;

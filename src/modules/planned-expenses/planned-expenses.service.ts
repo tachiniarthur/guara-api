@@ -36,11 +36,11 @@ import {
 } from "./planned-expenses.repository";
 
 /** Teto técnico: a projeção repete todos por até 60 meses. PROVISÓRIO. */
-export const MAX_PLANNED_EXPENSES_PER_USER = 200;
+const MAX_PLANNED_EXPENSES_PER_USER = 200;
 
 const notFound = () => AppException.notFound("Não encontramos esse gasto futuro.");
 
-export function toPlannedExpense(row: PlannedExpenseRow): PlannedExpense {
+function toPlannedExpense(row: PlannedExpenseRow): PlannedExpense {
   return {
     id: row.id,
     name: row.name,

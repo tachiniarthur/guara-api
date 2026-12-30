@@ -15,7 +15,7 @@ import {
   type LlmStreamOptions,
 } from "./anthropic.client";
 
-export type FakeBlock =
+type FakeBlock =
   | { type: "text"; text: string }
   | { type: "tool_use"; name: string; input: unknown; id?: string }
   /** Pensamento omitido (o padrão dos modelos novos): texto vazio e assinatura. */

@@ -16,7 +16,7 @@ import type { TransactionDirection, TransactionKind } from "../spending";
 import { type CsvColumn, decimalComma, reais, toCsv } from "./csv";
 import type { PdfReport } from "./pdf";
 
-export const TRANSACTION_KIND_LABELS: Record<TransactionKind, string> = {
+const TRANSACTION_KIND_LABELS: Record<TransactionKind, string> = {
   purchase: "Compra",
   transfer_own: "Transferência entre contas",
   card_bill_payment: "Pagamento de fatura",

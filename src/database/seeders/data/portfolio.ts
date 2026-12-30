@@ -9,7 +9,7 @@ import type { Random } from "./random";
  * vale a cotação; sem ela (serviço fora, ativo fora do plano), a tela ainda mostra um valor.
  */
 
-export interface DemoMovement {
+interface DemoMovement {
   kind: "contribution" | "redemption";
   occurredOn: string;
   amountCents: number;
@@ -17,7 +17,7 @@ export interface DemoMovement {
   quantity: string | null;
 }
 
-export interface DemoPosition {
+interface DemoPosition {
   key: string;
   instrumentType: InstrumentType;
   assetClass: AssetClass;
@@ -37,13 +37,13 @@ export interface DemoPosition {
   movements: DemoMovement[];
 }
 
-export interface DemoCatalogEntry {
+interface DemoCatalogEntry {
   symbol: string;
   name: string;
   assetType: "stock" | "unit" | "etf" | "fii" | "bdr";
 }
 
-export interface DemoBelonging {
+interface DemoBelonging {
   kind: "real_estate" | "vehicle";
   name: string;
   valueCents: number;
@@ -51,7 +51,7 @@ export interface DemoBelonging {
   debtCents: number | null;
 }
 
-export interface DemoGoal {
+interface DemoGoal {
   name: string;
   targetCents: number;
   targetDate: string;
@@ -61,7 +61,7 @@ export interface DemoGoal {
   simulation: string | null;
 }
 
-export interface DemoPriceAlert {
+interface DemoPriceAlert {
   symbol: string;
   direction: "buy" | "sell";
   /** Alvo relativo ao preço de agora (0.9 = 10% abaixo). */
@@ -72,7 +72,7 @@ export interface DemoPriceAlert {
   fallbackPriceCents: number;
 }
 
-export type DemoSimulation =
+type DemoSimulation =
   | {
       kind: "retirement";
       name: string;
@@ -99,7 +99,7 @@ export type DemoSimulation =
       input: { monthlyAmountCents: number; months: number; description: string };
     };
 
-export interface DemoSnapshot {
+interface DemoSnapshot {
   snapshotDate: string;
   investedValueCents: number;
   costCents: number;
@@ -107,14 +107,14 @@ export interface DemoSnapshot {
   totalCents: number;
 }
 
-export interface DemoReferenceRate {
+interface DemoReferenceRate {
   series: "cdi" | "selic_target" | "ipca_12m";
   valuePct: string;
   referenceDate: string;
 }
 
 /** Teto de uma categoria: média dos 3 meses × fator (`null` = teto total do mês). */
-export interface DemoBudgetRule {
+interface DemoBudgetRule {
   categoryId: string | null;
   factor: number;
 }

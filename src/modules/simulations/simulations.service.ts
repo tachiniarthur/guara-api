@@ -62,7 +62,7 @@ const storedAssumptionsSchema = z.object({
 type StoredAssumptions = z.output<typeof storedAssumptionsSchema>;
 
 /** Teto técnico: a lista recalcula todas a cada leitura. PROVISÓRIO. */
-export const MAX_SAVED_SIMULATIONS = 100;
+const MAX_SAVED_SIMULATIONS = 100;
 
 const storedInputSchemas = {
   retirement: z.object({

@@ -6,7 +6,7 @@
  */
 
 export type IncomeKind = "salary" | "freelance" | "pension" | "allowance" | "business";
-export type HousingKind = "rent" | "own" | "mortgage" | "family";
+type HousingKind = "rent" | "own" | "mortgage" | "family";
 
 export interface BankingProfile {
   /** Meses de histórico até hoje (3 a 24). */
@@ -87,7 +87,7 @@ export const DEFAULT_BANKING_PROFILE: BankingProfile = {
   consentDays: 300,
 };
 
-export type RiskStyle = "conservative" | "moderate" | "bold";
+type RiskStyle = "conservative" | "moderate" | "bold";
 
 export interface PortfolioProfile {
   /** Multiplica os aportes e, por isso, o tamanho da carteira (1 = seed original). */

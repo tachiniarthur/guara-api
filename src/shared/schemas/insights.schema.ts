@@ -29,7 +29,6 @@ export type SpendingTransaction = z.output<typeof spendingTransactionSchema>;
 export const spendingMonthQuerySchema = z.object({
   month: monthKeySchema.optional().describe("Padrão: o mês atual (São Paulo)"),
 });
-export type SpendingMonthQuery = z.output<typeof spendingMonthQuerySchema>;
 
 /** `GET /v1/insights/spending/daily`: entradas e saídas de cada dia do mês, para o gráfico. */
 export const spendingDailyResponseSchema = z.object({
@@ -90,7 +89,6 @@ export type SpendingSummaryResponse = z.output<typeof spendingSummaryResponseSch
 export const spendingMonthlyQuerySchema = z.object({
   months: z.coerce.number().int().min(1).max(24).default(12),
 });
-export type SpendingMonthlyQuery = z.output<typeof spendingMonthlyQuerySchema>;
 
 /** `GET /v1/insights/spending/monthly`: gasto e receita mês a mês, do mais antigo ao atual. */
 export const spendingMonthlyResponseSchema = z.object({

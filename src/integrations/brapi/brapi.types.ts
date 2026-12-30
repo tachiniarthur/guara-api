@@ -1,5 +1,4 @@
-export const BRAPI_PLANS = ["free", "startup", "pro"] as const;
-export type BrapiPlan = (typeof BRAPI_PLANS)[number];
+export type BrapiPlan = "free" | "startup" | "pro";
 
 export const BRAPI_HISTORY_RANGES = ["1mo", "3mo", "6mo", "1y", "2y", "5y", "max"] as const;
 export type BrapiHistoryRange = (typeof BRAPI_HISTORY_RANGES)[number];
@@ -96,7 +95,7 @@ export interface BrapiHistoryPoint {
   adjustedClose: string | null;
 }
 
-export interface BrapiCashDividend {
+interface BrapiCashDividend {
   /** "DIVIDENDO", "JCP"... como a Brapi manda. */
   label: string;
   /** Valor por ação em reais, string decimal (tem mais de duas casas). */
@@ -107,7 +106,7 @@ export interface BrapiCashDividend {
   relatedTo: string | null;
 }
 
-export interface BrapiCorporateEvent {
+interface BrapiCorporateEvent {
   /** "DESDOBRAMENTO", "GRUPAMENTO", "BONIFICAÇÃO"... */
   label: string;
   factor: string;

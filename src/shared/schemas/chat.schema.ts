@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { cursorPageSchema, cursorPaginationQuerySchema } from "./pagination.schema";
 
-export const CHAT_MESSAGE_STATUSES = [
+const CHAT_MESSAGE_STATUSES = [
   "complete",
   "interrupted",
   "truncated",
@@ -9,7 +9,7 @@ export const CHAT_MESSAGE_STATUSES = [
   "refused",
   "error",
 ] as const;
-export const chatMessageStatusSchema = z
+const chatMessageStatusSchema = z
   .enum(CHAT_MESSAGE_STATUSES)
   .describe(
     "complete; interrupted: a conexão caiu no meio (texto parcial); truncated: passou do " +
@@ -19,7 +19,7 @@ export const chatMessageStatusSchema = z
 export type ChatMessageStatus = z.output<typeof chatMessageStatusSchema>;
 
 /** O que o front mostra de uma mensagem, na ordem. */
-export const chatBlockSchema = z.discriminatedUnion("type", [
+const chatBlockSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("text"), text: z.string() }),
   z.object({
     type: z.literal("tool_call"),
@@ -33,7 +33,7 @@ export const chatBlockSchema = z.discriminatedUnion("type", [
 ]);
 export type ChatBlock = z.output<typeof chatBlockSchema>;
 
-export const chatMessageSchema = z.object({
+const chatMessageSchema = z.object({
   id: z.uuid(),
   conversationId: z.uuid(),
   role: z.enum(["user", "assistant"]),
@@ -69,7 +69,6 @@ export const createConversationRequestSchema = z.strictObject({
 export type CreateConversationRequest = z.output<typeof createConversationRequestSchema>;
 
 export const updateConversationRequestSchema = z.strictObject({ title });
-export type UpdateConversationRequest = z.output<typeof updateConversationRequestSchema>;
 
 export const conversationIdParamSchema = z.object({ id: z.uuid() });
 
@@ -83,12 +82,11 @@ export const chatMessageListResponseSchema = cursorPageSchema(chatMessageSchema)
 );
 export type ChatMessageListResponse = z.output<typeof chatMessageListResponseSchema>;
 
-export const CHAT_MESSAGE_MAX_LENGTH = 4_000;
+const CHAT_MESSAGE_MAX_LENGTH = 4_000;
 
 export const sendChatMessageRequestSchema = z.strictObject({
   content: z.string().trim().min(1).max(CHAT_MESSAGE_MAX_LENGTH),
 });
-export type SendChatMessageRequest = z.output<typeof sendChatMessageRequestSchema>;
 
 export const chatSearchQuerySchema = z.object({
   q: z.string().trim().min(2).max(200).describe('Busca em português (aceita "frase" e -termo)'),

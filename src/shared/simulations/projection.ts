@@ -14,7 +14,7 @@ import { Decimal, type DecimalInput, dec, percentToFraction, toPercentString } f
 /** Prazo máximo da simulação: 100 anos. */
 export const MAX_SIMULATION_MONTHS = 1200;
 /** Maior resultado que cabe em centavos sem perder precisão no JSON (≈ R$ 90 trilhões). */
-export const MAX_RESULT_CENTS = Number.MAX_SAFE_INTEGER;
+const MAX_RESULT_CENTS = Number.MAX_SAFE_INTEGER;
 
 /** O resultado passou de `MAX_RESULT_CENTS`: premissas fora da realidade. */
 export class SimulationRangeError extends Error {
@@ -80,7 +80,7 @@ export function growth(rate: Decimal, months: number): Decimal {
 }
 
 /** Valor futuro de `months` aportes de 1 no fim de cada mês: ((1 + r)^n − 1) ÷ r; n com r = 0. */
-export function annuityFutureFactor(rate: Decimal, months: number): Decimal {
+function annuityFutureFactor(rate: Decimal, months: number): Decimal {
   return rate.isZero() ? new Decimal(months) : growth(rate, months).minus(1).dividedBy(rate);
 }
 
@@ -104,7 +104,7 @@ export function toNominal(todayCents: DecimalInput, rates: MonthlyRates, months:
   return dec(todayCents).times(growth(rates.inflation, months));
 }
 
-export interface ProjectionPoint {
+interface ProjectionPoint {
   month: number;
   nominalCents: number;
   todayCents: number;

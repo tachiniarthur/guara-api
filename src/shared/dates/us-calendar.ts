@@ -19,7 +19,7 @@ import { TZDate } from "@date-fns/tz";
 import { easterSunday } from "./b3-calendar";
 import { addDaysToDayKey, dayKeyOf } from "./day-key";
 
-export const NEW_YORK_TIME_ZONE = "America/New_York";
+const NEW_YORK_TIME_ZONE = "America/New_York";
 
 type DateInput = Date | number | string;
 
@@ -95,7 +95,7 @@ export function isUsTradingDay(date: DateInput): boolean {
 }
 
 /** Abertura (9h30) e fechamento (16h) no dia de NY do instante, mesmo que não haja pregão. */
-export function usSessionWindow(date: DateInput): { opensAt: Date; closesAt: Date } {
+function usSessionWindow(date: DateInput): { opensAt: Date; closesAt: Date } {
   const day = inNewYork(date);
   const at = (hour: number, minute: number) =>
     new Date(

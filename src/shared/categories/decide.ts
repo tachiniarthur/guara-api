@@ -3,7 +3,7 @@ import { containsWords, normalizeText } from "./normalize";
 import { PROVIDER_CATEGORY_MAP } from "./provider-map";
 
 /** merchant: estabelecimento igual; description: texto contido na descrição. */
-export type CategoryRuleMatchType = "merchant" | "description";
+type CategoryRuleMatchType = "merchant" | "description";
 
 /** Regra do usuário, como a categorização precisa (o padrão já normalizado). */
 export interface CategoryRuleForMatch {
@@ -25,7 +25,7 @@ export interface TransactionForCategory {
   direction: "debit" | "credit";
 }
 
-export type CategoryDecisionSource = "rule" | "provider" | "keyword";
+type CategoryDecisionSource = "rule" | "provider" | "keyword";
 
 export interface CategoryDecision {
   categoryId: string;

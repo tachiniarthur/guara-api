@@ -48,7 +48,6 @@ export const categorySpendingSchema = z.object({
   sharePct: z.number().int(),
   spent: moneyValueSchema,
 });
-export type CategorySpendingItem = z.output<typeof categorySpendingSchema>;
 
 const spendingByCategorySchema = z.object({
   total: moneyValueSchema,

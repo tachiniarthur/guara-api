@@ -11,7 +11,7 @@ export type PlanId = (typeof PLAN_IDS)[number];
 
 /** Os que podem ser assinados, do mais barato ao mais caro. */
 export const SELLABLE_PLAN_IDS = ["basic", "plus", "pro"] as const satisfies readonly PlanId[];
-export type SellablePlanId = (typeof SELLABLE_PLAN_IDS)[number];
+type SellablePlanId = (typeof SELLABLE_PLAN_IDS)[number];
 
 export const SUPPORT_CHANNELS = ["email", "whatsapp", "advisor"] as const;
 

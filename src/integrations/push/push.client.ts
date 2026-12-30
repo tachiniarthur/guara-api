@@ -21,7 +21,7 @@ export interface PushMessage {
   channelId?: string;
 }
 
-export interface PushErrorDetails {
+interface PushErrorDetails {
   /** `DeviceNotRegistered`, `MessageTooBig`, `MessageRateExceeded`, `InvalidCredentials`... */
   error?: string;
 }

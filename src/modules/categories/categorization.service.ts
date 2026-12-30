@@ -9,7 +9,7 @@ import { CategoryRulesRepository } from "./category-rules.repository";
  * De onde veio a categoria que o `categorize` escolheu. `manual` (escolha do usuário num
  * lançamento) não sai daqui: quem grava é a correção do lançamento, e regra nenhuma a sobrescreve.
  */
-export type CategorySource = "rule" | "provider" | "keyword";
+type CategorySource = "rule" | "provider" | "keyword";
 
 /** Um lançamento a categorizar, com o que o sync já sabe dele. */
 export interface CategorizeItem {

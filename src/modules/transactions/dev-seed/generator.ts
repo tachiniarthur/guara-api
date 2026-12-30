@@ -13,7 +13,7 @@ import type { TransactionDirection, TransactionKind } from "@/shared/spending";
 
 export type DevSeedAccountKey = "checking" | "card";
 
-export interface DevSeedTransaction {
+interface DevSeedTransaction {
   providerTransactionId: string;
   account: DevSeedAccountKey;
   /** Dia em São Paulo. */

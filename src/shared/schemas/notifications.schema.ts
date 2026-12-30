@@ -2,11 +2,11 @@ import { z } from "zod";
 import { NOTIFICATION_TYPES } from "../notifications/templates";
 import { cursorPageSchema, cursorPaginationQuerySchema } from "./pagination.schema";
 
-export const DEVICE_PLATFORMS = ["ios", "android", "web"] as const;
-export const devicePlatformSchema = z.enum(DEVICE_PLATFORMS);
+const DEVICE_PLATFORMS = ["ios", "android", "web"] as const;
+const devicePlatformSchema = z.enum(DEVICE_PLATFORMS);
 
 /** Token do Expo Push: `ExponentPushToken[...]` (ou o formato novo `ExpoPushToken[...]`). */
-export const expoPushTokenSchema = z
+const expoPushTokenSchema = z
   .string()
   .trim()
   .max(255)
@@ -62,7 +62,7 @@ export type UpdateNotificationSettingsRequest = z.output<
 export const notificationTypeSchema = z.enum(NOTIFICATION_TYPES);
 
 /** Item da inbox. `data` traz o que o front precisa para abrir a tela certa (ex.: `alertId`). */
-export const notificationSchema = z.object({
+const notificationSchema = z.object({
   id: z.uuid(),
   type: notificationTypeSchema,
   title: z.string(),

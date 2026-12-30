@@ -28,7 +28,7 @@ const annualPct = (min: number, max: number) =>
 const months = z.number().int().min(0).max(MAX_SIMULATION_MONTHS);
 const age = z.number().int().min(0).max(120);
 
-export const assumptionsInputSchema = z
+const assumptionsInputSchema = z
   .strictObject({
     annualReturnPct: annualPct(-90, 100)
       .optional()
@@ -39,7 +39,7 @@ export const assumptionsInputSchema = z
   })
   .optional();
 
-export const retirementInputSchema = z
+const retirementInputSchema = z
   .strictObject({
     currentAge: age,
     retirementAge: age,
@@ -63,7 +63,7 @@ export const retirementInputSchema = z
     message: "a renda precisa durar até uma idade maior que a de aposentadoria",
   });
 
-export const goalInputSchema = z.strictObject({
+const goalInputSchema = z.strictObject({
   targetCents: positiveCentsSchema.describe("Valor do objetivo em reais de hoje"),
   months: months.describe("Prazo em meses"),
   initialCents: centsSchema.default(0).describe("Quanto já tem guardado para o objetivo"),
@@ -73,16 +73,15 @@ export const goalInputSchema = z.strictObject({
 });
 
 /** De onde vem o valor do corte: a média de uma categoria ou o valor de uma assinatura. */
-export const spendingCutSourceSchema = z.discriminatedUnion("type", [
+const spendingCutSourceSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("category"),
     categoryId: categoryIdSchema,
   }),
   z.strictObject({ type: z.literal("subscription"), subscriptionId: z.uuid() }),
 ]);
-export type SpendingCutSource = z.output<typeof spendingCutSourceSchema>;
 
-export const spendingCutInputSchema = z.strictObject({
+const spendingCutInputSchema = z.strictObject({
   monthlyAmountCents: positiveCentsSchema
     .optional()
     .describe("Quanto deixa de gastar por mês, em reais de hoje. Sem ele, envie `source`"),
@@ -128,14 +127,13 @@ export type CreateSimulationRequest = z.output<typeof createSimulationRequestSch
 export const updateSimulationRequestSchema = z.strictObject({
   name: z.string().trim().min(1).max(80),
 });
-export type UpdateSimulationRequest = z.output<typeof updateSimulationRequestSchema>;
 
 export const simulationIdParamSchema = z.object({ id: z.uuid() });
 
 // ---------------------------------------------------------------------------------------------
 // Respostas
 
-export const referenceRateSchema = z.object({
+const referenceRateSchema = z.object({
   pct: z.string().nullable().describe("% ao ano; null se nunca houve valor"),
   referenceDate: z.iso.date().nullable().describe("Data do dado na fonte"),
   syncedAt: z.iso.datetime().nullable(),
@@ -145,13 +143,13 @@ export const referenceRateSchema = z.object({
     .describe("O último valor salvo é antigo: a fonte falhou nas últimas atualizações"),
 });
 
-export const referenceRatesSchema = z.object({
+const referenceRatesSchema = z.object({
   cdi: referenceRateSchema.describe("CDI ao ano (252 dias úteis), do CDI diário da Brapi"),
   selicTarget: referenceRateSchema.describe("Meta da Selic (Brapi, série selic)"),
   ipca12m: referenceRateSchema.describe("IPCA acumulado em 12 meses (Brapi, série ipca12m)"),
 });
 
-export const resolvedAssumptionsSchema = z.object({
+const resolvedAssumptionsSchema = z.object({
   annualReturnPct: z.string(),
   annualInflationPct: z.string(),
   annualRealReturnPct: percentSchema.describe("Rentabilidade acima da inflação"),

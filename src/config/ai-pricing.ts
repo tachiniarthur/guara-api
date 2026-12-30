@@ -8,8 +8,6 @@ import type { ModelPricing } from "@/shared/ai";
  *
  * Revise quando trocar `AI_ASSISTANT_MODEL` ou quando a tabela mudar.
  */
-export const AI_PRICES_CHECKED_ON = "2026-10-22";
-
 export const AI_MODEL_PRICES: Record<string, ModelPricing> = {
   // Haiku 5.5 tem duas faixas pelo tamanho do prompt (entrada + cache lido e escrito).
   "claude-haiku-5-5": {

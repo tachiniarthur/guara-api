@@ -8,7 +8,7 @@ import {
 } from "./formatted.schema";
 import { transactionRowSchema } from "./transactions.schema";
 
-export const reportPeriodIdSchema = z
+const reportPeriodIdSchema = z
   .enum(["7d", "month", "3m", "12m"])
   .describe("Últimos 7 dias, mês atual, 3 ou 12 meses (com o atual)");
 export type ReportPeriodId = z.output<typeof reportPeriodIdSchema>;
@@ -16,7 +16,6 @@ export type ReportPeriodId = z.output<typeof reportPeriodIdSchema>;
 export const reportScreenQuerySchema = z.object({
   period: reportPeriodIdSchema.default("month"),
 });
-export type ReportScreenQuery = z.output<typeof reportScreenQuerySchema>;
 
 const reportPeriodSchema = z.object({
   id: reportPeriodIdSchema,

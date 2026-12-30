@@ -10,7 +10,7 @@
  */
 import { Decimal, type DecimalInput, dec } from "./decimal";
 
-export const TRADING_DAYS_PER_YEAR = 252;
+const TRADING_DAYS_PER_YEAR = 252;
 
 /** Retorno total do período: fim ÷ início − 1. */
 export function periodReturn(start: DecimalInput, end: DecimalInput): Decimal | null {

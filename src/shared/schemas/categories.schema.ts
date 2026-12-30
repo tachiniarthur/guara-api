@@ -1,17 +1,17 @@
 import { z } from "zod";
 import { categoryIdSchema, centsSchema } from "./common.schema";
 
-export const CATEGORY_KINDS = ["expense", "income", "transfer"] as const;
-export const categoryKindSchema = z
+const CATEGORY_KINDS = ["expense", "income", "transfer"] as const;
+const categoryKindSchema = z
   .enum(CATEGORY_KINDS)
   .describe("expense: gasto; income: receita; transfer: movimentação entre contas e investimentos");
 
-export const subcategorySchema = z.object({
+const subcategorySchema = z.object({
   id: z.string().describe("Slug estável em inglês, o que o lançamento guarda"),
   name: z.string(),
 });
 
-export const categorySchema = z.object({
+const categorySchema = z.object({
   id: z.string().describe("Slug estável em inglês, o que o lançamento guarda"),
   name: z.string(),
   kind: categoryKindSchema,
@@ -25,8 +25,8 @@ export type CategoryListResponse = z.output<typeof categoryListResponseSchema>;
 
 // --- Regras de categorização ---------------------------------------------------------------
 
-export const CATEGORY_RULE_MATCH_TYPES = ["merchant", "description"] as const;
-export const categoryRuleMatchTypeSchema = z
+const CATEGORY_RULE_MATCH_TYPES = ["merchant", "description"] as const;
+const categoryRuleMatchTypeSchema = z
   .enum(CATEGORY_RULE_MATCH_TYPES)
   .describe("merchant: estabelecimento igual; description: texto contido na descrição");
 

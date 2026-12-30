@@ -16,8 +16,8 @@ import type { AuthenticatedRequest } from "@/common/auth";
 import { AppException } from "@/common/errors";
 import { CacheService } from "@/infra/cache";
 
-export const IDEMPOTENCY_HEADER = "idempotency-key";
-export const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
+const IDEMPOTENCY_HEADER = "idempotency-key";
+const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
 /** Quanto tempo a chave fica "em execução" se o processo morrer no meio. */
 const PROCESSING_TTL_SECONDS = 5 * 60;
 const SKIP_IDEMPOTENCY_KEY = "skipIdempotency";

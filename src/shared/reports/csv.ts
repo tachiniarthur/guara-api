@@ -5,7 +5,7 @@
  * apóstrofo na frente. TS puro, sem Nest.
  */
 
-export type CsvKind = "text" | "value";
+type CsvKind = "text" | "value";
 
 export interface CsvColumn {
   header: string;

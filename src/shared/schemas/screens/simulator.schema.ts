@@ -17,7 +17,7 @@ const yearlyPercent = z.coerce.number().min(0).max(30);
 // ---------------------------------------------------------------------------------------------
 // Premissas: o que não vier usa o número da pessoa
 
-export const RETIREMENT_INCLUDES = ["private_pension", "social_security", "properties"] as const;
+const RETIREMENT_INCLUDES = ["private_pension", "social_security", "properties"] as const;
 
 /** Query de `GET /v1/screens/simulator/retirement`. */
 export const retirementSimulatorQuerySchema = z.object({
@@ -35,7 +35,7 @@ export const retirementSimulatorQuerySchema = z.object({
 });
 export type RetirementSimulatorQuery = z.output<typeof retirementSimulatorQuerySchema>;
 
-export const SAVINGS_PLACE_IDS = ["cdb", "treasury", "bank_pot"] as const;
+const SAVINGS_PLACE_IDS = ["cdb", "treasury", "bank_pot"] as const;
 
 /** Query de `GET /v1/screens/simulator/goal`. */
 export const goalSimulatorQuerySchema = z.object({
@@ -68,7 +68,6 @@ const rangeControlSchema = z
     hint: z.string(),
   })
   .describe("Dinheiro em centavos; taxas em pontos percentuais");
-export type RangeControl = z.output<typeof rangeControlSchema>;
 
 const moneyControlSchema = z.object({ cents: z.number().int(), hint: z.string() });
 const choiceControlSchema = z.object({
@@ -100,7 +99,6 @@ const resultSchema = z.object({
 });
 
 const rowToneSchema = z.enum(["neutral", "positive", "negative", "info", "highlight", "muted"]);
-export type RowTone = z.output<typeof rowToneSchema>;
 
 const headingShape = { title: z.string(), subtitle: z.string() };
 
@@ -124,7 +122,6 @@ const timelineSectionSchema = z.object({
     z.object({ when: z.string(), title: z.string(), note: z.string(), isDone: z.boolean() }),
   ),
 });
-export type TimelineSection = z.output<typeof timelineSectionSchema>;
 
 const compositionSectionSchema = z.object({
   ...headingShape,

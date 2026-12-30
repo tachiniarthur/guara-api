@@ -14,7 +14,7 @@ export interface TokenUsage {
 }
 
 /** Preços em US$ por milhão de tokens, como texto decimal. */
-export interface PriceTier {
+interface PriceTier {
   /** Vale até este total de tokens de entrada no prompt (inclusive); `null` = sem teto. */
   upToPromptTokens: number | null;
   input: string;

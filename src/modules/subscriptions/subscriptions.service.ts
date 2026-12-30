@@ -68,7 +68,7 @@ function byNextCharge(a: Subscription, b: Subscription): number {
   return a.nextChargeOn < b.nextChargeOn ? -1 : 1;
 }
 
-export function toSubscription(row: SubscriptionRow, today: string): Subscription {
+function toSubscription(row: SubscriptionRow, today: string): Subscription {
   return {
     id: row.id,
     name: row.customName ?? row.name,

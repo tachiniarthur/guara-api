@@ -28,7 +28,7 @@ export type BudgetProgress = z.output<typeof budgetProgressSchema>;
 const budgetSituationSchema = z.enum(["on_track", "near_limit", "exceeded"]);
 export type BudgetSituation = z.output<typeof budgetSituationSchema>;
 
-export const budgetRowSchema = budgetProgressSchema.extend({
+const budgetRowSchema = budgetProgressSchema.extend({
   situation: budgetSituationSchema,
   exactSpent: moneyValueSchema,
   exactLimit: moneyValueSchema,

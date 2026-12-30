@@ -35,11 +35,11 @@ import {
 } from "@/shared/spending";
 
 /** Estabelecimentos no ranking do mês. PROVISÓRIO. */
-export const TOP_MERCHANTS = 5;
+const TOP_MERCHANTS = 5;
 /** Meses anteriores na média de comparação. PROVISÓRIO. */
-export const AVERAGE_MONTHS = 3;
+const AVERAGE_MONTHS = 3;
 /** Janela padrão da busca de lançamentos (sem `from`). PROVISÓRIO. */
-export const SEARCH_DEFAULT_DAYS = 90;
+const SEARCH_DEFAULT_DAYS = 90;
 const UNCATEGORIZED = "uncategorized";
 
 interface MonthSources {

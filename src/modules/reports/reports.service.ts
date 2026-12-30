@@ -17,11 +17,11 @@ import { FAILED_MESSAGE, REPORTS_BUCKET, reportPath } from "./report-files";
 import { type ReportExportRow, ReportsRepository } from "./reports.repository";
 
 /** Pedidos na fila ou gerando ao mesmo tempo, por usuário. PROVISÓRIO. */
-export const MAX_REPORTS_IN_PROGRESS = 2;
+const MAX_REPORTS_IN_PROGRESS = 2;
 /** Pedido em andamento há mais que isto conta como falho (o worker caiu no meio). */
 const STUCK_AFTER_MS = 60 * 60 * 1000;
 /** Período máximo do extrato. PROVISÓRIO. */
-export const MAX_STATEMENT_DAYS = 366;
+const MAX_STATEMENT_DAYS = 366;
 const LIST_LIMIT = 50;
 
 const iso = (date: Date | null) => date?.toISOString() ?? null;

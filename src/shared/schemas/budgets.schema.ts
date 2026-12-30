@@ -36,7 +36,6 @@ export const budgetIdParamSchema = z.object({ id: z.uuid() });
 export const budgetSummaryQuerySchema = z.object({
   month: monthKeySchema.optional().describe("Padrão: o mês atual (São Paulo)"),
 });
-export type BudgetSummaryQuery = z.output<typeof budgetSummaryQuerySchema>;
 
 export const budgetStatusSchema = z
   .enum(["ok", "attention", "exceeded"])

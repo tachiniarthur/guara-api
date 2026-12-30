@@ -68,7 +68,7 @@ export type UpdatePlannedExpenseRequest = z.output<typeof updatePlannedExpenseRe
 export const plannedExpenseIdParamSchema = z.object({ id: z.uuid() });
 
 /** Gasto que se repetiu nos lançamentos e ainda não é assinatura nem gasto futuro. */
-export const plannedExpenseSuggestionSchema = z.object({
+const plannedExpenseSuggestionSchema = z.object({
   key: z.string().describe("Estabelecimento; vai no `merchantKey` ao aceitar ou dispensar"),
   name: z.string(),
   amountCents: signedCentsSchema.describe("Total do mês mais recente da sequência"),
@@ -91,11 +91,8 @@ export type PlannedExpenseSuggestionListResponse = z.output<
 export const dismissPlannedExpenseSuggestionRequestSchema = z.strictObject({
   merchantKey,
 });
-export type DismissPlannedExpenseSuggestionRequest = z.output<
-  typeof dismissPlannedExpenseSuggestionRequestSchema
->;
 
-export const PROJECTION_MAX_MONTHS = 60;
+const PROJECTION_MAX_MONTHS = 60;
 
 export const spendingProjectionQuerySchema = z.object({
   months: z.coerce
@@ -108,7 +105,7 @@ export const spendingProjectionQuerySchema = z.object({
 });
 export type SpendingProjectionQuery = z.output<typeof spendingProjectionQuerySchema>;
 
-export const projectionItemSchema = z.object({
+const projectionItemSchema = z.object({
   kind: z.enum(["subscription", "planned"]),
   id: z.uuid(),
   name: z.string(),
@@ -116,7 +113,7 @@ export const projectionItemSchema = z.object({
   amountCents: signedCentsSchema,
 });
 
-export const projectedMonthSchema = z.object({
+const projectedMonthSchema = z.object({
   month: monthKeySchema,
   totalCents: signedCentsSchema,
   subscriptionsCents: signedCentsSchema,

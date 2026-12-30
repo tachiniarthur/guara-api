@@ -1,7 +1,7 @@
 /** Schemas de paginação por cursor (zod puro, sem Nest). */
 import { z } from "zod";
 
-export const PAGINATION_DEFAULT_LIMIT = 20;
+const PAGINATION_DEFAULT_LIMIT = 20;
 export const PAGINATION_MAX_LIMIT = 100;
 
 export const cursorPaginationQuerySchema = z.object({

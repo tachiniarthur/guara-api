@@ -12,9 +12,9 @@ import { addMonthsToMonthKey, monthOfDay } from "./months";
  */
 
 /** Diferença aceita entre os meses da sequência. */
-export const RECURRING_SIMILAR_AMOUNT = 0.1;
+const RECURRING_SIMILAR_AMOUNT = 0.1;
 /** Meses seguidos que fazem um gasto recorrente. */
-export const RECURRING_MIN_MONTHS = 3;
+const RECURRING_MIN_MONTHS = 3;
 /** Histórico olhado na detecção. */
 export const RECURRING_LOOKBACK_MONTHS = 12;
 /** Categorias que nunca viram gasto fixo sugerido (movimentações e receitas). */

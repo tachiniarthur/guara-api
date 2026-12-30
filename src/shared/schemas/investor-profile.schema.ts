@@ -10,7 +10,7 @@ import { percentSchema } from "./common.schema";
 export const investorProfileKindSchema = z.enum(INVESTOR_PROFILES);
 export const assetClassSchema = z.enum(ASSET_CLASSES);
 
-export const allocationItemSchema = z.object({
+const allocationItemSchema = z.object({
   assetClass: assetClassSchema,
   label: z.string(),
   targetPct: percentSchema,

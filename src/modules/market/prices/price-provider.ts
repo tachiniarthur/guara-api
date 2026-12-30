@@ -7,7 +7,7 @@ import type { AssetType } from "@/shared/schemas";
  * interface e mudar o mapa do roteador.
  */
 
-export type PriceSource = "brapi" | "twelve_data";
+type PriceSource = "brapi" | "twelve_data";
 
 /** Mercados cobertos hoje: Brasil (B3, sem MIC ou BVMF) e EUA. */
 export type PriceMarket = "br" | "us";

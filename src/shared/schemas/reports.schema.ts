@@ -4,13 +4,13 @@ import { REPORT_FORMATS, REPORT_TYPES, REPORT_TYPE_FORMATS } from "../reports/la
 
 const day = z.iso.date();
 
-export const reportTypeSchema = z
+const reportTypeSchema = z
   .enum(REPORT_TYPES)
   .describe(
     "transactions: extrato (CSV); monthly_spending: gastos do mês (CSV ou PDF); portfolio: carteira (CSV ou PDF); full_export: cópia completa dos dados (JSON)",
   );
-export const reportFormatSchema = z.enum(REPORT_FORMATS);
-export const reportStatusSchema = z
+const reportFormatSchema = z.enum(REPORT_FORMATS);
+const reportStatusSchema = z
   .enum(["queued", "processing", "ready", "failed", "expired"])
   .describe("expired: o arquivo venceu (7 dias) e foi apagado; peça de novo");
 

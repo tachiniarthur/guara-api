@@ -5,7 +5,7 @@ import type { Random } from "./random";
  * possam contradizer os dados semeados); quem quiser os números pergunta no chat de verdade.
  */
 
-export interface DemoMessage {
+interface DemoMessage {
   role: "user" | "assistant";
   text: string;
 }

@@ -1,24 +1,24 @@
 import { z } from "zod";
 
 /** Telas com layout editável. */
-export const LAYOUT_SCREENS = ["home", "spending"] as const;
-export const layoutScreenSchema = z.enum(LAYOUT_SCREENS);
+const LAYOUT_SCREENS = ["home", "spending"] as const;
+const layoutScreenSchema = z.enum(LAYOUT_SCREENS);
 export type LayoutScreen = z.output<typeof layoutScreenSchema>;
 
 /**
  * Tamanho do bloco na grade de 12 colunas do desktop: `xs` 1/4, `s` 1/3, `m` 1/2, `l` 2/3,
  * `xl` a largura toda. No tablet e no celular cada app adapta (o celular tem uma coluna só).
  */
-export const LAYOUT_SIZES = ["xs", "s", "m", "l", "xl"] as const;
-export const layoutSizeSchema = z.enum(LAYOUT_SIZES);
+const LAYOUT_SIZES = ["xs", "s", "m", "l", "xl"] as const;
+const layoutSizeSchema = z.enum(LAYOUT_SIZES);
 
 /**
  * Altura do bloco: `short` (baixo, o resto rola dentro do bloco ou esmaece), `auto` (a do
  * conteúdo) ou `tall` (mais alto). Opcional: layouts salvos antes valem `auto` (ou `short` com
  * `compact`).
  */
-export const LAYOUT_HEIGHTS = ["short", "auto", "tall"] as const;
-export const layoutHeightSchema = z.enum(LAYOUT_HEIGHTS);
+const LAYOUT_HEIGHTS = ["short", "auto", "tall"] as const;
+const layoutHeightSchema = z.enum(LAYOUT_HEIGHTS);
 
 export const layoutBlockSchema = z.strictObject({
   id: z

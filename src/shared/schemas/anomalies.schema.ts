@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { UNUSUAL_REASONS } from "../notifications/templates";
 
-export const unusualReasonSchema = z
+const unusualReasonSchema = z
   .enum(UNUSUAL_REASONS)
   .describe(
     "amount: valor muito acima do normal; night: de madrugada; new_category: categoria nova; duplicate: possível cobrança duplicada",

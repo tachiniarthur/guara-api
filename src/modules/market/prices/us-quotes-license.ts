@@ -6,7 +6,7 @@ import { AppConfig } from "@/config";
  * usuários liberados). Ids são uuids, então não colidem com "worker".
  */
 export type PriceViewer = string;
-export const WORKER_VIEWER: PriceViewer = "worker";
+const WORKER_VIEWER: PriceViewer = "worker";
 
 /**
  * Trava de licença das cotações dos EUA. O plano gratuito da Twelve Data é só para uso interno,

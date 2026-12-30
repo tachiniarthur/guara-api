@@ -4,7 +4,7 @@ import { type AuthenticatedRequest, IS_PUBLIC_KEY } from "@/common/auth";
 import { AppException } from "@/common/errors";
 import { PlanLimitsService } from "./plan-limits.service";
 
-export const WITHOUT_PLAN_KEY = "plans:withoutPlan";
+const WITHOUT_PLAN_KEY = "plans:withoutPlan";
 
 /**
  * Libera a rota para quem ainda não tem plano: perfil, planos, aparelhos, avisos, onboarding e

@@ -21,7 +21,7 @@ import {
 } from "./category-rules.repository";
 
 /** Regras por usuário. PROVISÓRIO. */
-export const MAX_RULES_PER_USER = 200;
+const MAX_RULES_PER_USER = 200;
 
 const MATCH_KEY = "category_rules_user_match_key";
 

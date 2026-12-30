@@ -5,14 +5,14 @@
 import PDFDocument from "pdfkit";
 import { EMPTY_LABEL } from "../format";
 
-export interface PdfColumn {
+interface PdfColumn {
   header: string;
   /** Fração da largura útil; a soma das colunas deve dar 1. */
   width: number;
   align?: "left" | "right";
 }
 
-export interface PdfSection {
+interface PdfSection {
   title: string;
   columns: PdfColumn[];
   rows: string[][];

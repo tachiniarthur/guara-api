@@ -34,7 +34,7 @@ export function comparableName(value: string): string {
  * Com ticker: mesmo ticker na mesma bolsa. Sem ticker (renda fixa, fundo, previdência): mesmo
  * tipo e o mesmo nome, ou o mesmo emissor com o mesmo vencimento.
  */
-export function isSameInvestment(a: DuplicateCandidate, b: DuplicateCandidate): boolean {
+function isSameInvestment(a: DuplicateCandidate, b: DuplicateCandidate): boolean {
   if (a.symbol || b.symbol) {
     return (
       a.symbol !== null &&

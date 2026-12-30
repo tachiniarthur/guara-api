@@ -12,7 +12,7 @@ import { ZodError } from "zod";
 import { AppException, type ErrorBody } from "./app.exception";
 import { DEFAULT_MESSAGES, ERROR_STATUS, ErrorCode } from "./error-code";
 
-export interface ValidationIssue {
+interface ValidationIssue {
   path: string;
   code: string;
   message: string;

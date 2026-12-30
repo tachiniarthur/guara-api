@@ -43,7 +43,7 @@ const PERIODS: Record<
   yearly: { minDays: 350, maxDays: 380, minCharges: 2, months: 12 },
 };
 /** Diferença aceita entre duas cobranças da mesma assinatura (fora do degrau de preço). */
-export const SIMILAR_AMOUNT = 0.1;
+const SIMILAR_AMOUNT = 0.1;
 
 /** Dias sem cobrança (2 períodos) para a assinatura aparecer como parada. */
 export function stoppedAfterDays(period: BillingPeriod): number {
@@ -147,7 +147,7 @@ export function monthlyAmountCents(period: BillingPeriod, amountCents: number): 
  * Serviços conhecidos (PROVISÓRIO): nome para mostrar a partir do estabelecimento normalizado.
  * A chave casa como palavra inteira no `merchant_key`.
  */
-export const KNOWN_SERVICES: ReadonlyArray<{ phrase: string; name: string }> = [
+const KNOWN_SERVICES: ReadonlyArray<{ phrase: string; name: string }> = [
   { phrase: "netflix", name: "Netflix" },
   { phrase: "spotify", name: "Spotify" },
   { phrase: "disney", name: "Disney+" },

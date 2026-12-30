@@ -2,27 +2,18 @@ import { z } from "zod";
 import { percentSchema, signedCentsSchema } from "./common.schema";
 
 /** Tipos de ativo do catálogo (coluna `asset_catalog.asset_type`). */
-export const ASSET_TYPES = [
-  "stock",
-  "unit",
-  "fii",
-  "etf",
-  "bdr",
-  "fund",
-  "index",
-  "crypto",
-] as const;
-export const assetTypeSchema = z.enum(ASSET_TYPES);
+const ASSET_TYPES = ["stock", "unit", "fii", "etf", "bdr", "fund", "index", "crypto"] as const;
+const assetTypeSchema = z.enum(ASSET_TYPES);
 export type AssetType = z.output<typeof assetTypeSchema>;
 
 /** Janelas do gráfico de histórico. */
 export const MARKET_HISTORY_RANGES = ["1mo", "3mo", "6mo", "1y", "5y"] as const;
-export const marketHistoryRangeSchema = z.enum(MARKET_HISTORY_RANGES);
+const marketHistoryRangeSchema = z.enum(MARKET_HISTORY_RANGES);
 export type MarketHistoryRange = z.output<typeof marketHistoryRangeSchema>;
 
 /** Períodos dos indicadores de desempenho da página do ativo. */
 export const PERFORMANCE_PERIODS = ["1mo", "3mo", "6mo", "1y"] as const;
-export const performancePeriodSchema = z.enum(PERFORMANCE_PERIODS);
+const performancePeriodSchema = z.enum(PERFORMANCE_PERIODS);
 export type PerformancePeriod = z.output<typeof performancePeriodSchema>;
 
 /** Recursos que o plano atual da Brapi não cobre e por isso vieram `null`. */
@@ -47,7 +38,7 @@ export const assetSearchQuerySchema = z.object({
 });
 export type AssetSearchQuery = z.output<typeof assetSearchQuerySchema>;
 
-export const assetSummarySchema = z.object({
+const assetSummarySchema = z.object({
   symbol: z.string(),
   name: z.string(),
   longName: z.string().nullable(),
@@ -78,7 +69,7 @@ export const quotesQuerySchema = z.object({
 });
 
 /** Cotação. Campo que a fonte não mandou vem `null`; ticker sem cotação vem com tudo `null`. */
-export const quoteSchema = z.object({
+const quoteSchema = z.object({
   symbol: z.string(),
   priceCents: signedCentsSchema.nullable(),
   previousCloseCents: signedCentsSchema.nullable(),
@@ -109,7 +100,7 @@ export const historyResponseSchema = z.object({
 });
 export type HistoryResponse = z.output<typeof historyResponseSchema>;
 
-export const performanceSchema = z.object({
+const performanceSchema = z.object({
   period: performancePeriodSchema,
   from: day.nullable(),
   to: day.nullable(),

@@ -1,2 +1,2 @@
 export { CryptoModule } from "./crypto.module";
-export { CryptoService, DecryptionError } from "./crypto.service";
+export { CryptoService } from "./crypto.service";

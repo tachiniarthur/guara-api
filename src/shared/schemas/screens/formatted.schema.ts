@@ -14,7 +14,6 @@ export const percentValueSchema = z.object({
   value: z.number().nullable().describe("Pontos percentuais"),
   formatted: z.string().describe('"12,5%"; "—" sem valor'),
 });
-export type PercentValue = z.output<typeof percentValueSchema>;
 
 export const changeDirectionSchema = z
   .enum(["up", "down"])
@@ -23,7 +22,6 @@ export const changeDirectionSchema = z
 
 /** Variação em pontos percentuais: o texto não leva sinal, quem mostra o lado é `direction`. */
 export const percentChangeSchema = percentValueSchema.extend({ direction: changeDirectionSchema });
-export type PercentChange = z.output<typeof percentChangeSchema>;
 
 /** Uma linha "rótulo: valor". */
 export const labeledValueSchema = z.object({ label: z.string(), value: z.string() });
@@ -48,4 +46,3 @@ export const screenMonthQuerySchema = z.object({
     .optional()
     .describe("Padrão: o mês atual (São Paulo)"),
 });
-export type ScreenMonthQuery = z.output<typeof screenMonthQuerySchema>;

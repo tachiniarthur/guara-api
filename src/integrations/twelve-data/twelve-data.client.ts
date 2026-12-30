@@ -13,7 +13,7 @@ import { type FetchFn, HTTP_FETCH, UpstreamError, getJson, isUpstreamError, kind
  */
 
 /** Bolsas dos EUA aceitas (ISO 10383): Nasdaq, NYSE, NYSE Arca, Cboe BZX e NYSE American. */
-export const US_MIC_CODES = ["XNAS", "XNYS", "ARCX", "BATS", "XASE"] as const;
+const US_MIC_CODES = ["XNAS", "XNYS", "ARCX", "BATS", "XASE"] as const;
 export type UsMicCode = (typeof US_MIC_CODES)[number];
 
 export const isUsMicCode = (value: string | null | undefined): value is UsMicCode =>
@@ -39,7 +39,7 @@ const marketQuery = (micCode: UsMicCode): Record<string, string> =>
 /** Créditos que cada chamada consome (página de cada endpoint). */
 export const TWELVE_DATA_CREDITS = { quote: 1, symbolSearch: 1 } as const;
 
-export type TwelveDataInstrumentType = "stock" | "etf";
+type TwelveDataInstrumentType = "stock" | "etf";
 
 export interface TwelveDataQuote {
   symbol: string;
@@ -139,11 +139,7 @@ function throwIfError(body: ErrorBody): void {
   throw new UpstreamError(SERVICE, kindOf(code), code, `erro ${code}`);
 }
 
-export function toTwelveDataQuote(
-  symbol: string,
-  micCode: UsMicCode,
-  body: QuoteBody,
-): TwelveDataQuote {
+function toTwelveDataQuote(symbol: string, micCode: UsMicCode, body: QuoteBody): TwelveDataQuote {
   const price = toDecimalText(body.close);
   const changePercent = toDecimalText(body.percent_change);
   return {

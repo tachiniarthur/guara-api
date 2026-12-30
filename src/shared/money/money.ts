@@ -8,7 +8,7 @@
 /** Inteiro de centavos. O alias documenta a intenção; a checagem real é `isCents`. */
 export type Cents = number;
 
-export class MoneyError extends Error {
+class MoneyError extends Error {
   constructor(message: string) {
     super(message);
     this.name = "MoneyError";

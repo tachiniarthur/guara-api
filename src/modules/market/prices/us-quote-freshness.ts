@@ -1,9 +1,9 @@
 import { isUsSessionOpen, lastUsSessionClose } from "@/shared/dates";
 
 /** Com o pregão dos EUA aberto, o preço em cache vale 15 minutos. */
-export const US_OPEN_TTL_MS = 15 * 60 * 1000;
+const US_OPEN_TTL_MS = 15 * 60 * 1000;
 /** Folga depois do fechamento para a fonte publicar o preço final. */
-export const US_AFTER_CLOSE_GRACE_MS = 5 * 60 * 1000;
+const US_AFTER_CLOSE_GRACE_MS = 5 * 60 * 1000;
 
 /**
  * O preço buscado em `fetchedAt` ainda serve agora? Pregão aberto: validade curta. Fechado (noite,

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { centsSchema } from "./common.schema";
 
-export const BELONGING_KINDS = ["real_estate", "vehicle"] as const;
+const BELONGING_KINDS = ["real_estate", "vehicle"] as const;
 export const belongingKindSchema = z.enum(BELONGING_KINDS);
 
 const day = z.iso.date();
@@ -47,7 +47,7 @@ export const belongingSchema = z.object({
 });
 export type Belonging = z.output<typeof belongingSchema>;
 
-export const belongingTotalsSchema = z.object({
+const belongingTotalsSchema = z.object({
   count: z.number().int(),
   valueCents: z.number().int(),
   debtCents: z.number().int(),

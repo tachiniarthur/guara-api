@@ -98,7 +98,7 @@ const overviewSchema = z.object({
 export type HomeOverview = z.output<typeof overviewSchema>;
 
 /** Gasto de uma categoria contra o teto dela. */
-export const categoryBudgetSchema = z.object({
+const categoryBudgetSchema = z.object({
   categoryId: z.string(),
   name: z.string(),
   spent: moneyValueSchema,

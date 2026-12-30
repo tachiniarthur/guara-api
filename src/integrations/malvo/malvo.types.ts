@@ -20,7 +20,7 @@ export interface MalvoCursorEnvelope<T> {
   next: string | null;
 }
 
-export type MalvoItemStatus =
+type MalvoItemStatus =
   | "CREATING"
   | "UPDATING"
   | "LOGIN_IN_PROGRESS"

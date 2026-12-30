@@ -5,7 +5,7 @@ import postgres from "postgres";
 import { AppConfig, type Env } from "@/config";
 import * as schema from "./schema";
 
-export type Schema = typeof schema;
+type Schema = typeof schema;
 export type Db = PostgresJsDatabase<Schema>;
 /** Transação aberta pelo `withUser()` ou pelo `ServiceDatabase.db.transaction()`. */
 export type Tx = Parameters<Parameters<Db["transaction"]>[0]>[0];

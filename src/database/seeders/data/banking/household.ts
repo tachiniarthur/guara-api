@@ -5,7 +5,7 @@ import { BIG_PURCHASES, EMPLOYERS, PEOPLE, SUBSCRIPTIONS } from "./banking.catal
 import type { BankingLedger } from "./banking-ledger";
 import type { SeedBank } from "./banking.types";
 
-export interface HouseholdSubscription {
+interface HouseholdSubscription {
   name: string;
   category: string;
   cents: number;
@@ -13,7 +13,7 @@ export interface HouseholdSubscription {
   account: string;
 }
 
-export interface BigPurchase {
+interface BigPurchase {
   name: string;
   category: string;
   installments: number;

@@ -15,7 +15,7 @@ import {
 } from "./notifications.repository";
 
 /** Cada aviso vira um envio por aparelho: os que não aparecem há mais tempo saem. PROVISÓRIO. */
-export const MAX_DEVICES_PER_USER = 20;
+const MAX_DEVICES_PER_USER = 20;
 
 /** Aparelhos e preferências de aviso. Único export do módulo. */
 @Injectable()

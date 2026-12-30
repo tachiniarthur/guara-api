@@ -3,8 +3,8 @@ import { cursorPaginationQuerySchema } from "../pagination.schema";
 import { notificationTypeSchema } from "../notifications.schema";
 import { labeledValueSchema } from "./formatted.schema";
 
-export const NOTIFICATION_TOPICS = ["spending", "investments", "account"] as const;
-export const notificationTopicSchema = z.enum(NOTIFICATION_TOPICS);
+const NOTIFICATION_TOPICS = ["spending", "investments", "account"] as const;
+const notificationTopicSchema = z.enum(NOTIFICATION_TOPICS);
 export type NotificationTopic = z.output<typeof notificationTopicSchema>;
 
 /** `GET /v1/screens/notifications`: o que fica ao lado da lista de avisos. */

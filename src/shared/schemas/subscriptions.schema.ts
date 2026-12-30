@@ -6,7 +6,7 @@ import {
   spendingCentsSchema,
 } from "./common.schema";
 
-export const SUBSCRIPTION_STATUSES = ["active", "ignored", "stopped"] as const;
+const SUBSCRIPTION_STATUSES = ["active", "ignored", "stopped"] as const;
 export const subscriptionStatusSchema = z
   .enum(SUBSCRIPTION_STATUSES)
   .describe(

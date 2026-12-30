@@ -4,7 +4,7 @@ import type { SeedAccount, SeedBank, SeedBanking } from "./banking.types";
 import type { BankingContext } from "./household";
 
 /** Dia do pagamento da fatura do mês anterior. */
-export const CARD_BILL_DUE_DAY = 12;
+const CARD_BILL_DUE_DAY = 12;
 
 type SeedBills = SeedBanking["bills"];
 

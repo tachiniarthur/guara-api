@@ -16,7 +16,7 @@ import {
 } from "./belongings.repository";
 
 /** Teto técnico. PROVISÓRIO. */
-export const MAX_BELONGINGS_PER_USER = 100;
+const MAX_BELONGINGS_PER_USER = 100;
 
 const futureDate = () =>
   AppException.invalidField("valueDate", "A data do valor não pode ser futura.");

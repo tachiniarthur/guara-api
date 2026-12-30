@@ -20,7 +20,7 @@ import { type BudgetRow, BudgetsRepository } from "./budgets.repository";
  * Teto técnico de quem tem tetos ilimitados no plano (o total e um por categoria de cima cabem
  * com folga). PROVISÓRIO.
  */
-export const MAX_BUDGETS_PER_USER = 30;
+const MAX_BUDGETS_PER_USER = 30;
 
 const notFound = () => AppException.notFound("Não encontramos esse teto.");
 
