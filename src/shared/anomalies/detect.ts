@@ -54,12 +54,82 @@ function median(values: number[]): number {
     : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2);
 }
 
-/** A compra veio antes do candidato (mesmo dia sem hora conta como antes, menos ele mesmo). */
-function before(item: PurchaseForAnomaly, candidate: PurchaseForAnomaly): boolean {
-  if (item.id === candidate.id) return false;
-  if (item.occurredAt && candidate.occurredAt) return item.occurredAt < candidate.occurredAt;
-  return item.occurredOn <= candidate.occurredOn;
+/** A compra veio antes do candidato. Sem hora ou na mesma hora, desempata pelo id. */
+function isBefore(item: PurchaseForAnomaly, candidate: PurchaseForAnomaly): boolean {
+  if (item.occurredAt && candidate.occurredAt) {
+    const difference = item.occurredAt.getTime() - candidate.occurredAt.getTime();
+    return difference === 0 ? item.id < candidate.id : difference < 0;
+  }
+  if (item.occurredOn !== candidate.occurredOn) return item.occurredOn < candidate.occurredOn;
+  return item.id < candidate.id;
 }
+
+/** A compra avaliada e as que vieram antes dela. */
+interface AnomalyContext {
+  candidate: PurchaseForAnomaly;
+  previous: readonly PurchaseForAnomaly[];
+  topCategoryOf: (categoryId: string) => string;
+}
+
+const previousSince = ({ candidate, previous }: AnomalyContext, days: number) => {
+  const start = addDaysToDayKey(candidate.occurredOn, -days);
+  return previous.filter((item) => item.occurredOn >= start);
+};
+
+const isAtNight = (item: PurchaseForAnomaly): boolean =>
+  item.occurredAt !== null && saoPauloHour(item.occurredAt) < NIGHT_END_HOUR;
+
+/** Valor muito acima do normal do estabelecimento; sem histórico dele, da categoria. */
+function isUnusualAmount(context: AnomalyContext): boolean {
+  const { candidate } = context;
+  if (candidate.amountCents <= AMOUNT_MIN_CENTS) return false;
+  const recent = previousSince(context, AMOUNT_WINDOW_DAYS);
+  const samples = [
+    candidate.merchantKey
+      ? recent.filter((item) => item.merchantKey === candidate.merchantKey)
+      : [],
+    candidate.categoryId ? recent.filter((item) => item.categoryId === candidate.categoryId) : [],
+  ];
+  const sample = samples.find((items) => items.length >= MIN_SAMPLES);
+  if (!sample) return false;
+  return candidate.amountCents > AMOUNT_FACTOR * median(sample.map((item) => item.amountCents));
+}
+
+/** Compra de madrugada sem nenhuma outra nesse horário nos últimos meses. */
+function isUnusualNight(context: AnomalyContext): boolean {
+  const { candidate } = context;
+  if (!isAtNight(candidate) || candidate.amountCents <= NIGHT_MIN_CENTS) return false;
+  return !previousSince(context, NIGHT_WINDOW_DAYS).some(isAtNight);
+}
+
+function isNewCategory(context: AnomalyContext): boolean {
+  const { candidate, topCategoryOf } = context;
+  if (!candidate.categoryId || candidate.amountCents <= NEW_CATEGORY_MIN_CENTS) return false;
+  const top = topCategoryOf(candidate.categoryId);
+  return !previousSince(context, NEW_CATEGORY_WINDOW_DAYS).some(
+    (item) => item.categoryId !== null && topCategoryOf(item.categoryId) === top,
+  );
+}
+
+/** Mesmo estabelecimento e valor em até 24 h (no mesmo dia, quando falta a hora). */
+function isPossibleDuplicate({ candidate, previous }: AnomalyContext): boolean {
+  if (!candidate.merchantKey) return false;
+  return previous.some((item) => {
+    if (item.merchantKey !== candidate.merchantKey) return false;
+    if (item.amountCents !== candidate.amountCents) return false;
+    if (item.occurredAt && candidate.occurredAt) {
+      return candidate.occurredAt.getTime() - item.occurredAt.getTime() <= DAY_MS;
+    }
+    return item.occurredOn === candidate.occurredOn;
+  });
+}
+
+const REASON_CHECKS: Record<UnusualReason, (context: AnomalyContext) => boolean> = {
+  amount: isUnusualAmount,
+  night: isUnusualNight,
+  new_category: isNewCategory,
+  duplicate: isPossibleDuplicate,
+};
 
 /**
  * Motivos para a compra ser fora do padrão, do mais forte ao mais fraco (vazio = normal).
@@ -75,72 +145,7 @@ export function unusualReasons(
 ): UnusualReason[] {
   if (!firstTransactionOn) return [];
   if (firstTransactionOn > addDaysToDayKey(candidate.occurredOn, -MIN_HISTORY_DAYS)) return [];
-  const previous = history.filter((item) => before(item, candidate));
-  const since = (days: number) => addDaysToDayKey(candidate.occurredOn, -days);
-  const reasons = new Set<UnusualReason>();
-
-  // Valor muito acima do normal do estabelecimento (ou da categoria).
-  if (candidate.amountCents > AMOUNT_MIN_CENTS) {
-    const recent = previous.filter((item) => item.occurredOn >= since(AMOUNT_WINDOW_DAYS));
-    const sameMerchant = candidate.merchantKey
-      ? recent.filter((item) => item.merchantKey === candidate.merchantKey)
-      : [];
-    const sameCategory = candidate.categoryId
-      ? recent.filter((item) => item.categoryId === candidate.categoryId)
-      : [];
-    const sample =
-      sameMerchant.length >= MIN_SAMPLES
-        ? sameMerchant
-        : sameCategory.length >= MIN_SAMPLES
-          ? sameCategory
-          : null;
-    if (
-      sample &&
-      candidate.amountCents > AMOUNT_FACTOR * median(sample.map((i) => i.amountCents))
-    ) {
-      reasons.add("amount");
-    }
-  }
-
-  // Madrugada sem precedente.
-  if (
-    candidate.occurredAt &&
-    saoPauloHour(candidate.occurredAt) < NIGHT_END_HOUR &&
-    candidate.amountCents > NIGHT_MIN_CENTS &&
-    !previous.some(
-      (item) =>
-        item.occurredOn >= since(NIGHT_WINDOW_DAYS) &&
-        item.occurredAt !== null &&
-        saoPauloHour(item.occurredAt) < NIGHT_END_HOUR,
-    )
-  ) {
-    reasons.add("night");
-  }
-
-  // Categoria nova.
-  if (candidate.categoryId && candidate.amountCents > NEW_CATEGORY_MIN_CENTS) {
-    const top = topCategoryOf(candidate.categoryId);
-    const used = previous.some(
-      (item) =>
-        item.categoryId !== null &&
-        item.occurredOn >= since(NEW_CATEGORY_WINDOW_DAYS) &&
-        topCategoryOf(item.categoryId) === top,
-    );
-    if (!used) reasons.add("new_category");
-  }
-
-  // Possível duplicidade: mesmo lugar e valor em até 24 h.
-  if (candidate.merchantKey) {
-    const duplicate = previous.some((item) => {
-      if (item.merchantKey !== candidate.merchantKey) return false;
-      if (item.amountCents !== candidate.amountCents) return false;
-      if (item.occurredAt && candidate.occurredAt) {
-        return candidate.occurredAt.getTime() - item.occurredAt.getTime() <= DAY_MS;
-      }
-      return item.occurredOn === candidate.occurredOn;
-    });
-    if (duplicate) reasons.add("duplicate");
-  }
-
-  return REASON_ORDER.filter((reason) => reasons.has(reason));
+  const previous = history.filter((item) => isBefore(item, candidate));
+  const context: AnomalyContext = { candidate, previous, topCategoryOf };
+  return REASON_ORDER.filter((reason) => REASON_CHECKS[reason](context));
 }

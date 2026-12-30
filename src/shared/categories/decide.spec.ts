@@ -113,6 +113,20 @@ describe("decideCategory", () => {
     });
   });
 
+  it.each([
+    ["MERCADO LIVRE", "shopping"],
+    ["MERCADOLIVRE*LOJA", "shopping"],
+    ["MERCADO DO BAIRRO", "groceries"],
+    ["MERCADO PAGO*UBER", "transport"],
+  ])("%s é %s", (description, categoryId) => {
+    const known = new Set([...KNOWN, "shopping", "groceries", "transport"]);
+    expect(decideCategory(tx({ description }), [], known)).toMatchObject({ categoryId });
+  });
+
+  it("meio de pagamento sozinho não diz a categoria", () => {
+    expect(decideCategory(tx({ description: "MERCADO PAGO" }), [], KNOWN)).toBeNull();
+  });
+
   it("receita só em entrada; gasto só em saída; transferência nos dois", () => {
     expect(decideCategory(tx({ description: "SALARIO EMPRESA X" }), [], KNOWN)).toBeNull();
     expect(

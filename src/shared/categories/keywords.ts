@@ -1,4 +1,10 @@
 /**
+ * Meios de pagamento que aparecem no lugar da loja: saem do texto antes da busca, para
+ * "MERCADO PAGO" não virar supermercado.
+ */
+export const PAYMENT_SERVICE_PHRASES: readonly string[] = ["mercado pago", "mercadopago"];
+
+/**
  * Palavras-chave da descrição do lançamento → categoria (PROVISÓRIO). Comparação por palavra
  * inteira no texto normalizado (`normalizeText`), para "oi" não casar com "oito". A primeira
  * que casar vence; as mais específicas vêm antes.
@@ -11,15 +17,7 @@ export const CATEGORY_KEYWORDS: ReadonlyArray<{ phrases: readonly string[]; cate
     },
     { phrases: ["padaria", "panificadora", "cafeteria", "starbucks"], categoryId: "bakery" },
     {
-      phrases: [
-        "supermercado",
-        "carrefour",
-        "pao de acucar",
-        "assai",
-        "atacadao",
-        "hortifruti",
-        "mercado",
-      ],
+      phrases: ["supermercado", "carrefour", "pao de acucar", "assai", "atacadao", "hortifruti"],
       categoryId: "groceries",
     },
     {
@@ -92,8 +90,19 @@ export const CATEGORY_KEYWORDS: ReadonlyArray<{ phrases: readonly string[]; cate
     { phrases: ["magazine luiza", "magalu", "kabum", "fast shop"], categoryId: "electronics" },
     { phrases: ["leroy merlin", "tok stok", "telhanorte"], categoryId: "home" },
     {
-      phrases: ["amazon", "mercado livre", "shopee", "aliexpress", "renner", "riachuelo", "c a"],
+      phrases: [
+        "amazon",
+        "mercado livre",
+        "mercadolivre",
+        "shopee",
+        "aliexpress",
+        "renner",
+        "riachuelo",
+        "c a",
+      ],
       categoryId: "shopping",
     },
+    // Depois das frases com "mercado": sozinha, a palavra é o mercado do bairro.
+    { phrases: ["mercado"], categoryId: "groceries" },
     { phrases: ["salario", "folha de pagamento", "pagto salario"], categoryId: "salary" },
   ];

@@ -1,4 +1,4 @@
-import { CATEGORY_KEYWORDS } from "./keywords";
+import { CATEGORY_KEYWORDS, PAYMENT_SERVICE_PHRASES } from "./keywords";
 import { containsWords, normalizeText } from "./normalize";
 import { PROVIDER_CATEGORY_MAP } from "./provider-map";
 
@@ -74,6 +74,12 @@ export function sortRules<T extends CategoryRuleForMatch>(rules: readonly T[]): 
   return [...rules].sort(compareRules);
 }
 
+const withoutPaymentServices = (text: string): string =>
+  PAYMENT_SERVICE_PHRASES.reduce(
+    (rest, phrase) => ` ${rest} `.replaceAll(` ${phrase} `, " ").trim(),
+    text,
+  );
+
 /**
  * Categoria de um lançamento. A primeira que acertar vence: regra do usuário > categoria do
  * provedor > palavra-chave > `null` (nunca "Outros" por chute). `rules` já ordenadas por
@@ -95,7 +101,9 @@ export function decideCategory(
     }
   }
 
-  const text = normalizeText(`${item.merchantKey ?? ""} ${item.description}`);
+  const text = withoutPaymentServices(
+    normalizeText(`${item.merchantKey ?? ""} ${item.description}`),
+  );
   for (const { phrases, categoryId } of CATEGORY_KEYWORDS) {
     if (!knownCategories.has(categoryId) || !fitsDirection(categoryId, item.direction)) continue;
     if (phrases.some((phrase) => containsWords(text, phrase))) {

@@ -88,4 +88,14 @@ describe("unusualReasons", () => {
     expect(unusualReasons(big, groceries, null)).toEqual([]);
     expect(unusualReasons(big, groceries, FIRST)).toEqual(["night", "new_category"]);
   });
+
+  it("duplicidade: só a segunda é suspeita, também sem hora ou na mesma hora", () => {
+    for (const occurredAt of [null, at("2026-10-20", "12:00")]) {
+      const first = p("2026-10-20", 4_990, { occurredAt });
+      const second = { ...first, id: `${first.id}-2` };
+      const lot = [...groceries, first, second];
+      expect(unusualReasons(first, lot, FIRST)).toEqual([]);
+      expect(unusualReasons(second, lot, FIRST)).toEqual(["duplicate"]);
+    }
+  });
 });
