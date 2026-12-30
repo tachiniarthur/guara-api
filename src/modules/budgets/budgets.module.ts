@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AiModule } from "@/modules/ai";
 import { AccountsModule } from "@/modules/accounts/accounts.module";
 import { CategoriesModule } from "@/modules/categories/categories.module";
 import { TransactionsModule } from "@/modules/transactions/transactions.module";
@@ -10,7 +11,7 @@ import { BudgetsAiTools } from "./budgets.ai-tools";
 
 /** Tetos de gasto (E08) pela API. Exporta o `BudgetsService`. */
 @Module({
-  imports: [TransactionsModule, CategoriesModule, AccountsModule],
+  imports: [AiModule, TransactionsModule, CategoriesModule, AccountsModule],
   controllers: [BudgetsController],
   providers: [BudgetsAiTools, BudgetsService, BudgetsRepository, BudgetSpending],
   exports: [BudgetsService],

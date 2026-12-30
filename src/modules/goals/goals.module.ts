@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AiModule } from "@/modules/ai";
 import { InvestmentsModule } from "@/modules/investments/investments.module";
 import { SimulationsModule } from "@/modules/simulations/simulations.module";
 import { GoalsController } from "./goals.controller";
@@ -8,7 +9,7 @@ import { GoalsAiTools } from "./goals.ai-tools";
 
 /** Metas e o progresso delas. */
 @Module({
-  imports: [SimulationsModule, InvestmentsModule],
+  imports: [AiModule, SimulationsModule, InvestmentsModule],
   controllers: [GoalsController],
   providers: [GoalsAiTools, GoalsService, GoalsRepository],
   exports: [GoalsService],

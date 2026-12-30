@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AiModule } from "@/modules/ai";
 import { MarketCache } from "./market-cache";
 import { MarketDataService } from "./market-data.service";
 import { MarketController } from "./market.controller";
@@ -15,6 +16,7 @@ import { MarketAiTools } from "./market.ai-tools";
 
 /** Mercado no processo HTTP: catálogo, cotações, histórico e página do ativo. */
 @Module({
+  imports: [AiModule],
   controllers: [MarketController],
   providers: [
     MarketAiTools,

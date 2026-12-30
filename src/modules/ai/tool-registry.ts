@@ -32,10 +32,6 @@ export class ToolRegistry {
     this.tools.set(tool.name, tool);
   }
 
-  get(name: string): AiTool | undefined {
-    return this.tools.get(name);
-  }
-
   /** O que a tool consulta, em português ("suas metas"). */
   labelOf(name: string): string {
     return this.tools.get(name)?.label ?? UNKNOWN_TOOL_LABEL;

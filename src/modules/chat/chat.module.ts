@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AiModule } from "@/modules/ai";
 import { ChatRunner } from "./chat-runner";
 import { ChatController } from "./chat.controller";
 import { ChatRepository } from "./chat.repository";
@@ -9,6 +10,7 @@ import { ChatService } from "./chat.service";
  * módulo de domínio.
  */
 @Module({
+  imports: [AiModule],
   controllers: [ChatController],
   providers: [ChatService, ChatRepository, ChatRunner],
   exports: [ChatService],
