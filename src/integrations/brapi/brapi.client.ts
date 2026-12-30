@@ -1,7 +1,7 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { AppConfig } from "@/config";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
-import { dec, reaisToCents } from "@/shared/finance";
+import { dec, reaisToCents, toFixedText } from "@/shared/finance";
 import { type FetchFn, HTTP_FETCH, UpstreamError, getJson, isUpstreamError } from "../http";
 
 /**
@@ -326,7 +326,7 @@ const toDay = (value: string | number | null | undefined): string | null => {
 const toText = (value: string | null | undefined): string | null =>
   value === null || value === undefined || value.trim() === "" ? null : value;
 const toPercent = (value: number | null | undefined): string | null =>
-  typeof value === "number" && Number.isFinite(value) ? dec(value).toFixed(2) : null;
+  typeof value === "number" && Number.isFinite(value) ? toFixedText(value, 2) : null;
 const toDecimalText = (value: number | null | undefined): string | null =>
   typeof value === "number" && Number.isFinite(value) ? dec(value).toString() : null;
 /** Número que a Brapi manda como texto ("5.4321") ou como número; inválido ou ≤ 0 vira `null`. */

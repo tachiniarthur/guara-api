@@ -36,9 +36,15 @@ export function roundToCents(reais: DecimalInput): number {
   return dec(reais).times(100).toDecimalPlaces(0, Decimal.ROUND_HALF_EVEN).toNumber();
 }
 
+/** Texto com casas fixas, sem "-0.00" quando um negativo pequeno arredonda para zero. */
+export function toFixedText(value: DecimalInput, places: number): string {
+  const rounded = dec(value).toDecimalPlaces(places, Decimal.ROUND_HALF_EVEN);
+  return (rounded.isZero() ? rounded.abs() : rounded).toFixed(places);
+}
+
 /** Fração (0.1234) como porcentagem em string com `places` casas ("12.34"). */
 export function toPercentString(fraction: DecimalInput, places = 2): string {
-  return dec(fraction).times(100).toFixed(places, Decimal.ROUND_HALF_EVEN);
+  return toFixedText(dec(fraction).times(100), places);
 }
 
 /** Porcentagem em string ("12.34") como fração (0.1234). */

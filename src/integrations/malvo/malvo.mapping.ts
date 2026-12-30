@@ -275,7 +275,8 @@ const RATE_INDEXES: Record<string, NonNullable<MappedPosition["rateIndex"]>> = {
   PRE_FIXADO: "prefixed",
 };
 
-const TICKER = /^[A-Z]{4}\d{1,2}[A-Z]?$/;
+/** Código da B3; a raiz pode ter número ("B3SA3"). */
+const TICKER = /^[A-Z][A-Z0-9]{3}\d{1,2}[A-Z]?$/;
 
 export function instrumentOf(raw: Pick<MalvoInvestmentRaw, "type" | "subtype">): InstrumentType {
   if (raw.subtype && INSTRUMENTS[raw.subtype]) return INSTRUMENTS[raw.subtype]!;

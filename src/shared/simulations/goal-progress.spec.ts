@@ -18,6 +18,12 @@ describe("wholeMonthsBetween", () => {
     expect(wholeMonthsBetween("2026-10-22", "2036-10-22")).toBe(120);
     expect(wholeMonthsBetween("2026-10-22", "2025-01-01")).toBe(0);
   });
+
+  it("o último dia de um mês curto fecha o mês", () => {
+    expect(wholeMonthsBetween("2027-01-31", "2027-02-28")).toBe(1);
+    expect(wholeMonthsBetween("2026-08-31", "2027-02-28")).toBe(6);
+    expect(wholeMonthsBetween("2027-01-31", "2027-02-27")).toBe(0);
+  });
 });
 
 describe("goalTargetFromSimulation", () => {

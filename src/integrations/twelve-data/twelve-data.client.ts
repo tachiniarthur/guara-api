@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { AppConfig } from "@/config";
-import { dec } from "@/shared/finance";
+import { dec, toFixedText } from "@/shared/finance";
 import { type FetchFn, HTTP_FETCH, UpstreamError, getJson, isUpstreamError, kindOf } from "../http";
 
 /**
@@ -153,7 +153,7 @@ export function toTwelveDataQuote(
     currency: toText(body.currency),
     price: price !== null && dec(price).gt(0) ? price : null,
     previousClose: toDecimalText(body.previous_close),
-    changePercent: changePercent === null ? null : dec(changePercent).toFixed(2),
+    changePercent: changePercent === null ? null : toFixedText(changePercent, 2),
     asOf: toDate(body.last_quote_at) ?? toDate(body.timestamp),
     isMarketOpen: typeof body.is_market_open === "boolean" ? body.is_market_open : null,
   };

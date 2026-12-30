@@ -3,6 +3,7 @@
  * o progresso (quanto do alvo nominal já existe e, pelas premissas, quanto ele vale hoje e
  * quanto falta aportar por mês até a data). TS puro, sem Nest.
  */
+import { addMonthsToDayKey } from "../dates";
 import { Decimal, dec, toPercentString } from "../finance";
 import { type RequiredContribution, requiredContribution } from "./modes";
 import {
@@ -21,12 +22,16 @@ function parseDay(day: string): [number, number, number] {
   return [Number(match[1]), Number(match[2]), Number(match[3])];
 }
 
-/** Meses inteiros de `from` até `to` (dias "YYYY-MM-DD"); 0 se `to` já passou. */
+/**
+ * Meses inteiros de `from` até `to` (dias "YYYY-MM-DD"); 0 se `to` já passou. É o inverso de
+ * `addMonthsToDayKey`: de 31/01 a 28/02 é um mês, porque fevereiro não tem dia 31.
+ */
 export function wholeMonthsBetween(from: string, to: string): number {
-  const [fy, fm, fd] = parseDay(from);
-  const [ty, tm, td] = parseDay(to);
-  const months = (ty - fy) * 12 + (tm - fm) - (td < fd ? 1 : 0);
-  return Math.max(0, months);
+  const [fromYear, fromMonth] = parseDay(from);
+  const [toYear, toMonth] = parseDay(to);
+  const months = (toYear - fromYear) * 12 + (toMonth - fromMonth);
+  const isLastMonthComplete = addMonthsToDayKey(from, months) <= to;
+  return Math.max(0, isLastMonthComplete ? months : months - 1);
 }
 
 export interface GoalTargetConversion {
