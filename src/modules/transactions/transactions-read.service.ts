@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { PlanLimitsService } from "@/common/plans";
-import { Database } from "@/infra/database";
+import { Database, type DbExecutor } from "@/infra/database";
 import { CategoriesService } from "@/modules/categories/categories.service";
 import { CategoryRulesService } from "@/modules/categories/category-rules.service";
 import { UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
@@ -18,6 +18,7 @@ import {
   type TransactionDirection,
   type TransactionKind,
 } from "@/shared/spending";
+import { toTransaction } from "./transaction-view";
 import { type TransactionItem, TransactionsService } from "./transactions.service";
 
 const UNCATEGORIZED = "uncategorized";
@@ -54,27 +55,7 @@ const normalizeText = (text: string) =>
     .replace(/\p{Diacritic}/gu, "")
     .toLowerCase();
 
-const invalid = (path: string, message: string) =>
-  AppException.validation(message, [{ path, code: "custom", message }]);
-
 const notFound = () => AppException.notFound("Não encontramos esse lançamento.");
-
-function toTransaction(item: TransactionItem): Transaction {
-  return {
-    id: item.id,
-    accountId: item.accountId,
-    occurredOn: item.occurredOn,
-    occurredAt: item.occurredAt,
-    amountCents: item.amountCents,
-    direction: item.direction,
-    kind: item.kind,
-    description: item.description,
-    merchantName: item.merchantName,
-    categoryId: item.categoryId,
-    categorySource: item.categorySource,
-    note: item.note,
-  };
-}
 
 /**
  * Rotas de lançamentos (E04) em cima do contrato C1: listar com filtros e busca, ver um, e
@@ -92,7 +73,7 @@ export class TransactionsReadService {
 
   async list(userId: string, query: TransactionListQuery): Promise<TransactionListResponse> {
     if (query.from && query.to && query.from > query.to) {
-      throw invalid("from", "O início vem depois do fim do período.");
+      throw AppException.invalidField("from", "O início vem depois do fim do período.");
     }
     const [categoryIds, historyStart] = await Promise.all([
       this.categoryFilter(userId, query.categoryId),
@@ -163,6 +144,10 @@ export class TransactionsReadService {
     });
   }
 
+  /**
+   * Um lançamento da pessoa, de qualquer data: o histórico do plano limita o que se lista e se
+   * busca, não o que ela abre por um aviso ou corrige.
+   */
   async get(userId: string, id: string): Promise<Transaction> {
     return toTransaction(await this.require(userId, id));
   }
@@ -173,39 +158,45 @@ export class TransactionsReadService {
     body: UpdateTransactionRequest,
   ): Promise<UpdateTransactionResponse> {
     if (body.categoryId === UNCATEGORIZED) {
-      throw invalid("categoryId", "Para deixar sem categoria, mande null.");
+      throw AppException.invalidField("categoryId", "Para deixar sem categoria, mande null.");
     }
     // Categoria desconhecida é 422 (a mesma checagem do filtro).
     if (typeof body.categoryId === "string") await this.categoryFilter(userId, body.categoryId);
-    const item = await this.database.withUser(userId, async (tx) => {
+    const { item, rule } = await this.database.withUser(userId, async (tx) => {
       const [current] = await this.transactions.byIds(tx, userId, [id]);
       if (!current) throw notFound();
+      // A regra vem antes: se ela não puder ser criada, nada da correção fica gravado.
+      const createdRule = await this.ruleForNext(tx, userId, current, body);
       if (body.categoryId !== undefined) {
         await this.transactions.setCategory(tx, userId, [id], body.categoryId, "manual");
       }
       if (body.note !== undefined) {
-        await this.transactions.setNote(tx, userId, id, body.note ? body.note : null);
+        await this.transactions.setNote(tx, userId, id, body.note || null);
       }
       const [updated] = await this.transactions.byIds(tx, userId, [id]);
-      return updated!;
+      return { item: updated!, rule: createdRule };
     });
 
-    let rule: CategoryRule | null = null;
-    let reapplyQueued = false;
-    if (body.applyToFuture && typeof body.categoryId === "string") {
-      if (!item.merchantName) {
-        throw invalid(
-          "applyToFuture",
-          "Esse lançamento não tem um estabelecimento reconhecido para aplicar aos próximos.",
-        );
-      }
-      rule = await this.rules.upsertMerchantRule(userId, item.merchantName, body.categoryId);
-      if (body.applyToPast) {
-        await this.rules.apply(userId, rule.id);
-        reapplyQueued = true;
-      }
-    }
+    const reapplyQueued = rule !== null && body.applyToPast === true;
+    if (reapplyQueued) await this.rules.apply(userId, rule.id);
     return { transaction: toTransaction(item), rule, reapplyQueued };
+  }
+
+  /** "Aplicar aos próximos": a regra do estabelecimento; `null` sem esse pedido. */
+  private async ruleForNext(
+    tx: DbExecutor,
+    userId: string,
+    item: TransactionItem,
+    { applyToFuture, categoryId }: UpdateTransactionRequest,
+  ): Promise<CategoryRule | null> {
+    if (!applyToFuture || typeof categoryId !== "string") return null;
+    if (!item.merchantName) {
+      throw AppException.invalidField(
+        "applyToFuture",
+        "Esse lançamento não tem um estabelecimento reconhecido para aplicar aos próximos.",
+      );
+    }
+    return this.rules.upsertMerchantRule(tx, userId, item.merchantName, categoryId);
   }
 
   /** Categorias cujo nome contém o texto (`null` = sem categoria). */
@@ -231,7 +222,7 @@ export class TransactionsReadService {
     if (tree.some((category) => category.subcategories.some((sub) => sub.id === categoryId))) {
       return [categoryId];
     }
-    throw invalid("categoryId", "Categoria desconhecida.");
+    throw AppException.invalidField("categoryId", "Categoria desconhecida.");
   }
 
   private async require(userId: string, id: string): Promise<TransactionItem> {

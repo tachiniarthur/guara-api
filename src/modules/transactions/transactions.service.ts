@@ -1,10 +1,12 @@
 import { Injectable } from "@nestjs/common";
 import type { DbExecutor } from "@/infra/database";
 import type { CursorPage } from "@/shared/schemas";
+import type { CategorySpending, MerchantTotal } from "@/shared/spending";
 import {
   type CategorySource,
-  type CategorySpending,
+  type DayTotals,
   type MonthlyTotals,
+  type SpendingTotals,
   type TransactionFilter,
   type TransactionItem,
   type TransactionListFilter,
@@ -13,8 +15,9 @@ import {
 
 export type {
   CategorySource,
-  CategorySpending,
+  DayTotals,
   MonthlyTotals,
+  SpendingTotals,
   TransactionFilter,
   TransactionItem,
   TransactionListFilter,
@@ -91,13 +94,42 @@ export class TransactionsService {
     return this.repository.netByDay(db, userId, filter);
   }
 
-  /** Gasto por categoria no período (dias de SP, inclusive), do maior ao menor. */
+  /** Gasto e receita somados dos lançamentos do filtro. */
+  totals(db: DbExecutor, userId: string, filter: TransactionFilter): Promise<SpendingTotals> {
+    return this.repository.totals(db, userId, filter);
+  }
+
+  /** Gasto e receita de cada dia com lançamento no filtro. */
+  totalsByDay(db: DbExecutor, userId: string, filter: TransactionFilter): Promise<DayTotals[]> {
+    return this.repository.totalsByDay(db, userId, filter);
+  }
+
+  /** Gasto por categoria no filtro, do maior ao menor. */
   sumsByCategory(
     db: DbExecutor,
     userId: string,
-    range: { from: string; to: string },
+    filter: TransactionFilter,
   ): Promise<CategorySpending[]> {
-    return this.repository.sumsByCategory(db, userId, range);
+    return this.repository.sumsByCategory(db, userId, filter);
+  }
+
+  /** Estabelecimentos com maior gasto no filtro, até `limit`. */
+  topMerchants(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionFilter,
+    limit: number,
+  ): Promise<MerchantTotal[]> {
+    return this.repository.topMerchants(db, userId, filter, limit);
+  }
+
+  /** Meses (`YYYY-MM`) do filtro com algum lançamento. */
+  monthsWithTransactions(
+    db: DbExecutor,
+    userId: string,
+    filter: TransactionFilter,
+  ): Promise<Set<string>> {
+    return this.repository.monthsWithTransactions(db, userId, filter);
   }
 
   /** Gasto e receita dos últimos `months` meses, do mais antigo ao atual (sem dado: zero). */

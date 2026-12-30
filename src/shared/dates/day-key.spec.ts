@@ -1,4 +1,4 @@
-import { addDaysToDayKey, addMonthsToDayKey } from "./day-key";
+import { addDaysToDayKey, addMonthsToDayKey, lastDayOfMonth, monthDaysUntil } from "./day-key";
 
 describe("day-key", () => {
   it("soma e subtrai dias atravessando mês e ano", () => {
@@ -15,5 +15,24 @@ describe("day-key", () => {
 
   it("recusa formato inválido", () => {
     expect(() => addDaysToDayKey("20/10/2026", 1)).toThrow(RangeError);
+  });
+});
+
+describe("mês em dias", () => {
+  it("último dia, inclusive em fevereiro", () => {
+    expect(lastDayOfMonth("2026-02")).toBe("2026-02-28");
+    expect(lastDayOfMonth("2028-02")).toBe("2028-02-29");
+    expect(lastDayOfMonth("2026-10")).toBe("2026-10-31");
+  });
+
+  it("o mês atual para em hoje; o que acabou vai até o fim", () => {
+    expect(monthDaysUntil("2026-10", "2026-10-12")).toEqual({
+      from: "2026-10-01",
+      to: "2026-10-12",
+    });
+    expect(monthDaysUntil("2026-09", "2026-10-12")).toEqual({
+      from: "2026-09-01",
+      to: "2026-09-30",
+    });
   });
 });

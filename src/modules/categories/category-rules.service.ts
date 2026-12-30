@@ -2,8 +2,9 @@ import { InjectQueue } from "@nestjs/bullmq";
 import { Injectable } from "@nestjs/common";
 import type { Queue } from "bullmq";
 import { AppException } from "@/common/errors";
-import { Database, type DbExecutor } from "@/infra/database";
+import { Database, type DbExecutor, isUniqueViolation } from "@/infra/database";
 import { type ApplyCategoryRuleJobData, QueueName, SpendingJob } from "@/infra/queue";
+import { AccountsService } from "@/modules/accounts/accounts.service";
 import { normalizeText } from "@/shared/categories";
 import type {
   CategoryRule,
@@ -12,6 +13,7 @@ import type {
   UpdateCategoryRuleRequest,
 } from "@/shared/schemas";
 import { CategoriesRepository } from "./categories.repository";
+import { toCategoryRule } from "./category-rule.mapper";
 import {
   type CategoryRuleRow,
   CategoryRulesRepository,
@@ -21,46 +23,25 @@ import {
 /** Regras por usuário. PROVISÓRIO. */
 export const MAX_RULES_PER_USER = 200;
 
-const issue = (path: string, message: string) =>
-  AppException.validation(message, [{ path, code: "custom", message }]);
-
-/** Violação do único (mesmo tipo, padrão e conta), mesmo embrulhada pelo driver. */
-function isDuplicate(error: unknown): boolean {
-  for (let current = error; current; current = (current as { cause?: unknown }).cause) {
-    const pg = current as { code?: string; constraint_name?: string };
-    if (pg.code === "23505" && pg.constraint_name === "category_rules_user_match_key") return true;
-  }
-  return false;
-}
+const MATCH_KEY = "category_rules_user_match_key";
 
 const duplicate = () => AppException.conflict("Você já tem uma regra igual a essa.");
-
-export function toCategoryRule(row: CategoryRuleRow): CategoryRule {
-  return {
-    id: row.id,
-    categoryId: row.categoryId,
-    matchType: row.matchType as CategoryRule["matchType"],
-    pattern: row.pattern,
-    accountId: row.accountId,
-    minAmountCents: row.minAmountCents,
-    maxAmountCents: row.maxAmountCents,
-    createdAt: row.createdAt.toISOString(),
-    updatedAt: row.updatedAt.toISOString(),
-  };
-}
 
 /** Padrão normalizado; com menos de 2 caracteres úteis, 422. */
 function normalizedPattern(pattern: string): string {
   const normalized = normalizeText(pattern);
   if (normalized.length < 2) {
-    throw issue("pattern", "O texto da regra precisa ter pelo menos 2 letras ou números.");
+    throw AppException.invalidField(
+      "pattern",
+      "O texto da regra precisa ter pelo menos 2 letras ou números.",
+    );
   }
   return normalized;
 }
 
 /**
  * Regras de categorização do usuário ("aplicar aos próximos"). A correção de categoria de um
- * lançamento (E04) também cria regra por aqui. Reaplicar nos lançamentos antigos depende do C1.
+ * lançamento (E04) também cria regra por aqui.
  */
 @Injectable()
 export class CategoryRulesService {
@@ -68,6 +49,7 @@ export class CategoryRulesService {
     private readonly database: Database,
     private readonly repository: CategoryRulesRepository,
     private readonly categories: CategoriesRepository,
+    private readonly accounts: AccountsService,
     @InjectQueue(QueueName.SPENDING) private readonly queue: Queue,
   ) {}
 
@@ -88,16 +70,12 @@ export class CategoryRulesService {
     try {
       const row = await this.database.withUser(userId, async (tx) => {
         await this.assertCategory(tx, values.categoryId);
-        if ((await this.repository.countForUser(tx, userId)) >= MAX_RULES_PER_USER) {
-          throw AppException.conflict(
-            `Você chegou ao limite de ${MAX_RULES_PER_USER} regras. Apague uma para criar outra.`,
-          );
-        }
-        return this.repository.insert(tx, userId, values);
+        if (values.accountId) await this.assertAccount(tx, userId, values.accountId);
+        return this.insertWithinLimit(tx, userId, values);
       });
       return toCategoryRule(row);
     } catch (error) {
-      if (isDuplicate(error)) throw duplicate();
+      if (isUniqueViolation(error, MATCH_KEY)) throw duplicate();
       throw error;
     }
   }
@@ -115,19 +93,20 @@ export class CategoryRulesService {
         const current = await this.repository.find(tx, userId, id);
         if (!current) return null;
         if (patch.categoryId) await this.assertCategory(tx, patch.categoryId);
+        if (patch.accountId) await this.assertAccount(tx, userId, patch.accountId);
         const min =
           patch.minAmountCents !== undefined ? patch.minAmountCents : current.minAmountCents;
         const max =
           patch.maxAmountCents !== undefined ? patch.maxAmountCents : current.maxAmountCents;
         if (min != null && max != null && min > max) {
-          throw issue("minAmountCents", "O valor mínimo passa do máximo.");
+          throw AppException.invalidField("minAmountCents", "O valor mínimo passa do máximo.");
         }
         return this.repository.update(tx, userId, id, patch);
       });
       if (!row) throw AppException.notFound("Não encontramos essa regra.");
       return toCategoryRule(row);
     } catch (error) {
-      if (isDuplicate(error)) throw duplicate();
+      if (isUniqueViolation(error, MATCH_KEY)) throw duplicate();
       throw error;
     }
   }
@@ -139,33 +118,44 @@ export class CategoryRulesService {
   async apply(userId: string, id: string): Promise<{ queued: true }> {
     const row = await this.database.withUser(userId, (tx) => this.repository.find(tx, userId, id));
     if (!row) throw AppException.notFound("Não encontramos essa regra.");
-    await this.queue.add(SpendingJob.APPLY_CATEGORY_RULE, {
-      userId,
-      ruleId: id,
-    } satisfies ApplyCategoryRuleJobData);
+    // Pedidos repetidos enquanto a regra espera ou roda viram um só.
+    await this.queue.add(
+      SpendingJob.APPLY_CATEGORY_RULE,
+      { userId, ruleId: id } satisfies ApplyCategoryRuleJobData,
+      { deduplication: { id: `apply-rule-${id}` } },
+    );
     return { queued: true };
   }
 
   /**
-   * "Aplicar aos próximos" da correção de um lançamento (E04): a regra geral (sem conta nem
-   * faixa) do estabelecimento passa a apontar para a categoria; cria se não existir.
+   * "Aplicar aos próximos" da correção de um lançamento (E04): o estabelecimento passa a ir para a
+   * categoria em qualquer conta e valor; cria a regra se não existir. Roda na transação de quem
+   * corrige, para a correção e a regra valerem juntas.
    */
   async upsertMerchantRule(
+    db: DbExecutor,
     userId: string,
     merchantName: string,
     categoryId: string,
   ): Promise<CategoryRule> {
     const pattern = normalizedPattern(merchantName);
-    const existing = (await this.list(userId)).data.find(
-      (rule) =>
-        rule.matchType === "merchant" &&
-        rule.pattern === pattern &&
-        rule.accountId === null &&
-        rule.minAmountCents === null &&
-        rule.maxAmountCents === null,
-    );
-    if (existing) return this.update(userId, existing.id, { categoryId });
-    return this.create(userId, { categoryId, matchType: "merchant", pattern });
+    await this.repository.lockUserRules(db, userId);
+    const existing = await this.repository.findForAnyAccount(db, userId, "merchant", pattern);
+    const row = existing
+      ? await this.repository.update(db, userId, existing.id, {
+          categoryId,
+          minAmountCents: null,
+          maxAmountCents: null,
+        })
+      : await this.insertWithinLimit(db, userId, {
+          categoryId,
+          matchType: "merchant",
+          pattern,
+          accountId: null,
+          minAmountCents: null,
+          maxAmountCents: null,
+        });
+    return toCategoryRule(row!);
   }
 
   async remove(userId: string, id: string): Promise<void> {
@@ -175,8 +165,31 @@ export class CategoryRulesService {
     if (!removed) throw AppException.notFound("Não encontramos essa regra.");
   }
 
+  private async insertWithinLimit(
+    db: DbExecutor,
+    userId: string,
+    values: NewCategoryRule,
+  ): Promise<CategoryRuleRow> {
+    await this.repository.lockUserRules(db, userId);
+    if ((await this.repository.countForUser(db, userId)) >= MAX_RULES_PER_USER) {
+      throw AppException.conflict(
+        `Você chegou ao limite de ${MAX_RULES_PER_USER} regras. Apague uma para criar outra.`,
+      );
+    }
+    return this.repository.insert(db, userId, values);
+  }
+
+  /** O banco não tem FK para a conta: sem isto, a regra de uma conta alheia nunca casaria. */
+  private async assertAccount(db: DbExecutor, userId: string, accountId: string): Promise<void> {
+    const balances = await this.accounts.balances(db, userId);
+    if (!balances?.accounts.some((account) => account.id === accountId)) {
+      throw AppException.invalidField("accountId", "Conta desconhecida.");
+    }
+  }
+
   private async assertCategory(db: DbExecutor, categoryId: string): Promise<void> {
     const known = await this.categories.ids(db);
-    if (!known.has(categoryId)) throw issue("categoryId", "Categoria desconhecida.");
+    if (!known.has(categoryId))
+      throw AppException.invalidField("categoryId", "Categoria desconhecida.");
   }
 }

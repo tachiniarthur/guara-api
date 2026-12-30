@@ -1,14 +1,22 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
-import { Database } from "@/infra/database";
+import { PlanLimitsService } from "@/common/plans";
+import { Database, type DbExecutor } from "@/infra/database";
 import { AccountsService } from "@/modules/accounts/accounts.service";
 import { CategoriesService } from "@/modules/categories/categories.service";
+import { toSpendingTransaction } from "@/modules/transactions/transaction-view";
 import {
-  type TransactionItem,
+  type SpendingTotals,
   TransactionsService,
 } from "@/modules/transactions/transactions.service";
-import { UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
-import { addDaysToDayKey, addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { type CategoryNames, UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
+import {
+  addDaysToDayKey,
+  addMonthsToDayKey,
+  dayKeyInSaoPaulo,
+  lastDayOfMonth,
+  monthDaysUntil,
+} from "@/shared/dates";
 import type {
   SpendingCategoryQuery,
   SpendingCategoryResponse,
@@ -18,12 +26,11 @@ import type {
   SpendingTransaction,
 } from "@/shared/schemas";
 import {
+  type CategorySpending,
+  type MerchantTotal,
   type TransactionDirection,
   changeVsAverage,
-  incomeEffect,
   shareOf,
-  spendingEffect,
-  topMerchants,
   totalsByCategory,
 } from "@/shared/spending";
 
@@ -35,27 +42,12 @@ export const AVERAGE_MONTHS = 3;
 export const SEARCH_DEFAULT_DAYS = 90;
 const UNCATEGORIZED = "uncategorized";
 
-/** Primeiro e último dia do mês, cortado em hoje. */
-function monthRange(month: string, today: string): { from: string; to: string } {
-  const from = `${month}-01`;
-  const last = addDaysToDayKey(addMonthsToDayKey(from, 1), -1);
-  return { from, to: last < today ? last : today };
-}
-
-function toSpendingTransaction(item: TransactionItem): SpendingTransaction {
-  return {
-    id: item.id,
-    accountId: item.accountId,
-    occurredOn: item.occurredOn,
-    occurredAt: item.occurredAt,
-    amountCents: item.amountCents,
-    direction: item.direction,
-    kind: item.kind,
-    description: item.description,
-    merchantName: item.merchantName,
-    categoryId: item.categoryId,
-    categorySource: item.categorySource,
-  };
+interface MonthSources {
+  totals: SpendingTotals;
+  sums: CategorySpending[];
+  topMerchants: MerchantTotal[];
+  /** Gasto dos 3 meses anteriores juntos; `null` se algum não tem lançamento. */
+  previousSums: CategorySpending[] | null;
 }
 
 export interface TransactionSearch {
@@ -89,7 +81,7 @@ export interface CategoryPeriodTotal {
 /**
  * Análises de gastos (E06): para onde foi o dinheiro no mês e ao longo do tempo. Lê só pelos
  * services do C1; a regra de gasto e receita é a de `shared/spending`. Sem nenhuma conta
- * conectada, os totais são `null` (não zero). Exportado para o painel, as tools do Lobo
+ * conectada, os totais são `null` (não zero). O plano corta os meses que cada um vê. Exportado para o painel, as tools do Lobo
  * Guará (E12) e o simulador com gastos (E16).
  */
 @Injectable()
@@ -99,6 +91,7 @@ export class InsightsService {
     private readonly transactions: TransactionsService,
     private readonly accounts: AccountsService,
     private readonly categories: CategoriesService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
   async spending(
@@ -106,72 +99,34 @@ export class InsightsService {
     month: string | undefined,
     now = new Date(),
   ): Promise<SpendingSummaryResponse> {
-    const today = dayKeyInSaoPaulo(now);
-    const target = this.validMonth(month, today);
+    const target = await this.plans.visibleMonth(userId, month, now);
     const names = categoryNames((await this.categories.list(userId)).data);
-    return this.database.withUser(userId, async (tx) => {
-      if (!(await this.accounts.balances(tx, userId))) {
-        return {
-          month: target,
-          hasAccounts: false,
-          spentCents: null,
-          incomeCents: null,
-          balanceCents: null,
-          categories: [],
-          topMerchants: [],
-        };
-      }
-      const range = monthRange(target, today);
-      const items = await this.transactions.listAll(tx, userId, range);
-      const previousFrom = addMonthsToDayKey(range.from, -AVERAGE_MONTHS);
-      const previous = await this.transactions.listAll(tx, userId, {
-        from: previousFrom,
-        to: addDaysToDayKey(range.from, -1),
-      });
-      // Média só com os 3 meses anteriores completos com algum lançamento.
-      const months = new Set(previous.map((item) => item.occurredOn.slice(0, 7)));
-      const hasHistory = Array.from({ length: AVERAGE_MONTHS }, (_, index) =>
-        addMonthsToDayKey(previousFrom, index).slice(0, 7),
-      ).every((key) => months.has(key));
-      const averages = new Map(
-        hasHistory
-          ? totalsByCategory(previous, names.parentOf).map((total) => [
-              total.categoryId,
-              Math.round(total.spentCents / AVERAGE_MONTHS),
-            ])
-          : [],
-      );
-
-      const spent = items.reduce((total, item) => total + spendingEffect(item), 0);
-      const income = items.reduce((total, item) => total + incomeEffect(item), 0);
+    const sources = await this.database.withUser(userId, async (tx) =>
+      (await this.accounts.balances(tx, userId))
+        ? this.loadMonth(tx, userId, monthDaysUntil(target, dayKeyInSaoPaulo(now)))
+        : null,
+    );
+    if (!sources) {
       return {
         month: target,
-        hasAccounts: true,
-        spentCents: spent,
-        incomeCents: income,
-        balanceCents: income - spent,
-        categories: totalsByCategory(items, names.parentOf).map((total) => {
-          const average = hasHistory ? (averages.get(total.categoryId) ?? 0) : null;
-          return {
-            categoryId: total.categoryId,
-            name: total.categoryId
-              ? (names.nameOf.get(total.categoryId) ?? total.categoryId)
-              : UNCATEGORIZED_NAME,
-            spentCents: total.spentCents,
-            count: total.count,
-            sharePct: shareOf(total.spentCents, spent),
-            averageCents: average,
-            changePct: changeVsAverage(total.spentCents, average),
-            subcategories: total.subcategories.map((sub) => ({
-              categoryId: sub.categoryId,
-              name: names.nameOf.get(sub.categoryId) ?? sub.categoryId,
-              spentCents: sub.spentCents,
-            })),
-          };
-        }),
-        topMerchants: topMerchants(items, TOP_MERCHANTS),
+        hasAccounts: false,
+        spentCents: null,
+        incomeCents: null,
+        balanceCents: null,
+        categories: [],
+        topMerchants: [],
       };
-    });
+    }
+    const { spentCents, incomeCents } = sources.totals;
+    return {
+      month: target,
+      hasAccounts: true,
+      spentCents,
+      incomeCents,
+      balanceCents: incomeCents - spentCents,
+      categories: toCategoryRows(sources, names),
+      topMerchants: sources.topMerchants,
+    };
   }
 
   /** Gasto por categoria de cima num período qualquer (dias de SP, inclusive), do maior ao menor. */
@@ -183,28 +138,25 @@ export class InsightsService {
     const sums = await this.database.withUser(userId, (tx) =>
       this.transactions.sumsByCategory(tx, userId, range),
     );
-    const totals = new Map<string | null, number>();
-    for (const { categoryId, spentCents } of sums) {
-      const topId = categoryId && (names.parentOf.get(categoryId) ?? categoryId);
-      totals.set(topId, (totals.get(topId) ?? 0) + spentCents);
-    }
-    return [...totals]
-      .filter(([, spentCents]) => spentCents > 0)
-      .map(([categoryId, spentCents]) => ({
-        categoryId,
-        name: categoryId ? (names.nameOf.get(categoryId) ?? categoryId) : UNCATEGORIZED_NAME,
-        spentCents,
-      }))
-      .sort((a, b) => b.spentCents - a.spentCents);
+    return totalsByCategory(sums, names.parentOf).map(({ categoryId, spentCents }) => ({
+      categoryId,
+      name: nameOfCategory(names, categoryId),
+      spentCents,
+    }));
   }
 
+  /** Gasto e receita mês a mês (o atual incluso), só dos meses que o plano mostra. */
   async monthly(
     userId: string,
     months: number,
     now = new Date(),
   ): Promise<SpendingMonthlyResponse> {
+    const visibleMonths = await this.plans.visibleMonths(userId, months);
     return this.database.withUser(userId, async (tx) => {
-      const totals = await this.transactions.monthlyTotals(tx, userId, { months, now });
+      const totals = await this.transactions.monthlyTotals(tx, userId, {
+        months: visibleMonths,
+        now,
+      });
       if (!(await this.accounts.balances(tx, userId))) {
         return {
           hasAccounts: false,
@@ -230,26 +182,25 @@ export class InsightsService {
 
   /** Entradas e saídas de cada dia do mês (do dia 1 até hoje, ou o mês inteiro se fechado). */
   async daily(userId: string, month?: string, now = new Date()): Promise<SpendingDailyResponse> {
-    const today = dayKeyInSaoPaulo(now);
-    const target = this.validMonth(month, today);
-    const range = monthRange(target, today);
-    const daysInMonth = Number(addDaysToDayKey(addMonthsToDayKey(range.from, 1), -1).slice(8));
+    const target = await this.plans.visibleMonth(userId, month, now);
+    const range = monthDaysUntil(target, dayKeyInSaoPaulo(now));
+    const daysInMonth = Number(lastDayOfMonth(target).slice(8));
     const throughDay = Number(range.to.slice(8));
     return this.database.withUser(userId, async (tx) => {
       if (!(await this.accounts.balances(tx, userId))) {
         return { hasAccounts: false, month: target, daysInMonth, throughDay, days: [] };
       }
+      const totals = new Map(
+        (await this.transactions.totalsByDay(tx, userId, range)).map((day) => [
+          Number(day.occurredOn.slice(8)),
+          day,
+        ]),
+      );
       const days = Array.from({ length: throughDay }, (_, index) => ({
         day: index + 1,
-        incomeCents: 0,
-        spentCents: 0,
+        incomeCents: totals.get(index + 1)?.incomeCents ?? 0,
+        spentCents: totals.get(index + 1)?.spentCents ?? 0,
       }));
-      for (const item of await this.transactions.listAll(tx, userId, range)) {
-        const entry = days[Number(item.occurredOn.slice(8)) - 1];
-        if (!entry) continue;
-        entry.incomeCents += incomeEffect(item);
-        entry.spentCents += spendingEffect(item);
-      }
       return { hasAccounts: true, month: target, daysInMonth, throughDay, days };
     });
   }
@@ -260,8 +211,7 @@ export class InsightsService {
     query: SpendingCategoryQuery,
     now = new Date(),
   ): Promise<SpendingCategoryResponse> {
-    const today = dayKeyInSaoPaulo(now);
-    const target = this.validMonth(query.month, today);
+    const target = await this.plans.visibleMonth(userId, query.month, now);
     const names = categoryNames((await this.categories.list(userId)).data);
     const categoryId = id === UNCATEGORIZED ? null : id;
     if (categoryId !== null && !names.nameOf.has(categoryId)) {
@@ -269,8 +219,8 @@ export class InsightsService {
     }
     const categoryIds =
       categoryId === null ? [null] : [categoryId, ...(names.childrenOf.get(categoryId) ?? [])];
-    const name = categoryId ? names.nameOf.get(categoryId)! : UNCATEGORIZED_NAME;
-    const range = monthRange(target, today);
+    const name = nameOfCategory(names, categoryId);
+    const range = monthDaysUntil(target, dayKeyInSaoPaulo(now));
 
     return this.database.withUser(userId, async (tx) => {
       if (!(await this.accounts.balances(tx, userId))) {
@@ -282,7 +232,7 @@ export class InsightsService {
           transactions: { data: [], nextCursor: null },
         };
       }
-      const all = await this.transactions.listAll(tx, userId, { ...range, categoryIds });
+      const { spentCents } = await this.transactions.totals(tx, userId, { ...range, categoryIds });
       const page = await this.transactions.list(tx, userId, {
         ...range,
         categoryIds,
@@ -293,15 +243,15 @@ export class InsightsService {
         categoryId,
         name,
         month: target,
-        spentCents: all.reduce((total, item) => total + spendingEffect(item), 0),
+        spentCents,
         transactions: { data: page.data.map(toSpendingTransaction), nextCursor: page.nextCursor },
       };
     });
   }
 
   /**
-   * Busca de lançamentos para as tools do Lobo Guará (E12): período, categoria (com as
-   * subcategorias), texto e sentido, do mais recente ao mais antigo.
+   * Busca de lançamentos para as tools do Lobo Guará (E12): período (cortado pelo histórico do
+   * plano), categoria (com as subcategorias), texto e sentido, do mais recente ao mais antigo.
    */
   async search(
     userId: string,
@@ -310,11 +260,15 @@ export class InsightsService {
   ): Promise<TransactionSearchResult> {
     const today = dayKeyInSaoPaulo(now);
     const to = filter.to && filter.to < today ? filter.to : today;
-    const from = filter.from ?? addDaysToDayKey(to, -SEARCH_DEFAULT_DAYS);
-    if (from > to) {
-      const message = "O início do período vem depois do fim.";
-      throw AppException.validation(message, [{ path: "from", code: "custom", message }]);
+    const wanted = filter.from ?? addDaysToDayKey(to, -SEARCH_DEFAULT_DAYS);
+    if (wanted > to) {
+      throw AppException.invalidField("from", "O início do período vem depois do fim.");
     }
+    const historyStart = await this.plans.historyStart(userId, now);
+    if (historyStart !== null && to < historyStart) {
+      await this.plans.assertMonth(userId, to.slice(0, 7), now);
+    }
+    const from = historyStart !== null && wanted < historyStart ? historyStart : wanted;
     const names = categoryNames((await this.categories.list(userId)).data);
     let categoryIds: Array<string | null> | undefined;
     if (filter.categoryId === UNCATEGORIZED) categoryIds = [null];
@@ -349,13 +303,62 @@ export class InsightsService {
     });
   }
 
-  /** Mês pedido (padrão: o atual); mês futuro é 422. */
-  private validMonth(month: string | undefined, today: string): string {
-    const target = month ?? today.slice(0, 7);
-    if (target > today.slice(0, 7)) {
-      const message = "Esse mês ainda não começou.";
-      throw AppException.validation(message, [{ path: "month", code: "custom", message }]);
-    }
-    return target;
+  /** O que a análise do mês usa: o mês, os 3 anteriores e os maiores estabelecimentos. */
+  private async loadMonth(
+    tx: DbExecutor,
+    userId: string,
+    range: { from: string; to: string },
+  ): Promise<MonthSources> {
+    const previousRange = {
+      from: addMonthsToDayKey(range.from, -AVERAGE_MONTHS),
+      to: addDaysToDayKey(range.from, -1),
+    };
+    const months = await this.transactions.monthsWithTransactions(tx, userId, previousRange);
+    return {
+      totals: await this.transactions.totals(tx, userId, range),
+      sums: await this.transactions.sumsByCategory(tx, userId, range),
+      topMerchants: await this.transactions.topMerchants(tx, userId, range, TOP_MERCHANTS),
+      // A média só vale com os 3 meses anteriores completos.
+      previousSums:
+        months.size === AVERAGE_MONTHS
+          ? await this.transactions.sumsByCategory(tx, userId, previousRange)
+          : null,
+    };
   }
+}
+
+function nameOfCategory({ nameOf }: CategoryNames, categoryId: string | null): string {
+  return categoryId ? (nameOf.get(categoryId) ?? categoryId) : UNCATEGORIZED_NAME;
+}
+
+/** Cada categoria de cima com gasto no mês: a parte no total e a variação contra a média. */
+function toCategoryRows(
+  { totals, sums, previousSums }: MonthSources,
+  names: CategoryNames,
+): SpendingSummaryResponse["categories"] {
+  const averages =
+    previousSums &&
+    new Map(
+      totalsByCategory(previousSums, names.parentOf).map((total) => [
+        total.categoryId,
+        Math.round(total.spentCents / AVERAGE_MONTHS),
+      ]),
+    );
+  return totalsByCategory(sums, names.parentOf).map((total) => {
+    const averageCents = averages && (averages.get(total.categoryId) ?? 0);
+    return {
+      categoryId: total.categoryId,
+      name: nameOfCategory(names, total.categoryId),
+      spentCents: total.spentCents,
+      count: total.count,
+      sharePct: shareOf(total.spentCents, totals.spentCents),
+      averageCents,
+      changePct: changeVsAverage(total.spentCents, averageCents),
+      subcategories: total.subcategories.map(({ categoryId, spentCents }) => ({
+        categoryId,
+        name: nameOfCategory(names, categoryId),
+        spentCents,
+      })),
+    };
+  });
 }

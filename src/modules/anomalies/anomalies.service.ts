@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
+import { PlanLimitsService } from "@/common/plans";
 import { Database } from "@/infra/database";
 import {
   type TransactionItem,
@@ -13,6 +14,9 @@ import {
   type UpdateAnomalyRequest,
 } from "@/shared/schemas";
 import { AnomaliesRepository, type UnusualTransactionRow } from "./anomalies.repository";
+
+/** Teto da lista: bem acima do que se marca em meses de uso. PROVISÓRIO. */
+const MAX_LISTED = 200;
 
 function toAnomaly(row: UnusualTransactionRow, tx: TransactionItem): Anomaly {
   return {
@@ -43,24 +47,30 @@ export class AnomaliesService {
     private readonly database: Database,
     private readonly repository: AnomaliesRepository,
     private readonly transactions: TransactionsService,
+    private readonly plans: PlanLimitsService,
   ) {}
 
-  async list(userId: string, query: AnomalyListQuery): Promise<AnomalyListResponse> {
+  /** As marcadas mais recentes, só das compras que o histórico do plano mostra. */
+  async list(
+    userId: string,
+    query: AnomalyListQuery,
+    now = new Date(),
+  ): Promise<AnomalyListResponse> {
+    const historyStart = await this.plans.historyStart(userId, now);
     return this.database.withUser(userId, async (tx) => {
-      const rows = await this.repository.list(tx, userId, query.status);
+      const rows = await this.repository.list(tx, userId, {
+        status: query.status,
+        limit: MAX_LISTED,
+      });
+      const ids = rows.map((row) => row.transactionId);
       const items = new Map(
-        (
-          await this.transactions.byIds(
-            tx,
-            userId,
-            rows.map((row) => row.transactionId),
-          )
-        ).map((item) => [item.id, item]),
+        (await this.transactions.byIds(tx, userId, ids)).map((item) => [item.id, item]),
       );
       return {
         data: rows.flatMap((row) => {
           const item = items.get(row.transactionId);
-          return item ? [toAnomaly(row, item)] : [];
+          const isVisible = item && (historyStart === null || item.occurredOn >= historyStart);
+          return isVisible ? [toAnomaly(row, item)] : [];
         }),
       };
     });

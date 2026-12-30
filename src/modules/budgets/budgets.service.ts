@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { PlanFeature, PlanLimitsService } from "@/common/plans";
-import { Database } from "@/infra/database";
+import { Database, isUniqueViolation } from "@/infra/database";
 import { AccountsService } from "@/modules/accounts/accounts.service";
 import { CategoryTreeService } from "@/modules/categories/category-tree.service";
 import { budgetStatus, projectedSpend, usedPct } from "@/shared/budgets";
@@ -23,17 +23,9 @@ import { type BudgetRow, BudgetsRepository } from "./budgets.repository";
 export const MAX_BUDGETS_PER_USER = 30;
 
 const notFound = () => AppException.notFound("Não encontramos esse teto.");
-const invalid = (path: string, message: string) =>
-  AppException.validation(message, [{ path, code: "custom", message }]);
 
-/** Violação do único (um teto por categoria, um total), mesmo embrulhada pelo driver. */
-function isDuplicate(error: unknown): boolean {
-  for (let current = error; current; current = (current as { cause?: unknown }).cause) {
-    const pg = current as { code?: string; constraint_name?: string };
-    if (pg.code === "23505" && pg.constraint_name === "budgets_user_category_key") return true;
-  }
-  return false;
-}
+/** Um teto por categoria e um total. */
+const ONE_PER_CATEGORY = "budgets_user_category_key";
 
 function toBudget(row: BudgetRow): Budget {
   return {
@@ -72,13 +64,17 @@ export class BudgetsService {
         if (body.categoryId !== null) {
           const tree = await this.categories.tree(tx);
           if (!tree.nameOf.has(body.categoryId)) {
-            throw invalid("categoryId", "Categoria desconhecida.");
+            throw AppException.invalidField("categoryId", "Categoria desconhecida.");
           }
           if (tree.parentOf.get(body.categoryId)) {
-            throw invalid("categoryId", "O teto é por categoria de cima (soma as subcategorias).");
+            throw AppException.invalidField(
+              "categoryId",
+              "O teto é por categoria de cima (soma as subcategorias).",
+            );
           }
         }
-        const count = (await this.repository.list(tx, userId)).length;
+        await this.repository.lockUserBudgets(tx, userId);
+        const count = await this.repository.countForUser(tx, userId);
         if (limit !== null && count >= limit) {
           throw AppException.planLimitReached(PlanFeature.BUDGETS, limit);
         }
@@ -89,7 +85,7 @@ export class BudgetsService {
       });
       return toBudget(row);
     } catch (error) {
-      if (isDuplicate(error)) {
+      if (isUniqueViolation(error, ONE_PER_CATEGORY)) {
         throw AppException.conflict(
           body.categoryId ? "Essa categoria já tem teto." : "Você já tem um teto total do mês.",
         );
@@ -119,23 +115,18 @@ export class BudgetsService {
     now = new Date(),
   ): Promise<BudgetSummaryResponse> {
     const today = dayKeyInSaoPaulo(now);
-    const target = month ?? today.slice(0, 7);
-    if (target > today.slice(0, 7)) {
-      throw invalid("month", "Esse mês ainda não começou.");
-    }
+    const target = await this.plans.visibleMonth(userId, month, now);
     return this.database.withUser(userId, async (tx) => {
       const budgets = await this.repository.list(tx, userId);
       const hasAccounts = (await this.accounts.balances(tx, userId)) !== null;
       const notices = await this.repository.noticesIn(tx, userId, `${target}-01`);
-      const tree = await this.categories.tree(tx);
       const spending = hasAccounts ? await this.spending.ofMonth(tx, userId, target, today) : null;
+      const nameOf = spending?.nameOf ?? (await this.categories.tree(tx)).nameOf;
       return {
         month: target,
         hasAccounts,
         items: budgets.map((budget) => {
-          const categoryName = budget.categoryId
-            ? (tree.nameOf.get(budget.categoryId) ?? null)
-            : null;
+          const categoryName = budget.categoryId ? (nameOf.get(budget.categoryId) ?? null) : null;
           if (!spending) {
             return {
               budget: toBudget(budget),

@@ -1,6 +1,7 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, count, eq } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { and, asc, count, eq, isNull } from "drizzle-orm";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
+import type { CategoryRule } from "@/shared/schemas";
 
 const { categoryRules } = schema;
 
@@ -27,6 +28,32 @@ export class CategoryRulesRepository {
       .from(categoryRules)
       .where(and(eq(categoryRules.userId, userId), eq(categoryRules.id, id)));
     return row ?? null;
+  }
+
+  /** A regra do estabelecimento ou do texto que vale para qualquer conta. */
+  async findForAnyAccount(
+    db: DbExecutor,
+    userId: string,
+    matchType: CategoryRule["matchType"],
+    pattern: string,
+  ): Promise<CategoryRuleRow | null> {
+    const [row] = await db
+      .select()
+      .from(categoryRules)
+      .where(
+        and(
+          eq(categoryRules.userId, userId),
+          eq(categoryRules.matchType, matchType),
+          eq(categoryRules.pattern, pattern),
+          isNull(categoryRules.accountId),
+        ),
+      );
+    return row ?? null;
+  }
+
+  /** Serializa as criações do mesmo usuário (o teto de regras é conferido por contagem). */
+  lockUserRules(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "category-rules", userId);
   }
 
   async countForUser(db: DbExecutor, userId: string): Promise<number> {

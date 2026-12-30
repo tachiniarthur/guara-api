@@ -99,6 +99,20 @@ export class PlanLimitsService {
     }
   }
 
+  /**
+   * O mês que a pessoa pode ver a partir do que pediu (sem pedido: o atual). Mês futuro é 422;
+   * fora do plano, `PLAN_LIMIT_REACHED`. O mês atual todo plano mostra.
+   */
+  async visibleMonth(userId: string, month: string | undefined, now = new Date()): Promise<string> {
+    const currentMonth = monthKeyInSaoPaulo(now);
+    if (month === undefined || month === currentMonth) return currentMonth;
+    if (month > currentMonth) {
+      throw AppException.invalidField("month", "Esse mês ainda não começou.");
+    }
+    await this.assertMonth(userId, month, now);
+    return month;
+  }
+
   /** Dos meses pedidos (`YYYY-MM`), os que o plano mostra. Para comparações, que só encurtam. */
   async filterVisibleMonths(userId: string, months: string[], now = new Date()): Promise<string[]> {
     const limits = await this.limits(userId, now);

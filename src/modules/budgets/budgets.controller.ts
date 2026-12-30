@@ -39,7 +39,8 @@ export class BudgetsController {
   @Get("summary")
   @ApiOperation({
     summary: "Cada teto no mês: gasto, restante, parte usada, projeção e status",
-    description: "Sem conta conectada, o gasto e o que depende dele vêm null.",
+    description:
+      "Sem conta conectada, o gasto e o que depende dele vêm null. Mês que o plano não mostra: 403 `PLAN_LIMIT_REACHED`.",
   })
   @ZodResponse({ type: BudgetSummaryDto })
   summary(

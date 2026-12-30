@@ -1,4 +1,4 @@
-import { addDaysToDayKey, addMonthsToDayKey } from "../dates";
+import { lastDayOfMonth } from "../dates";
 import { dec, toPercentString } from "../finance";
 
 /**
@@ -24,11 +24,6 @@ export function bandsReached(spentCents: number, limitCents: number): BudgetBand
 /** Parte do teto usada ("86.40"). */
 export function usedPct(spentCents: number, limitCents: number): string {
   return toPercentString(dec(spentCents).dividedBy(limitCents));
-}
-
-/** Último dia do mês `YYYY-MM`. */
-export function lastDayOfMonth(month: string): string {
-  return addDaysToDayKey(addMonthsToDayKey(`${month}-01`, 1), -1);
 }
 
 /**

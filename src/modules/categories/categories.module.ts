@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AccountsModule } from "@/modules/accounts/accounts.module";
 import { CategoriesController } from "./categories.controller";
 import { CategoriesRepository } from "./categories.repository";
 import { CategoriesService } from "./categories.service";
@@ -13,6 +14,7 @@ import { CategoryRulesService } from "./category-rules.service";
  * o `CategoryRulesService` (a correção de lançamento cria regra) e o `CategorizationService`.
  */
 @Module({
+  imports: [AccountsModule],
   controllers: [CategoriesController, CategoryRulesController],
   providers: [
     CategoriesService,

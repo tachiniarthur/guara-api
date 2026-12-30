@@ -34,7 +34,7 @@ export function toAccount(balance: AccountBalance): Account {
       ? creditUsage(balance.creditLimitCents, balance.balanceCents)
       : { availableCreditCents: null, creditUsedPct: null }),
     balanceUpdatedAt: balance.balanceUpdatedAt,
-    connectionStatus: balance.connectionStatus as Account["connectionStatus"],
+    connectionStatus: balance.connectionStatus,
     lastSyncedAt: balance.lastSyncedAt,
   };
 }

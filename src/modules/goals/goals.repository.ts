@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { goals, goalPositions } = schema;
 
@@ -57,12 +57,9 @@ export class GoalsRepository {
     return Number(row?.count ?? 0);
   }
 
-  /**
-   * Serializa as criações do mesmo usuário até o fim da transação (o limite do plano é
-   * conferido por contagem). Lock de transação: seguro com o pooler em modo transação.
-   */
-  async lockUserGoals(db: DbExecutor, userId: string): Promise<void> {
-    await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`goals:${userId}`}))`);
+  /** Serializa as criações do mesmo usuário (o limite do plano é conferido por contagem). */
+  lockUserGoals(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "goals", userId);
   }
 
   async insert(db: DbExecutor, userId: string, values: NewGoal): Promise<GoalRow> {

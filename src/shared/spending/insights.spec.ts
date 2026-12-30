@@ -1,24 +1,9 @@
-import {
-  type TransactionForInsights,
-  changeVsAverage,
-  shareOf,
-  topMerchants,
-  totalsByCategory,
-} from "./insights";
+import { type CategorySpending, changeVsAverage, shareOf, totalsByCategory } from "./insights";
 
-const tx = (
-  categoryId: string | null,
-  amountCents: number,
-  overrides: Partial<TransactionForInsights> = {},
-): TransactionForInsights => ({
-  occurredOn: "2026-10-10",
-  amountCents,
-  direction: "debit",
-  kind: "purchase",
+const sum = (categoryId: string | null, spentCents: number, count = 1): CategorySpending => ({
   categoryId,
-  merchantKey: null,
-  merchantName: null,
-  ...overrides,
+  spentCents,
+  count,
 });
 
 const PARENTS = new Map<string, string | null>([
@@ -31,7 +16,12 @@ const PARENTS = new Map<string, string | null>([
 describe("totalsByCategory", () => {
   it("soma a subcategoria na mãe e guarda o detalhe", () => {
     const totals = totalsByCategory(
-      [tx("restaurants", 3_000), tx("groceries", 5_000), tx("food", 1_000), tx("transport", 2_000)],
+      [
+        sum("restaurants", 3_000),
+        sum("groceries", 5_000),
+        sum("food", 1_000),
+        sum("transport", 2_000),
+      ],
       PARENTS,
     );
     expect(totals).toEqual([
@@ -48,20 +38,19 @@ describe("totalsByCategory", () => {
     ]);
   });
 
-  it("estorno desconta; sem categoria é grupo próprio; fatura e transferência ficam fora", () => {
+  it("sem categoria é grupo próprio; o que foi todo estornado fica fora", () => {
     const totals = totalsByCategory(
-      [
-        tx("restaurants", 5_000),
-        tx("restaurants", 1_500, { direction: "credit", kind: "refund" }),
-        tx(null, 700),
-        tx(null, 99_000, { kind: "card_bill_payment" }),
-        tx("transport", 50_000, { kind: "transfer_own" }),
-      ],
+      [sum("restaurants", 5_000, 2), sum("groceries", -1_500), sum(null, 700), sum("transport", 0)],
       PARENTS,
     );
-    expect(totals.map((total) => [total.categoryId, total.spentCents])).toEqual([
-      ["food", 3_500],
-      [null, 700],
+    expect(totals).toEqual([
+      {
+        categoryId: "food",
+        spentCents: 3_500,
+        count: 3,
+        subcategories: [{ categoryId: "restaurants", spentCents: 5_000 }],
+      },
+      { categoryId: null, spentCents: 700, count: 1, subcategories: [] },
     ]);
   });
 });
@@ -75,24 +64,5 @@ describe("shareOf e changeVsAverage", () => {
     expect(changeVsAverage(9_150, 10_000)).toBe("-8.50");
     expect(changeVsAverage(1, null)).toBeNull();
     expect(changeVsAverage(1, 0)).toBeNull();
-  });
-});
-
-describe("topMerchants", () => {
-  it("maiores por gasto, só com estabelecimento, até o limite", () => {
-    const merchants = topMerchants(
-      [
-        tx("food", 1_000, { merchantKey: "ifood", merchantName: "iFood" }),
-        tx("food", 2_000, { merchantKey: "ifood", merchantName: "iFood" }),
-        tx("transport", 2_500, { merchantKey: "uber", merchantName: "Uber" }),
-        tx("food", 9_999),
-        tx("food", 100, { merchantKey: "padaria", merchantName: "Padaria" }),
-      ],
-      2,
-    );
-    expect(merchants).toEqual([
-      { merchantKey: "ifood", merchantName: "iFood", spentCents: 3_000, count: 2 },
-      { merchantKey: "uber", merchantName: "Uber", spentCents: 2_500, count: 1 },
-    ]);
   });
 });

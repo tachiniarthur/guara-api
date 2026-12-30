@@ -1,4 +1,4 @@
-import { bandsReached, budgetStatus, lastDayOfMonth, projectedSpend, usedPct } from "./budgets";
+import { bandsReached, budgetStatus, projectedSpend, usedPct } from "./budgets";
 
 describe("tetos de gasto", () => {
   it("status pelas faixas de 80% e 100%", () => {
@@ -17,8 +17,6 @@ describe("tetos de gasto", () => {
   });
 
   it("projeção linear até o fim do mês; mês acabado é o próprio gasto", () => {
-    expect(lastDayOfMonth("2026-02")).toBe("2026-02-28");
-    expect(lastDayOfMonth("2026-10")).toBe("2026-10-31");
     expect(projectedSpend(31_000, "2026-10", "2026-10-10")).toBe(96_100);
     expect(projectedSpend(31_000, "2026-09", "2026-10-10")).toBe(31_000);
     expect(projectedSpend(31_000, "2026-10", "2026-10-31")).toBe(31_000);

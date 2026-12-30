@@ -25,7 +25,10 @@ export class AnomaliesController {
   constructor(private readonly anomalies: AnomaliesService) {}
 
   @Get()
-  @ApiOperation({ summary: "Compras fora do padrão, da mais recente à mais antiga" })
+  @ApiOperation({
+    summary: "Compras fora do padrão, da mais recente à mais antiga",
+    description: "As 200 marcadas por último, só das compras que o histórico do plano mostra.",
+  })
   @ZodResponse({ type: AnomalyListDto })
   list(
     @CurrentUser() userId: string,

@@ -35,8 +35,9 @@ import {
   PlannedExpensesRepository,
 } from "./planned-expenses.repository";
 
-const invalid = (path: string, message: string) =>
-  AppException.validation(message, [{ path, code: "custom", message }]);
+/** Teto técnico: a projeção repete todos por até 60 meses. PROVISÓRIO. */
+export const MAX_PLANNED_EXPENSES_PER_USER = 200;
+
 const notFound = () => AppException.notFound("Não encontramos esse gasto futuro.");
 
 export function toPlannedExpense(row: PlannedExpenseRow): PlannedExpense {
@@ -86,7 +87,7 @@ export class PlannedExpensesService {
     body: CreatePlannedExpenseRequest,
     now = new Date(),
   ): Promise<PlannedExpense> {
-    if (body.categoryId) await this.assertCategory(userId, body.categoryId);
+    if (body.categoryId) await this.categories.assertExists(userId, body.categoryId);
     const current = monthKeyInSaoPaulo(now);
     const startMonth = body.startMonth ?? addMonthsToMonthKey(current, 1);
     const endMonth = body.endMonth ?? null;
@@ -102,12 +103,18 @@ export class PlannedExpensesService {
       status: "active",
     };
     const row = await this.database.withUser(userId, async (tx) => {
-      if (!body.merchantKey) return this.repository.insert(tx, userId, values);
-      const existing = await this.repository.byMerchantKey(tx, userId, body.merchantKey);
-      if (!existing) return this.repository.insert(tx, userId, values);
-      if (existing.status === "active") {
+      await this.repository.lockUserPlannedExpenses(tx, userId);
+      const existing =
+        body.merchantKey && (await this.repository.byMerchantKey(tx, userId, body.merchantKey));
+      if (existing && existing.status === "active") {
         throw AppException.conflict("Esse gasto já está nos seus gastos futuros.");
       }
+      if ((await this.repository.countActive(tx, userId)) >= MAX_PLANNED_EXPENSES_PER_USER) {
+        throw AppException.conflict(
+          `Você chegou ao limite de ${MAX_PLANNED_EXPENSES_PER_USER} gastos futuros. Apague um para criar outro.`,
+        );
+      }
+      if (!existing) return this.repository.insert(tx, userId, values);
       // Recusado antes e aceito agora: a mesma linha volta a valer.
       return (await this.repository.update(tx, userId, existing.id, values))!;
     });
@@ -120,7 +127,7 @@ export class PlannedExpensesService {
     body: UpdatePlannedExpenseRequest,
     now = new Date(),
   ): Promise<PlannedExpense> {
-    if (body.categoryId) await this.assertCategory(userId, body.categoryId);
+    if (body.categoryId) await this.categories.assertExists(userId, body.categoryId);
     const row = await this.database.withUser(userId, async (tx) => {
       const current = await this.repository.find(tx, userId, id);
       if (!current) return null;
@@ -213,8 +220,11 @@ export class PlannedExpensesService {
       (item) => item.key === merchantKey,
     );
     if (!suggestion) throw AppException.notFound("Não encontramos essa sugestão.");
-    await this.database.withUser(userId, (tx) =>
-      this.repository.insert(tx, userId, {
+    await this.database.withUser(userId, async (tx) => {
+      await this.repository.lockUserPlannedExpenses(tx, userId);
+      // Respondida por outro pedido nesse meio tempo: não há o que recusar.
+      if (await this.repository.byMerchantKey(tx, userId, merchantKey)) return;
+      await this.repository.insert(tx, userId, {
         name: suggestion.name,
         amountCents: suggestion.amountCents,
         categoryId: suggestion.categoryId,
@@ -223,8 +233,8 @@ export class PlannedExpensesService {
         source: "detected",
         merchantKey,
         status: "dismissed",
-      }),
-    );
+      });
+    });
   }
 
   /** Gastos fixos previstos dos meses depois do atual: assinaturas ativas + gastos futuros. */
@@ -259,18 +269,10 @@ export class PlannedExpensesService {
   /** Fim depois do início e ainda por vir (um gasto que já acabou nunca entraria na projeção). */
   private assertMonths(startMonth: string, endMonth: string | null, currentMonth: string) {
     if (endMonth === null) return;
-    if (endMonth < startMonth) throw invalid("endMonth", "O fim não pode ser antes do início.");
+    if (endMonth < startMonth)
+      throw AppException.invalidField("endMonth", "O fim não pode ser antes do início.");
     if (endMonth <= currentMonth) {
-      throw invalid("endMonth", "O último mês precisa ser depois do mês atual.");
+      throw AppException.invalidField("endMonth", "O último mês precisa ser depois do mês atual.");
     }
-  }
-
-  private async assertCategory(userId: string, categoryId: string): Promise<void> {
-    const tree = (await this.categories.list(userId)).data;
-    const known = tree.some(
-      (category) =>
-        category.id === categoryId || category.subcategories.some((sub) => sub.id === categoryId),
-    );
-    if (!known) throw invalid("categoryId", "Categoria desconhecida.");
   }
 }

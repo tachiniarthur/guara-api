@@ -1,4 +1,5 @@
 import { Injectable } from "@nestjs/common";
+import { AppException } from "@/common/errors";
 import { Database } from "@/infra/database";
 import type { Category, CategoryListResponse } from "@/shared/schemas";
 import { CategoriesRepository, type CategoryRow } from "./categories.repository";
@@ -33,5 +34,13 @@ export class CategoriesService {
   async list(userId: string): Promise<CategoryListResponse> {
     const rows = await this.database.withUser(userId, (tx) => this.repository.list(tx));
     return { data: toCategoryTree(rows) };
+  }
+
+  /** 422 quando a categoria (ou subcategoria) não existe. */
+  async assertExists(userId: string, categoryId: string): Promise<void> {
+    const known = await this.database.withUser(userId, (tx) => this.repository.ids(tx));
+    if (!known.has(categoryId)) {
+      throw AppException.invalidField("categoryId", "Categoria desconhecida.");
+    }
   }
 }

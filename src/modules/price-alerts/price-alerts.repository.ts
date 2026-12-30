@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { priceAlerts } = schema;
 
@@ -59,12 +59,9 @@ export class PriceAlertsRepository {
     return Number(row?.count ?? 0);
   }
 
-  /**
-   * Serializa as criações do mesmo usuário até o fim da transação (o limite do plano é
-   * conferido por contagem). Lock de transação: seguro com o pooler em modo transação.
-   */
-  async lockUserAlerts(db: DbExecutor, userId: string): Promise<void> {
-    await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`price-alerts:${userId}`}))`);
+  /** Serializa as criações do mesmo usuário (o limite do plano é conferido por contagem). */
+  lockUserAlerts(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "price-alerts", userId);
   }
 
   async insert(db: DbExecutor, userId: string, values: NewPriceAlert): Promise<PriceAlertRow> {

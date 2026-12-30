@@ -30,3 +30,14 @@ export function addMonthsToDayKey(day: string, months: number): string {
   const lastDay = new Date(Date.UTC(year, month - 1 + months + 1, 0)).getUTCDate();
   return format(new Date(Date.UTC(year, month - 1 + months, Math.min(date, lastDay))));
 }
+
+/** Último dia do mês `YYYY-MM`. */
+export function lastDayOfMonth(month: string): string {
+  return addDaysToDayKey(addMonthsToDayKey(`${month}-01`, 1), -1);
+}
+
+/** Do primeiro ao último dia do mês `YYYY-MM`, sem passar de hoje. */
+export function monthDaysUntil(month: string, today: string): { from: string; to: string } {
+  const last = lastDayOfMonth(month);
+  return { from: `${month}-01`, to: last < today ? last : today };
+}

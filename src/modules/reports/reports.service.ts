@@ -24,9 +24,6 @@ const STUCK_AFTER_MS = 60 * 60 * 1000;
 export const MAX_STATEMENT_DAYS = 366;
 const LIST_LIMIT = 50;
 
-const invalid = (path: string, message: string) =>
-  AppException.validation(message, [{ path, code: "custom", message }]);
-
 const iso = (date: Date | null) => date?.toISOString() ?? null;
 
 function toExport(row: ReportExportRow, now: Date): ReportExport {
@@ -175,16 +172,21 @@ export class ReportsService {
         // O schema garante `from` e `to` neste tipo.
         const from = body.from!;
         const to = body.to!;
-        if (from > to) throw invalid("from", "O início vem depois do fim do período.");
-        if (to > today) throw invalid("to", "O período não pode passar de hoje.");
+        if (from > to)
+          throw AppException.invalidField("from", "O início vem depois do fim do período.");
+        if (to > today) throw AppException.invalidField("to", "O período não pode passar de hoje.");
         if (addDaysToDayKey(from, MAX_STATEMENT_DAYS - 1) < to) {
-          throw invalid("to", `O extrato vai até ${MAX_STATEMENT_DAYS} dias de período.`);
+          throw AppException.invalidField(
+            "to",
+            `O extrato vai até ${MAX_STATEMENT_DAYS} dias de período.`,
+          );
         }
         return { from, to };
       }
       case "monthly_spending": {
         const month = body.month!;
-        if (month > today.slice(0, 7)) throw invalid("month", "Esse mês ainda não começou.");
+        if (month > today.slice(0, 7))
+          throw AppException.invalidField("month", "Esse mês ainda não começou.");
         return { month };
       }
       case "portfolio":

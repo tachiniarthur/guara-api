@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { plannedExpenses } = schema;
 
@@ -54,6 +54,18 @@ export class PlannedExpensesRepository {
       .from(plannedExpenses)
       .where(eq(plannedExpenses.userId, userId));
     return rows.flatMap((row) => (row.merchantKey ? [row.merchantKey] : []));
+  }
+
+  /** Serializa quem cria, aceita ou recusa: o teto e a sugestão são conferidos antes de gravar. */
+  lockUserPlannedExpenses(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "planned-expenses", userId);
+  }
+
+  countActive(db: DbExecutor, userId: string): Promise<number> {
+    return db.$count(
+      plannedExpenses,
+      and(eq(plannedExpenses.userId, userId), eq(plannedExpenses.status, "active")),
+    );
   }
 
   async insert(

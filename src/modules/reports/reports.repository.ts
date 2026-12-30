@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, desc, eq, gt, inArray, lte, sql } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 import type { ReportFormat, ReportType } from "@/shared/reports";
 
 const { reportExports } = schema;
@@ -27,9 +27,9 @@ export class ReportsRepository {
     return row ?? null;
   }
 
-  /** Serializa os pedidos do mesmo usuário até o fim da transação (limite de em andamento). */
-  async lockUser(db: DbExecutor, userId: string): Promise<void> {
-    await db.execute(sql`select pg_advisory_xact_lock(hashtext(${`reports:${userId}`}))`);
+  /** Serializa os pedidos do mesmo usuário (o limite de em andamento é conferido por contagem). */
+  lockUser(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "reports", userId);
   }
 
   /** Pedidos na fila ou gerando, criados depois de `since` (os mais velhos não travam o limite). */

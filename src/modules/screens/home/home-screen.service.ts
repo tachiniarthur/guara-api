@@ -1,5 +1,4 @@
 import { Injectable } from "@nestjs/common";
-import { PlanLimitsService } from "@/common/plans";
 import { AnomaliesService } from "@/modules/anomalies/anomalies.service";
 import { BudgetsService } from "@/modules/budgets/budgets.service";
 import { CategoriesService } from "@/modules/categories/categories.service";
@@ -31,12 +30,9 @@ export class HomeScreenService {
     private readonly goals: GoalsService,
     private readonly categories: CategoriesService,
     private readonly users: UsersService,
-    private readonly plans: PlanLimitsService,
   ) {}
 
   async get(userId: string, now = new Date()): Promise<HomeScreenResponse> {
-    const loadMonthly = async () =>
-      this.insights.monthly(userId, await this.plans.visibleMonths(userId, CASH_FLOW_MONTHS), now);
     const [
       dashboard,
       daily,
@@ -53,7 +49,7 @@ export class HomeScreenService {
     ] = await Promise.all([
       this.dashboard.get(userId, now),
       this.insights.daily(userId, undefined, now),
-      loadMonthly(),
+      this.insights.monthly(userId, CASH_FLOW_MONTHS, now),
       this.insights.spending(userId, undefined, now),
       this.budgets.summary(userId, undefined, now),
       this.transactions.list(userId, { limit: RECENT_TRANSACTIONS }),

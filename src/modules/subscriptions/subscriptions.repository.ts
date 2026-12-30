@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, inArray, ne } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { subscriptions } = schema;
 
@@ -49,6 +49,11 @@ export class SubscriptionsRepository {
       .from(subscriptions)
       .where(and(eq(subscriptions.userId, userId), ne(subscriptions.status, "ignored")));
     return rows.map((row) => row.merchantKey);
+  }
+
+  /** Serializa quem cadastra ou renomeia: o nome é conferido antes de gravar. */
+  lockUserSubscriptions(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "subscriptions", userId);
   }
 
   async insert(db: DbExecutor, userId: string, values: NewSubscription): Promise<SubscriptionRow> {

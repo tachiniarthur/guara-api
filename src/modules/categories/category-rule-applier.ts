@@ -1,8 +1,9 @@
 import { Injectable } from "@nestjs/common";
 import type { DbExecutor } from "@/infra/database";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
-import { type CategoryRuleForMatch, ruleMatches } from "@/shared/categories";
+import { ruleMatches } from "@/shared/categories";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { toRuleForMatch } from "./category-rule.mapper";
 import { CategoryRulesRepository } from "./category-rules.repository";
 
 /** Janela de "reaplicar nos lançamentos antigos". PROVISÓRIO. */
@@ -35,15 +36,7 @@ export class CategoryRuleApplier {
     const row = await this.rules.find(db, userId, ruleId);
     // Regra apagada depois de pedir: nada a fazer.
     if (!row) return { matched: 0, updated: 0 };
-    const rule: CategoryRuleForMatch = {
-      id: row.id,
-      categoryId: row.categoryId,
-      matchType: row.matchType as CategoryRuleForMatch["matchType"],
-      pattern: row.pattern,
-      accountId: row.accountId,
-      minAmountCents: row.minAmountCents,
-      maxAmountCents: row.maxAmountCents,
-    };
+    const rule = toRuleForMatch(row);
     const today = dayKeyInSaoPaulo(now);
     const items = await this.transactions.listAll(db, userId, {
       from: addDaysToDayKey(today, -APPLY_RULE_DAYS),

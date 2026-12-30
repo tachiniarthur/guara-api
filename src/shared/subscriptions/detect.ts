@@ -45,6 +45,11 @@ const PERIODS: Record<
 /** Diferença aceita entre duas cobranças da mesma assinatura (fora do degrau de preço). */
 export const SIMILAR_AMOUNT = 0.1;
 
+/** Dias sem cobrança (2 períodos) para a assinatura aparecer como parada. */
+export function stoppedAfterDays(period: BillingPeriod): number {
+  return PERIODS[period].maxDays * 2;
+}
+
 const daysBetween = (a: string, b: string) =>
   Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
 
@@ -113,7 +118,7 @@ export function detectSubscription(
       lastAmountCents: last.amountCents,
       averageAmountCents: average,
       nextChargeOn: addMonthsToDayKey(last.occurredOn, rules.months),
-      stopped: daysBetween(last.occurredOn, today) > rules.maxDays * 2,
+      stopped: daysBetween(last.occurredOn, today) > stoppedAfterDays(period),
       priceIncrease: increase,
     };
   }

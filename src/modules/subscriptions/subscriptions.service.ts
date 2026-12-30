@@ -1,7 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { PlanLimitsService } from "@/common/plans";
-import { Database } from "@/infra/database";
+import { Database, type DbExecutor } from "@/infra/database";
 import { CategoriesService } from "@/modules/categories/categories.service";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
@@ -14,7 +14,7 @@ import type {
   SubscriptionListResponse,
   UpdateSubscriptionRequest,
 } from "@/shared/schemas";
-import { monthlyAmountCents, upcomingChargeOn } from "@/shared/subscriptions";
+import { monthlyAmountCents, stoppedAfterDays, upcomingChargeOn } from "@/shared/subscriptions";
 import {
   type NewSubscription,
   type SubscriptionRow,
@@ -28,16 +28,27 @@ export interface SubscriptionWithCharges {
   charges: Array<{ occurredOn: string; amountCents: number }>;
 }
 
-const invalid = (path: string, message: string) =>
-  AppException.validation(message, [{ path, code: "custom", message }]);
+const duplicate = () => AppException.conflict("Você já tem uma assinatura com esse nome.");
 const notFound = () => AppException.notFound("Não encontramos essa assinatura.");
+
+/** Chave da assinatura cadastrada à mão, no formato dos estabelecimentos dos lançamentos. */
+function merchantKeyOf(name: string): string {
+  const merchantKey = normalizeText(name);
+  if (merchantKey.length === 0) {
+    throw AppException.invalidField("name", "O nome precisa de letras ou números.");
+  }
+  return merchantKey;
+}
 
 /** Detectada que ficou 2 períodos sem cobrança aparece como parada, mesmo sem sync novo. */
 function effectiveStatus(row: SubscriptionRow, today: string): Subscription["status"] {
   if (row.status !== "active" || row.source !== "detected" || !row.lastChargeOn) {
     return row.status as Subscription["status"];
   }
-  const limit = addDaysToDayKey(row.lastChargeOn, row.period === "yearly" ? 760 : 70);
+  const limit = addDaysToDayKey(
+    row.lastChargeOn,
+    stoppedAfterDays(row.period as Subscription["period"]),
+  );
   return today > limit ? "stopped" : "active";
 }
 
@@ -164,12 +175,12 @@ export class SubscriptionsService {
     body: CreateSubscriptionRequest,
     now = new Date(),
   ): Promise<Subscription> {
-    if (body.categoryId) await this.assertCategory(userId, body.categoryId);
-    const merchantKey = normalizeText(body.name);
-    if (merchantKey.length === 0) throw invalid("name", "O nome precisa de letras ou números.");
+    if (body.categoryId) await this.categories.assertExists(userId, body.categoryId);
+    const merchantKey = merchantKeyOf(body.name);
     const values: NewSubscription = {
       merchantKey,
       name: body.name,
+      customName: null,
       categoryId: body.categoryId ?? null,
       accountId: null,
       period: body.period,
@@ -177,16 +188,19 @@ export class SubscriptionsService {
       lastAmountCents: body.amountCents,
       lastChargeOn: null,
       nextChargeOn: body.nextChargeOn ?? null,
+      previousAmountCents: null,
+      priceChangedOn: null,
       status: "active",
       source: "manual",
       confirmed: true,
     };
     const row = await this.database.withUser(userId, async (tx) => {
+      await this.repository.lockUserSubscriptions(tx, userId);
       const [existing] = await this.repository.byMerchantKeys(tx, userId, [merchantKey]);
-      if (existing) {
-        throw AppException.conflict("Você já tem uma assinatura com esse nome.");
-      }
-      return this.repository.insert(tx, userId, values);
+      if (!existing) return this.repository.insert(tx, userId, values);
+      if (existing.status !== "ignored") throw duplicate();
+      // Marcada antes como "não é assinatura" e cadastrada agora: a mesma linha volta a valer.
+      return (await this.repository.update(tx, userId, existing.id, values))!;
     });
     return toSubscription(row, dayKeyInSaoPaulo(now));
   }
@@ -197,21 +211,24 @@ export class SubscriptionsService {
     body: UpdateSubscriptionRequest,
     now = new Date(),
   ): Promise<Subscription> {
-    if (body.categoryId) await this.assertCategory(userId, body.categoryId);
+    if (body.categoryId) await this.categories.assertExists(userId, body.categoryId);
     const row = await this.database.withUser(userId, async (tx) => {
       const current = await this.repository.find(tx, userId, id);
       if (!current) return null;
       const manual = current.source === "manual";
       const patch: Partial<NewSubscription> = {};
       if (body.name !== undefined) {
-        if (manual) patch.name = body.name;
+        if (manual) Object.assign(patch, await this.renameManual(tx, userId, current, body.name));
         else patch.customName = body.name;
       }
       if (body.status !== undefined) patch.status = body.status;
       if (body.confirmed !== undefined) patch.confirmed = body.confirmed;
       for (const field of ["amountCents", "period", "nextChargeOn", "categoryId"] as const) {
         if (body[field] !== undefined && !manual) {
-          throw invalid(field, "Em assinatura detectada, esse dado vem dos lançamentos.");
+          throw AppException.invalidField(
+            field,
+            "Em assinatura detectada, esse dado vem dos lançamentos.",
+          );
         }
       }
       if (body.amountCents !== undefined) {
@@ -225,6 +242,26 @@ export class SubscriptionsService {
     });
     if (!row) throw notFound();
     return toSubscription(row, dayKeyInSaoPaulo(now));
+  }
+
+  /**
+   * O nome da cadastrada à mão é também a chave dela: sem trocar os dois, o nome antigo ficaria
+   * ocupado e o novo poderia ser cadastrado de novo.
+   */
+  private async renameManual(
+    tx: DbExecutor,
+    userId: string,
+    current: SubscriptionRow,
+    name: string,
+  ): Promise<Pick<NewSubscription, "name" | "merchantKey">> {
+    const merchantKey = merchantKeyOf(name);
+    if (merchantKey !== current.merchantKey) {
+      await this.repository.lockUserSubscriptions(tx, userId);
+      const [existing] = await this.repository.byMerchantKeys(tx, userId, [merchantKey]);
+      if (existing && existing.status !== "ignored") throw duplicate();
+      if (existing) await this.repository.remove(tx, userId, existing.id);
+    }
+    return { name, merchantKey };
   }
 
   async remove(userId: string, id: string): Promise<void> {
@@ -246,14 +283,5 @@ export class SubscriptionsService {
    */
   merchantKeys(userId: string): Promise<string[]> {
     return this.database.withUser(userId, (tx) => this.repository.merchantKeys(tx, userId));
-  }
-
-  private async assertCategory(userId: string, categoryId: string): Promise<void> {
-    const tree = (await this.categories.list(userId)).data;
-    const known = tree.some(
-      (category) =>
-        category.id === categoryId || category.subcategories.some((sub) => sub.id === categoryId),
-    );
-    if (!known) throw invalid("categoryId", "Categoria desconhecida.");
   }
 }

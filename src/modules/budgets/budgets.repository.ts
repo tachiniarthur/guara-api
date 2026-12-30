@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, asc, eq, sql } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { budgets, budgetNotices } = schema;
 
@@ -23,6 +23,15 @@ export class BudgetsRepository {
       .from(budgets)
       .where(and(eq(budgets.userId, userId), eq(budgets.id, id)));
     return row ?? null;
+  }
+
+  /** Serializa as criações do mesmo usuário (o limite do plano é conferido por contagem). */
+  lockUserBudgets(db: DbExecutor, userId: string): Promise<void> {
+    return lockUserResource(db, "budgets", userId);
+  }
+
+  countForUser(db: DbExecutor, userId: string): Promise<number> {
+    return db.$count(budgets, eq(budgets.userId, userId));
   }
 
   async insert(

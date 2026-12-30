@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { DbExecutor } from "@/infra/database";
+import type { Account } from "@/shared/schemas";
 import { AccountsRepository } from "./accounts.repository";
 
 export type AccountType = "checking" | "savings" | "credit_card";
@@ -8,7 +9,7 @@ export interface AccountBalance {
   id: string;
   connectionId: string;
   /** Status da conexão (`active`, `expiring`, `expired`, `error`; revogadas ficam de fora). */
-  connectionStatus: string;
+  connectionStatus: Account["connectionStatus"];
   /** Última sincronização da conexão (ISO); `null` se nunca sincronizou. */
   lastSyncedAt: string | null;
   type: AccountType;
@@ -48,7 +49,7 @@ export class AccountsService {
     const accounts = rows.map(({ account, connectionStatus, lastSyncedAt }) => ({
       id: account.id,
       connectionId: account.connectionId,
-      connectionStatus,
+      connectionStatus: connectionStatus as Account["connectionStatus"],
       lastSyncedAt: lastSyncedAt?.toISOString() ?? null,
       type: account.type as AccountType,
       name: account.name,

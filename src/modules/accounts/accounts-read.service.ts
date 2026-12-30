@@ -1,10 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { Database } from "@/infra/database";
+import { toSpendingTransaction } from "@/modules/transactions/transaction-view";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
-import { addDaysToDayKey, addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { lastDayOfMonth, monthKeyInSaoPaulo } from "@/shared/dates";
 import type { AccountDetailResponse, AccountListResponse } from "@/shared/schemas";
-import { incomeEffect, spendingEffect } from "@/shared/spending";
 import { toAccount } from "./account-view";
 import { AccountsService } from "./accounts.service";
 
@@ -37,37 +37,24 @@ export class AccountsReadService {
   }
 
   async get(userId: string, id: string, now = new Date()): Promise<AccountDetailResponse> {
-    const today = dayKeyInSaoPaulo(now);
-    const month = today.slice(0, 7);
+    const month = monthKeyInSaoPaulo(now);
     return this.database.withUser(userId, async (tx) => {
       const balance = (await this.accounts.balances(tx, userId))?.accounts.find(
         (account) => account.id === id,
       );
       if (!balance) throw AppException.notFound("Não encontramos essa conta.");
       const recent = await this.transactions.list(tx, userId, { accountIds: [id], limit: RECENT });
-      const items = await this.transactions.listAll(tx, userId, {
+      const totals = await this.transactions.totals(tx, userId, {
         accountIds: [id],
         from: `${month}-01`,
-        to: addDaysToDayKey(addMonthsToDayKey(`${month}-01`, 1), -1),
+        to: lastDayOfMonth(month),
       });
       return {
         ...toAccount(balance),
         month,
-        monthSpentCents: items.reduce((total, item) => total + spendingEffect(item), 0),
-        monthIncomeCents: items.reduce((total, item) => total + incomeEffect(item), 0),
-        recentTransactions: recent.data.map((item) => ({
-          id: item.id,
-          accountId: item.accountId,
-          occurredOn: item.occurredOn,
-          occurredAt: item.occurredAt,
-          amountCents: item.amountCents,
-          direction: item.direction,
-          kind: item.kind,
-          description: item.description,
-          merchantName: item.merchantName,
-          categoryId: item.categoryId,
-          categorySource: item.categorySource,
-        })),
+        monthSpentCents: totals.spentCents,
+        monthIncomeCents: totals.incomeCents,
+        recentTransactions: recent.data.map(toSpendingTransaction),
       };
     });
   }

@@ -1,7 +1,8 @@
 import { Injectable } from "@nestjs/common";
 import type { DbExecutor } from "@/infra/database";
-import { type CategoryRuleForMatch, decideCategory, sortRules } from "@/shared/categories";
+import { decideCategory, sortRules } from "@/shared/categories";
 import { CategoriesRepository } from "./categories.repository";
+import { toRuleForMatch } from "./category-rule.mapper";
 import { CategoryRulesRepository } from "./category-rules.repository";
 
 /**
@@ -53,18 +54,8 @@ export class CategorizationService {
     items: CategorizeItem[],
   ): Promise<CategorizeResult[]> {
     if (items.length === 0) return [];
-    const [rows, known] = [await this.rules.list(db, userId), await this.categories.ids(db)];
-    const rules = sortRules(
-      rows.map((row): CategoryRuleForMatch => ({
-        id: row.id,
-        categoryId: row.categoryId,
-        matchType: row.matchType as CategoryRuleForMatch["matchType"],
-        pattern: row.pattern,
-        accountId: row.accountId,
-        minAmountCents: row.minAmountCents,
-        maxAmountCents: row.maxAmountCents,
-      })),
-    );
+    const rules = sortRules((await this.rules.list(db, userId)).map(toRuleForMatch));
+    const known = await this.categories.ids(db);
     return items.map((item) => {
       const decision = decideCategory(item, rules, known);
       return {

@@ -2,7 +2,7 @@ import { Injectable } from "@nestjs/common";
 import type { DbExecutor } from "@/infra/database";
 import { CategoryTreeService } from "@/modules/categories/category-tree.service";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
-import { lastDayOfMonth } from "@/shared/budgets";
+import { monthDaysUntil } from "@/shared/dates";
 
 /**
  * Gasto do mês por teto, com a regra de `shared/spending` (a mesma da E06): categoria de cima
@@ -22,14 +22,9 @@ export class BudgetSpending {
     month: string,
     today: string,
   ): Promise<{ total: number; byCategory: Map<string, number>; nameOf: Map<string, string> }> {
-    const last = lastDayOfMonth(month);
-    const [sums, tree] = [
-      await this.transactions.sumsByCategory(db, userId, {
-        from: `${month}-01`,
-        to: last < today ? last : today,
-      }),
-      await this.categories.tree(db),
-    ];
+    const range = monthDaysUntil(month, today);
+    const sums = await this.transactions.sumsByCategory(db, userId, range);
+    const tree = await this.categories.tree(db);
     const byCategory = new Map<string, number>();
     let total = 0;
     for (const row of sums) {

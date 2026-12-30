@@ -2,7 +2,6 @@ import { Controller, Get, Param, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
-import { PlanLimitsService } from "@/common/plans";
 import {
   type SpendingCategoryResponse,
   type SpendingMonthlyResponse,
@@ -35,10 +34,7 @@ class SpendingCategoryDto extends createZodDto(spendingCategoryResponseSchema) {
 @ApiTags("insights")
 @Controller("insights/spending")
 export class InsightsController {
-  constructor(
-    private readonly insights: InsightsService,
-    private readonly plans: PlanLimitsService,
-  ) {}
+  constructor(private readonly insights: InsightsService) {}
 
   @Get()
   @ApiOperation({
@@ -47,11 +43,10 @@ export class InsightsController {
       "Gasto, receita e saldo; gasto por categoria (subcategorias na categoria mãe) com a parte do total e a variação contra a média dos 3 meses anteriores; maiores estabelecimentos. Sem conta conectada, os totais vêm null.",
   })
   @ZodResponse({ type: SpendingSummaryDto })
-  async summary(
+  summary(
     @CurrentUser() userId: string,
     @Query() query: SpendingMonthQueryDto,
   ): Promise<SpendingSummaryResponse> {
-    if (query.month) await this.plans.assertMonth(userId, query.month);
     return this.insights.spending(userId, query.month);
   }
 
@@ -62,22 +57,21 @@ export class InsightsController {
       "Do dia 1 até hoje (ou o mês inteiro, se já fechou), com as mesmas regras do resumo: gasto menos estornos, receita sem transferências entre contas próprias. Sem conta conectada, `days` vem vazio.",
   })
   @ZodResponse({ type: SpendingDailyDto })
-  async daily(
+  daily(
     @CurrentUser() userId: string,
     @Query() query: SpendingMonthQueryDto,
   ): Promise<SpendingDailyResponse> {
-    if (query.month) await this.plans.assertMonth(userId, query.month);
     return this.insights.daily(userId, query.month);
   }
 
   @Get("monthly")
   @ApiOperation({ summary: "Gasto e receita mês a mês (o atual incluso)" })
   @ZodResponse({ type: SpendingMonthlyDto })
-  async monthly(
+  monthly(
     @CurrentUser() userId: string,
     @Query() query: SpendingMonthlyQueryDto,
   ): Promise<SpendingMonthlyResponse> {
-    return this.insights.monthly(userId, await this.plans.visibleMonths(userId, query.months));
+    return this.insights.monthly(userId, query.months);
   }
 
   @Get("categories/:id")
@@ -86,12 +80,11 @@ export class InsightsController {
     description: "Inclui as subcategorias. `uncategorized` traz os lançamentos sem categoria.",
   })
   @ZodResponse({ type: SpendingCategoryDto })
-  async category(
+  category(
     @CurrentUser() userId: string,
     @Param() params: SpendingCategoryParamDto,
     @Query() query: SpendingCategoryQueryDto,
   ): Promise<SpendingCategoryResponse> {
-    if (query.month) await this.plans.assertMonth(userId, query.month);
     return this.insights.category(userId, params.id, query);
   }
 }
