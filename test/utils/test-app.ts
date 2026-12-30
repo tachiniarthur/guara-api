@@ -2,6 +2,8 @@ import type { INestApplication } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { randomUUID } from "node:crypto";
 import postgres from "postgres";
+import request from "supertest";
+import type { App } from "supertest/types";
 import { AppModule } from "@/app.module";
 import { configureHttpApp } from "@/bootstrap/configure-http-app";
 import { TokenVerifier } from "@/common/auth";
@@ -27,6 +29,21 @@ export async function createTestApp(
   configureHttpApp(app);
   await app.init();
   return { app, auth };
+}
+
+/** Cliente das rotas com o login de um usuário. */
+export async function apiAs(app: INestApplication<App>, auth: TestAuth, userId: string) {
+  const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
+  const server = app.getHttpServer();
+  const withLogin = (call: request.Test) => call.set("Authorization", authorization);
+  return {
+    authorization,
+    get: (path: string) => withLogin(request(server).get(path)),
+    post: (path: string, body?: object) => withLogin(request(server).post(path)).send(body),
+    put: (path: string, body?: object) => withLogin(request(server).put(path)).send(body),
+    patch: (path: string, body?: object) => withLogin(request(server).patch(path)).send(body),
+    delete: (path: string) => withLogin(request(server).delete(path)),
+  };
 }
 
 /**

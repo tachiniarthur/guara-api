@@ -2,7 +2,7 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 interface Tx {
   id: string;
@@ -34,19 +34,16 @@ describe("lançamentos (e2e)", () => {
   });
 
   async function as(userId: string) {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
+    const api = await apiAs(app, auth, userId);
     return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
+      ...api,
       /** Todas as páginas do filtro. */
       async all(query: string): Promise<Tx[]> {
         const items: Tx[] = [];
         let cursor: string | null = null;
         do {
           const suffix: string = cursor ? `&cursor=${encodeURIComponent(cursor)}` : "";
-          const res = await this.get(`/v1/transactions?limit=100${query}${suffix}`).expect(200);
+          const res = await api.get(`/v1/transactions?limit=100${query}${suffix}`).expect(200);
           items.push(...(res.body.data as Tx[]));
           cursor = res.body.nextCursor as string | null;
         } while (cursor);
@@ -194,6 +191,30 @@ describe("lançamentos (e2e)", () => {
     ).toBe(true);
   });
 
+  it("aplicar aos próximos vale para todos os valores, mesmo com regra por faixa", async () => {
+    const userId = await users.create();
+    await rig.seed(userId);
+    const api = await as(userId);
+    const [item] = await api.all("&q=uber");
+    const ranged = await api
+      .post("/v1/category-rules", {
+        categoryId: "health",
+        matchType: "merchant",
+        pattern: "uber",
+        minAmountCents: 5_000,
+      })
+      .expect(201);
+
+    const corrected = await api
+      .patch(`/v1/transactions/${item!.id}`, { categoryId: "leisure", applyToFuture: true })
+      .expect(200);
+    expect(corrected.body.rule).toMatchObject({
+      id: ranged.body.id,
+      categoryId: "leisure",
+      minAmountCents: null,
+    });
+  });
+
   it("sem estabelecimento reconhecido não aplica aos próximos", async () => {
     const userId = await users.create();
     await rig.seed(userId);
@@ -205,6 +226,9 @@ describe("lançamentos (e2e)", () => {
       .patch(`/v1/transactions/${row.id}`, { categoryId: "other", applyToFuture: true })
       .expect(422);
     expect(res.body.error.message).toContain("estabelecimento");
+    // Nada da correção fica gravado.
+    const { body } = await api.get(`/v1/transactions/${row.id}`).expect(200);
+    expect(body.categorySource).not.toBe("manual");
   });
 
   it("outra conta não vê nem corrige; exige login", async () => {

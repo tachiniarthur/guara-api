@@ -11,7 +11,7 @@ import { ChatService } from "@/modules/chat/chat.service";
 import type { ChatMessage } from "@/shared/schemas";
 import { createSpendingRig } from "./utils/spending";
 import { type SseEvent, parseSse } from "./utils/sse";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Travas pequenas para os testes de prazo e de histórico. */
 const ENV = { AI_TIMEOUT_MS: "1500", AI_HISTORY_MAX_TOKENS: "600" };
@@ -92,25 +92,16 @@ describe("chat do Lobo Guará (e2e)", () => {
   afterEach(() => expect(anthropic.pending).toBe(0));
 
   const as = async (userId: string) => {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    const api = {
-      authorization,
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
+    const api = await apiAs(app, auth, userId);
+    return {
+      ...api,
       conversation: async (title?: string) =>
         (await api.post("/v1/chat/conversations", title ? { title } : {}).expect(201)).body
           .id as string,
       /** Manda a mensagem e lê o streaming inteiro. */
       send: async (conversationId: string, body: object, status = 200) => {
-        const res = await request(server)
-          .post(`/v1/chat/conversations/${conversationId}/messages`)
-          .set("Authorization", authorization)
-          .send(body)
+        const res = await api
+          .post(`/v1/chat/conversations/${conversationId}/messages`, body)
           .buffer(true)
           .parse((response, callback) => {
             let data = "";
@@ -128,7 +119,6 @@ describe("chat do Lobo Guará (e2e)", () => {
           }
         ).data,
     };
-    return api;
   };
 
   const usageRows = (userId: string) =>

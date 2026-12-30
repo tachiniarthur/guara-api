@@ -4,7 +4,7 @@ import type { App } from "supertest/types";
 import { APPLY_RULE_DAYS } from "@/modules/categories/category-rule-applier";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 interface UberRow {
   id: string;
@@ -31,14 +31,7 @@ describe("reaplicar regra de categoria (e2e)", () => {
     await users.cleanup();
   });
 
-  async function as(userId: string) {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-    };
-  }
+  const as = (userId: string) => apiAs(app, auth, userId);
 
   const ubersOf = (userId: string) =>
     users.sql<UberRow[]>`

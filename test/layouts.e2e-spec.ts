@@ -1,7 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import type { App } from "supertest/types";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 describe("layouts das telas (e2e)", () => {
   const users = createUserFactory();
@@ -21,16 +20,7 @@ describe("layouts das telas (e2e)", () => {
     await users.cleanup();
   });
 
-  const as = async (userId: string) => {
-    const token = await auth.sign({ sub: userId });
-    const http = request(app.getHttpServer());
-    return {
-      get: (path: string) => http.get(path).set("Authorization", `Bearer ${token}`),
-      put: (path: string, body: object) =>
-        http.put(path).set("Authorization", `Bearer ${token}`).send(body),
-      del: (path: string) => http.delete(path).set("Authorization", `Bearer ${token}`),
-    };
-  };
+  const as = (userId: string) => apiAs(app, auth, userId);
 
   const layout = {
     version: 1,
@@ -75,7 +65,7 @@ describe("layouts das telas (e2e)", () => {
     const next = { version: 2, blocks: [layout.blocks[0]!] };
     await api.put("/v1/me/layouts/home", next).expect(200);
     expect((await api.get("/v1/me/layouts/home").expect(200)).body).toMatchObject(next);
-    await api.del("/v1/me/layouts/home").expect(204);
+    await api.delete("/v1/me/layouts/home").expect(204);
     expect((await api.get("/v1/me/layouts/home").expect(200)).body.blocks).toBeNull();
   });
 

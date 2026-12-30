@@ -1,7 +1,6 @@
 import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import Redis from "ioredis";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { HTTP_FETCH } from "@/integrations";
 import { PortfolioSnapshotService } from "@/modules/investments/portfolio-snapshot.service";
@@ -10,7 +9,7 @@ import { INVESTOR_QUESTIONNAIRE as Q } from "@/shared/investor-profile";
 import { WorkerModule } from "@/worker.module";
 import { useCatalog } from "./utils/catalog";
 import { fixtureFetch } from "./utils/fixture-fetch";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Terça, 11h em São Paulo: pregão aberto. */
 const NOW = new Date("2026-10-20T14:00:00Z");
@@ -98,18 +97,7 @@ describe("investimentos e bens (e2e)", () => {
     await users.cleanup();
   });
 
-  const as = async (userId: string) => {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
-    };
-  };
+  const as = (userId: string) => apiAs(app, auth, userId);
   type Api = Awaited<ReturnType<typeof as>>;
 
   const petr4 = {

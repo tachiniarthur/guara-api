@@ -9,7 +9,7 @@ import { MarketJobsService } from "@/modules/market/market-jobs.service";
 import type { SimulationRun } from "@/shared/schemas";
 import { WorkerModule } from "@/worker.module";
 import { fixtureFetch } from "./utils/fixture-fetch";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Quinta, 10h em São Paulo. Nas fixtures da Brapi: CDI 13,65% ao ano (19/10), Selic 13,75%, IPCA 4,58%. */
 const NOW = new Date("2026-10-22T13:00:00Z");
@@ -104,18 +104,7 @@ describe("simulador e metas (e2e)", () => {
     await users.cleanup();
   });
 
-  const as = async (userId: string) => {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
-    };
-  };
+  const as = (userId: string) => apiAs(app, auth, userId);
   type Api = Awaited<ReturnType<typeof as>>;
 
   const cdb = {

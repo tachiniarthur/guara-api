@@ -1,7 +1,6 @@
 import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import Redis from "ioredis";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { HTTP_FETCH } from "@/integrations";
 import { MarketJobsService } from "@/modules/market/market-jobs.service";
@@ -10,7 +9,7 @@ import { PriceAlertsChecker } from "@/modules/price-alerts/price-alerts.checker"
 import { WorkerModule } from "@/worker.module";
 import { useCatalog } from "./utils/catalog";
 import { fixtureFetch } from "./utils/fixture-fetch";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Terça, 11h em São Paulo: pregão aberto. PETR4 na fonte falsa: R$ 58,00. */
 const NOW = new Date("2026-10-20T14:00:00Z");
@@ -83,18 +82,7 @@ describe("alertas de preço (e2e)", () => {
     await users.cleanup();
   });
 
-  const as = async (userId: string) => {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
-    };
-  };
+  const as = (userId: string) => apiAs(app, auth, userId);
 
   it("cria com preço atual e distância; recusa condição já satisfeita", async () => {
     const api = await as(await users.create());

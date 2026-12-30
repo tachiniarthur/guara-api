@@ -1,9 +1,10 @@
 import type { INestApplication } from "@nestjs/common";
+import { randomUUID } from "node:crypto";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { Database } from "@/infra/database";
 import { CategorizationService } from "@/modules/categories/categorization.service";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 describe("categorias (e2e)", () => {
   const users = createUserFactory();
@@ -61,18 +62,7 @@ describe("categorias (e2e)", () => {
     expect(denied).toBe("42501");
   });
 
-  const as = async (userId: string) => {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
-    };
-  };
+  const as = (userId: string) => apiAs(app, auth, userId);
 
   it("regras: CRUD com o padrão normalizado e as validações", async () => {
     const api = await as(await users.create());
@@ -119,6 +109,17 @@ describe("categorias (e2e)", () => {
         maxAmountCents: 100,
       })
       .expect(422);
+
+    // Conta que não é da pessoa (ou não existe): a regra nunca valeria.
+    await api
+      .post("/v1/category-rules", {
+        categoryId: "food",
+        matchType: "description",
+        pattern: "abc",
+        accountId: randomUUID(),
+      })
+      .expect(422);
+    await api.patch(`/v1/category-rules/${id}`, { accountId: randomUUID() }).expect(422);
 
     const updated = await api
       .patch(`/v1/category-rules/${id}`, { categoryId: "food", maxAmountCents: 5_000 })

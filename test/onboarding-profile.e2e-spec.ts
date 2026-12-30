@@ -1,8 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { INVESTOR_QUESTIONNAIRE as Q } from "@/shared/investor-profile";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 describe("onboarding e perfil de investidor (e2e)", () => {
   let app: INestApplication<App>;
@@ -18,17 +17,7 @@ describe("onboarding e perfil de investidor (e2e)", () => {
     await users.cleanup();
   });
 
-  const as = async (userId: string) => {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-    };
-  };
+  const as = (userId: string) => apiAs(app, auth, userId);
   /** A opção de posição `rank` na ordem dos pontos (0 = a de menos), em toda pergunta. */
   const answers = (rank: number) =>
     Object.fromEntries(

@@ -8,7 +8,7 @@ import { ReportsService } from "@/modules/reports/reports.service";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { createReportsRig } from "./utils/reports";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 interface ExportBody {
   id: string;
@@ -53,19 +53,12 @@ describe("relatórios e exportação (e2e)", () => {
   });
 
   async function as(userId: string) {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
+    const api = await apiAs(app, auth, userId);
     return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      download: (id: string) =>
-        raw(
-          request(server)
-            .get(`/v1/reports/exports/${id}/download`)
-            .set("Authorization", authorization),
-        ),
-      post: (body: object) =>
-        request(server).post("/v1/reports/exports").set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
+      get: api.get,
+      delete: api.delete,
+      post: (body: object) => api.post("/v1/reports/exports", body),
+      download: (id: string) => raw(api.get(`/v1/reports/exports/${id}/download`)),
     };
   }
 

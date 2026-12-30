@@ -1,7 +1,6 @@
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import type { App } from "supertest/types";
-import { generateDevSeed } from "@/modules/transactions/dev-seed/generator";
 import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { createDevSeeder } from "./utils/dev-seed";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
@@ -171,6 +170,36 @@ describe("análises de gastos (e2e)", () => {
     expect(none.body.transactions.data[0]).not.toHaveProperty("providerCategory");
   });
 
+  it("maiores estabelecimentos: estorno desconta e o nome é o do lançamento mais recente", async () => {
+    const userId = await users.create();
+    await seeder.seed(userId);
+    const last = addMonthsToDayKey(`${month}-01`, -1).slice(0, 7);
+    const [account] = await users.sql<[{ id: string }]>`
+      select id from public.bank_accounts where user_id = ${userId} limit 1
+    `;
+    const add = (day: string, name: string, cents: number, direction: string, kind: string) =>
+      users.sql`
+        insert into public.transactions
+          (user_id, account_id, provider_transaction_id, occurred_on, amount_cents, direction, kind,
+           description, merchant_name, merchant_key)
+        values (${userId}, ${account.id}, ${`e2e-${day}-${direction}`}, ${`${last}-${day}`}, ${cents},
+                ${direction}, ${kind}, ${name}, ${name}, 'loja e2e')
+      `;
+    await add("03", "LOJA E2E 01", 90_000_000, "debit", "purchase");
+    await add("05", "Loja E2E", 10_000_000, "credit", "refund");
+
+    const { body } = await get(
+      await tokenFor(userId),
+      `/v1/insights/spending?month=${last}`,
+    ).expect(200);
+    expect(body.topMerchants[0]).toEqual({
+      merchantKey: "loja e2e",
+      merchantName: "Loja E2E",
+      spentCents: 80_000_000,
+      count: 2,
+    });
+  });
+
   it("validação: mês futuro 422, categoria desconhecida 404, sem login 401", async () => {
     const token = await tokenFor(await users.create());
     const next = addMonthsToDayKey(`${month}-01`, 1).slice(0, 7);
@@ -183,7 +212,8 @@ describe("análises de gastos (e2e)", () => {
   it("outra conta não enxerga os lançamentos do seed", async () => {
     const owner = await users.create();
     await seeder.seed(owner);
-    expect(generateDevSeed(today).transactions.length).toBeGreaterThan(0);
+    const own = await get(await tokenFor(owner), "/v1/insights/spending").expect(200);
+    expect(own.body.hasAccounts).toBe(true);
     const other = await tokenFor(await users.create());
     const response = await get(other, "/v1/insights/spending").expect(200);
     expect(response.body.hasAccounts).toBe(false);

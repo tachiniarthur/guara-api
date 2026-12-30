@@ -1,8 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 interface SubscriptionBody {
   id: string;
@@ -36,19 +35,7 @@ describe("assinaturas (e2e)", () => {
   async function seededUser() {
     const userId = await users.create();
     await rig.seedAndSync(userId);
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      userId,
-      api: {
-        get: (path: string) => request(server).get(path).set("Authorization", authorization),
-        post: (path: string, body: object) =>
-          request(server).post(path).set("Authorization", authorization).send(body),
-        patch: (path: string, body: object) =>
-          request(server).patch(path).set("Authorization", authorization).send(body),
-        delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
-      },
-    };
+    return { userId, api: await apiAs(app, auth, userId) };
   }
 
   it("detecta as assinaturas do seed, com os aumentos de preço, e deixa o mercado e o aluguel de fora", async () => {
@@ -153,21 +140,39 @@ describe("assinaturas (e2e)", () => {
     await api.delete(`/v1/subscriptions/${created.body.id}`).expect(404);
   });
 
+  it("manual: renomear libera o nome antigo e ocupa o novo; ignorada volta ao ser cadastrada", async () => {
+    const api = await apiAs(app, auth, await users.create());
+    const add = (name: string) =>
+      api.post("/v1/subscriptions", { name, amountCents: 1_000, period: "monthly" });
+    const jornal = (await add("Jornal").expect(201)).body as SubscriptionBody;
+    const revista = (await add("Revista").expect(201)).body as SubscriptionBody;
+
+    await api.patch(`/v1/subscriptions/${jornal.id}`, { name: "Revista" }).expect(409);
+    await api.patch(`/v1/subscriptions/${jornal.id}`, { name: "Podcast" }).expect(200);
+    await add("Podcast").expect(409);
+    await add("Jornal").expect(201);
+
+    await api.patch(`/v1/subscriptions/${revista.id}`, { status: "ignored" }).expect(200);
+    const again = await add("Revista").expect(201);
+    expect(again.body).toMatchObject({ id: revista.id, status: "active", amountCents: 1_000 });
+  });
+
+  it("dois cadastros iguais ao mesmo tempo: um vale, o outro é 409", async () => {
+    const api = await apiAs(app, auth, await users.create());
+    const body = { name: "Academia", amountCents: 9_900, period: "monthly" };
+    const statuses = await Promise.all(
+      [1, 2].map(async () => (await api.post("/v1/subscriptions", body)).status),
+    );
+    expect(statuses.sort()).toEqual([201, 409]);
+  });
+
   it("outra conta não vê nem altera as assinaturas", async () => {
     const owner = await seededUser();
     const [first] = (await owner.api.get("/v1/subscriptions").expect(200)).body
       .data as SubscriptionBody[];
-    const other = await users.create();
-    const authorization = `Bearer ${await auth.sign({ sub: other })}`;
-    const list = await request(app.getHttpServer())
-      .get("/v1/subscriptions")
-      .set("Authorization", authorization)
-      .expect(200);
+    const other = await apiAs(app, auth, await users.create());
+    const list = await other.get("/v1/subscriptions").expect(200);
     expect(list.body).toEqual({ data: [], monthlyTotalCents: 0 });
-    await request(app.getHttpServer())
-      .patch(`/v1/subscriptions/${first!.id}`)
-      .set("Authorization", authorization)
-      .send({ status: "ignored" })
-      .expect(404);
+    await other.patch(`/v1/subscriptions/${first!.id}`, { status: "ignored" }).expect(404);
   });
 });

@@ -1,10 +1,9 @@
 import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { monthKeyInSaoPaulo } from "@/shared/dates";
 import { addMonthsToMonthKey } from "@/shared/planned-expenses";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 interface SuggestionBody {
   key: string;
@@ -43,16 +42,7 @@ describe("gastos futuros (e2e)", () => {
   async function seededUser() {
     const userId = await users.create();
     await rig.seedAndSync(userId);
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
-    };
+    return apiAs(app, auth, userId);
   }
 
   const suggestions = async (api: Awaited<ReturnType<typeof seededUser>>) =>
@@ -121,6 +111,18 @@ describe("gastos futuros (e2e)", () => {
     await api
       .post("/v1/planned-expenses/suggestions/dismiss", { merchantKey: "nada parecido" })
       .expect(404);
+  });
+
+  it("dispensar duas vezes ao mesmo tempo não falha", async () => {
+    const api = await seededUser();
+    const [suggestion] = await suggestions(api);
+    const path = "/v1/planned-expenses/suggestions/dismiss";
+    const statuses = await Promise.all(
+      [1, 2].map(async () => (await api.post(path, { merchantKey: suggestion!.key })).status),
+    );
+    // O segundo pode chegar depois de a sugestão já ter saído da lista.
+    expect(statuses.every((status) => status === 204 || status === 404)).toBe(true);
+    expect(statuses).toContain(204);
   });
 
   it("manual: cadastro com fim, validação dos meses, edição e exclusão", async () => {

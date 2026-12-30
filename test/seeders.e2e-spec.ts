@@ -1,6 +1,5 @@
 import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { createAuthUser, deleteAuthUser, findAuthUserId } from "@/database/seeders/auth-users";
 import { BankingSeeder } from "@/database/seeders/banking.seeder";
@@ -10,7 +9,7 @@ import { SeedModule } from "@/database/seeders/seed.module";
 import { ServiceDatabase } from "@/infra/database";
 import { HTTP_FETCH } from "@/integrations";
 import { fixtureFetch } from "./utils/fixture-fetch";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 const SEEDED_SYMBOLS = ["PETR4", "ITUB4", "VALE3", "BOVA11", "HGLG11", "MXRF11"];
 
@@ -52,9 +51,8 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
   });
 
   async function as(userId: string) {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    return (path: string) =>
-      request(app.getHttpServer()).get(path).set("Authorization", authorization).expect(200);
+    const api = await apiAs(app, auth, userId);
+    return (path: string) => api.get(path).expect(200);
   }
 
   async function counts(userId: string) {

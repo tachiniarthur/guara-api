@@ -1,8 +1,7 @@
 import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 interface AnomalyBody {
   id: string;
@@ -29,15 +28,7 @@ describe("compras fora do padrão (e2e)", () => {
     await users.cleanup();
   });
 
-  async function as(userId: string) {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-    };
-  }
+  const as = (userId: string) => apiAs(app, auth, userId);
 
   it("as três compras fora do padrão do seed (valor, madrugada, categoria nova), nenhuma do histórico", async () => {
     const userId = await users.create();

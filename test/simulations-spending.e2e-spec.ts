@@ -1,9 +1,8 @@
 import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import type { App } from "supertest/types";
 import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Premissas fixas: o teste não depende das taxas de referência salvas no banco. */
 const ASSUMPTIONS = { annualReturnPct: "10.00", annualInflationPct: "4.00" };
@@ -25,15 +24,7 @@ describe("simulador com gastos reais (e2e)", () => {
     await users.cleanup();
   });
 
-  async function as(userId: string) {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-    };
-  }
+  const as = (userId: string) => apiAs(app, auth, userId);
 
   const cut = (input: object) => ({ kind: "spending_cut", input, assumptions: ASSUMPTIONS });
 

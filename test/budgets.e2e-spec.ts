@@ -1,9 +1,8 @@
 import type { INestApplication } from "@nestjs/common";
-import request from "supertest";
 import type { App } from "supertest/types";
-import { dayKeyInSaoPaulo } from "@/shared/dates";
+import { addMonthsToDayKey, monthKeyInSaoPaulo } from "@/shared/dates";
 import { createSpendingRig } from "./utils/spending";
-import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
+import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 interface SummaryItem {
   budget: { id: string; categoryId: string | null; limitCents: number };
@@ -21,7 +20,6 @@ describe("tetos de gasto (e2e)", () => {
   let app: INestApplication<App>;
   let auth: TestAuth;
   let rig: Awaited<ReturnType<typeof createSpendingRig>>;
-  const month = dayKeyInSaoPaulo(new Date()).slice(0, 7);
 
   beforeAll(async () => {
     ({ app, auth } = await createTestApp());
@@ -34,18 +32,7 @@ describe("tetos de gasto (e2e)", () => {
     await users.cleanup();
   });
 
-  async function as(userId: string) {
-    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
-    const server = app.getHttpServer();
-    return {
-      get: (path: string) => request(server).get(path).set("Authorization", authorization),
-      post: (path: string, body: object) =>
-        request(server).post(path).set("Authorization", authorization).send(body),
-      patch: (path: string, body: object) =>
-        request(server).patch(path).set("Authorization", authorization).send(body),
-      delete: (path: string) => request(server).delete(path).set("Authorization", authorization),
-    };
-  }
+  const as = (userId: string) => apiAs(app, auth, userId);
 
   const noticesOf = (userId: string) =>
     users.sql<{ budget_id: string; band: number; notification_id: string | null }[]>`
@@ -108,6 +95,32 @@ describe("tetos de gasto (e2e)", () => {
     expect(total.projectedCents!).toBeGreaterThanOrEqual(total.spentCents!);
 
     await api.get("/v1/budgets/summary?month=2999-01").expect(422);
+  });
+
+  it("o resumo só mostra os meses do plano, como as análises", async () => {
+    const thisMonth = monthKeyInSaoPaulo(new Date());
+    const monthsAgo = (count: number) => addMonthsToDayKey(`${thisMonth}-01`, -count).slice(0, 7);
+    const summaryStatus = async (plan: "basic" | "plus", month: string) => {
+      const api = await as(await users.create({ plan }));
+      return (await api.get(`/v1/budgets/summary?month=${month}`)).status;
+    };
+    await expect(summaryStatus("basic", thisMonth)).resolves.toBe(200);
+    await expect(summaryStatus("basic", monthsAgo(1))).resolves.toBe(403);
+    await expect(summaryStatus("plus", monthsAgo(11))).resolves.toBe(200);
+    await expect(summaryStatus("plus", monthsAgo(12))).resolves.toBe(403);
+  });
+
+  it("pedidos simultâneos não passam do limite do plano", async () => {
+    const api = await as(await users.create({ plan: "basic" }));
+    const categories = ["food", "transport", "health", "leisure"];
+    const statuses = await Promise.all(
+      categories.map(
+        async (categoryId) =>
+          (await api.post("/v1/budgets", { categoryId, limitCents: 1_000 })).status,
+      ),
+    );
+    expect(statuses.filter((status) => status === 201)).toHaveLength(2);
+    expect(statuses.filter((status) => status === 403)).toHaveLength(2);
   });
 
   it("avisos: cada faixa uma vez por teto e mês, mesmo rodando o job de novo", async () => {
@@ -176,6 +189,5 @@ describe("tetos de gasto (e2e)", () => {
     expect((await other.get("/v1/budgets").expect(200)).body.data).toEqual([]);
     await other.patch(`/v1/budgets/${created.body.id}`, { limitCents: 5 }).expect(404);
     await other.delete(`/v1/budgets/${created.body.id}`).expect(404);
-    expect(month).toMatch(/^\d{4}-\d{2}$/);
   });
 });
