@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } fr
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { DailyUserLimit } from "@/common/http";
 import {
   type AllocationResponse,
   type DuplicatePositionsResponse,
@@ -180,6 +181,7 @@ export class InvestmentsController {
   }
 
   @Post("positions/:id/movements")
+  @DailyUserLimit("movement", 300)
   @ApiOperation({
     summary: "Aporte ou resgate",
     description: "Atualiza quantidade e preço médio e grava o evento (base do aporte do ano).",

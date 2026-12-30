@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post } from "@ne
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { DailyUserLimit } from "@/common/http";
 import {
   type CategoryRule,
   type CategoryRuleListResponse,
@@ -59,6 +60,7 @@ export class CategoryRulesController {
   }
 
   @Post(":id/apply")
+  @DailyUserLimit("apply-rule", 100)
   @HttpCode(202)
   @ApiOperation({
     summary: "Reaplica a regra nos lançamentos dos últimos 90 dias",

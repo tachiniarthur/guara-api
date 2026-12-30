@@ -15,12 +15,19 @@ import { type Observable, from, lastValueFrom } from "rxjs";
 import type { AuthenticatedRequest } from "@/common/auth";
 import { AppException } from "@/common/errors";
 import { CacheService } from "@/infra/cache";
+import { type RateLimit, RateLimiter } from "./rate-limiter";
 
 const IDEMPOTENCY_HEADER = "idempotency-key";
 const IDEMPOTENCY_TTL_SECONDS = 24 * 60 * 60;
 /** Quanto tempo a chave fica "em execução" se o processo morrer no meio. */
 const PROCESSING_TTL_SECONDS = 5 * 60;
 const SKIP_IDEMPOTENCY_KEY = "skipIdempotency";
+/** Chaves por conta e por dia: cada uma guarda uma resposta no Redis, que também serve as filas. */
+export const IDEMPOTENCY_KEYS_PER_DAY: RateLimit = {
+  name: "idempotency",
+  max: 1_000,
+  windowMs: IDEMPOTENCY_TTL_SECONDS * 1000,
+};
 const KEY_PATTERN = /^[\w.:-]{1,255}$/;
 
 /**
@@ -43,6 +50,7 @@ type Entry =
  * - Repetição enquanto a primeira ainda roda: CONFLICT.
  * - Mesma chave com outro body: CONFLICT.
  * - Erros não são guardados: o cliente pode tentar de novo com a mesma chave.
+ * - Cada conta tem um teto de pedidos com chave por dia (429), para não encher o Redis.
  */
 @Injectable()
 export class IdempotencyInterceptor implements NestInterceptor {
@@ -51,6 +59,7 @@ export class IdempotencyInterceptor implements NestInterceptor {
   constructor(
     private readonly cache: CacheService,
     private readonly reflector: Reflector,
+    private readonly limiter: RateLimiter,
   ) {}
 
   intercept(context: ExecutionContext, next: CallHandler): Observable<unknown> {
@@ -73,9 +82,14 @@ export class IdempotencyInterceptor implements NestInterceptor {
     }
 
     // O caminho real (não o padrão da rota): a mesma chave em outro item é outra operação.
-    const cacheKey = `idempotency:${request.user.userId}:POST:${request.path}:${header}`;
+    const { userId } = request.user;
+    const cacheKey = `idempotency:${userId}:POST:${request.path}:${header}`;
     const bodyHash = hashBody(request.body);
-    return from(this.runOnce(cacheKey, bodyHash, context, next));
+    return from(
+      this.limiter
+        .hit(IDEMPOTENCY_KEYS_PER_DAY, userId)
+        .then(() => this.runOnce(cacheKey, bodyHash, context, next)),
+    );
   }
 
   private async runOnce(

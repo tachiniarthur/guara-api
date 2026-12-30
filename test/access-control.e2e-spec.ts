@@ -2,6 +2,8 @@ import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { buildOpenApiDocument } from "@/bootstrap/swagger";
+import { USER_REQUESTS_PER_MINUTE } from "@/common/http/user-rate-limit.guard";
+import { CacheService } from "@/infra/cache";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
 /** Rotas abertas de propósito. Uma nova só entra aqui depois de pensar em quem pode chamá-la. */
@@ -74,5 +76,26 @@ describe("acesso a cada rota (e2e)", () => {
       if ((status !== 402) !== isExpected(route)) mismatches.push(`${route.name} ${status}`);
     }
     expect(mismatches).toEqual([]);
+  });
+
+  it("o limite por conta vale antes da consulta do plano", async () => {
+    const userId = await users.create({ plan: null });
+    const cache = app.get(CacheService);
+    for (let i = 0; i < USER_REQUESTS_PER_MINUTE; i += 1) {
+      await cache.countInWindow(`rl:user:${userId}`, 60_000);
+    }
+    await request(app.getHttpServer())
+      .get("/v1/budgets")
+      .set("Authorization", `Bearer ${await auth.sign({ sub: userId })}`)
+      .expect(429);
+  });
+
+  it("nenhuma resposta pode ser guardada pelo navegador ou por um proxy", async () => {
+    const authorization = `Bearer ${await auth.sign({ sub: await users.create() })}`;
+    const response = await request(app.getHttpServer())
+      .get("/v1/me")
+      .set("Authorization", authorization)
+      .expect(200);
+    expect(response.headers["cache-control"]).toBe("no-store");
   });
 });

@@ -2,6 +2,7 @@ import { Body, Controller, Get, HttpCode, Post } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { DailyUserLimit } from "@/common/http";
 import {
   type CurrentInvestorProfileResponse,
   type InvestorProfile,
@@ -54,6 +55,7 @@ export class InvestorProfileController {
   }
 
   @Post()
+  @DailyUserLimit("investor-profile", 30)
   @ApiOperation({
     summary: "Responde ou refaz o questionário",
     description: "Cada envio vira um registro novo; o perfil atual é o mais recente.",

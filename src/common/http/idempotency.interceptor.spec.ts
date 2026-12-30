@@ -3,7 +3,13 @@ import { Reflector } from "@nestjs/core";
 import { firstValueFrom, of, throwError } from "rxjs";
 import { AppException, ErrorCode } from "@/common/errors";
 import type { CacheService } from "@/infra/cache";
-import { IdempotencyInterceptor, SkipIdempotency, hashBody } from "./idempotency.interceptor";
+import {
+  IDEMPOTENCY_KEYS_PER_DAY,
+  IdempotencyInterceptor,
+  SkipIdempotency,
+  hashBody,
+} from "./idempotency.interceptor";
+import { memoryRateLimiter } from "./testing";
 
 class MemoryCache {
   store = new Map<string, unknown>();
@@ -25,7 +31,11 @@ class MemoryCache {
 
 function setup() {
   const cache = new MemoryCache();
-  const interceptor = new IdempotencyInterceptor(cache as unknown as CacheService, new Reflector());
+  const interceptor = new IdempotencyInterceptor(
+    cache as unknown as CacheService,
+    new Reflector(),
+    memoryRateLimiter().limiter,
+  );
   const call = (options: {
     key?: string;
     body?: unknown;
@@ -81,6 +91,15 @@ async function expectConflict(promise: Promise<unknown>, reason: string) {
 }
 
 describe("IdempotencyInterceptor", () => {
+  it("para no teto de chaves por conta no dia, sem afetar outra conta", async () => {
+    const { call } = setup();
+    for (let i = 0; i < IDEMPOTENCY_KEYS_PER_DAY.max; i += 1) await call({ key: `k${i}` }).result;
+    const { handle, result } = call({ key: "uma-a-mais" });
+    await expect(result).rejects.toMatchObject({ code: ErrorCode.RATE_LIMITED });
+    expect(handle).not.toHaveBeenCalled();
+    await expect(call({ key: "k1", userId: "user-b" }).result).resolves.toBeDefined();
+  });
+
   it("ignora a chave nas rotas marcadas com @SkipIdempotency", async () => {
     const { cache, call } = setup();
     const { handle, result } = call({ key: "k1", isSkipped: true });

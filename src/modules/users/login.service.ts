@@ -9,9 +9,15 @@ import type { LoginRequest, LoginResponse } from "@/shared/schemas";
 import { CPF_HASH_CONTEXT } from "./cpf-hash";
 import { UsersRepository } from "./users.repository";
 
-/** Tentativas por IP (qualquer conta) e por conta (qualquer IP): barra o teste de senhas. */
+/** Tentativas por IP (qualquer conta): barra quem testa senhas de várias contas. */
 const BY_IP: RateLimit = { name: "login-ip", max: 20, windowMs: 60_000 };
-const BY_IDENTIFIER: RateLimit = { name: "login-id", max: 6, windowMs: 5 * 60_000 };
+/** Tentativas na mesma conta vindas do mesmo IP. */
+const BY_IDENTIFIER_AND_IP: RateLimit = { name: "login-id-ip", max: 6, windowMs: 5 * 60_000 };
+/**
+ * Tentativas na mesma conta, de qualquer IP. Bem acima do limite por IP: com os dois iguais, seis
+ * senhas erradas de um estranho impediriam a dona da conta de entrar.
+ */
+const BY_IDENTIFIER: RateLimit = { name: "login-id", max: 30, windowMs: 5 * 60_000 };
 
 /** Um e-mail que nunca existe: quando o CPF não tem conta, o login falha do mesmo jeito e no mesmo tempo. */
 const NO_ACCOUNT_EMAIL = "sem-conta@invalid.guara.app";
@@ -37,7 +43,9 @@ export class LoginService {
   async login({ identifier, password }: LoginRequest, ip: string): Promise<LoginResponse> {
     const target = this.parse(identifier);
     await this.limiter.hit(BY_IP, ip);
-    await this.limiter.hit(BY_IDENTIFIER, this.crypto.blindIndex(target.key, "login-attempt"));
+    const account = this.crypto.blindIndex(target.key, "login-attempt");
+    await this.limiter.hit(BY_IDENTIFIER_AND_IP, `${account}:${ip}`);
+    await this.limiter.hit(BY_IDENTIFIER, account);
 
     const email = target.kind === "email" ? target.email : await this.emailByCpf(target.cpf);
     return this.signIn(email ?? NO_ACCOUNT_EMAIL, password);

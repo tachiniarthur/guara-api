@@ -11,6 +11,7 @@ import {
 import { ApiOkResponse, ApiOperation, ApiProduces, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { DailyUserLimit } from "@/common/http";
 import {
   type ReportExport,
   type ReportExportListResponse,
@@ -32,6 +33,7 @@ export class ReportsController {
   constructor(private readonly reports: ReportsService) {}
 
   @Post()
+  @DailyUserLimit("report-export", 20)
   @HttpCode(202)
   @ApiOperation({
     summary: "Pede um relatório ou a cópia dos dados",

@@ -2,6 +2,7 @@ import { Controller, Get, Param, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { DailyUserLimit } from "@/common/http";
 import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
   type AssetDetailResponse,
@@ -49,6 +50,7 @@ export class MarketController {
   }
 
   @Get("quotes")
+  @DailyUserLimit("market-quotes", 1_000)
   @ApiOperation({
     summary: "Cotações de até 20 tickers (separados por vírgula)",
     description:
@@ -61,6 +63,7 @@ export class MarketController {
   }
 
   @Get("assets/:symbol/quote")
+  @DailyUserLimit("market-asset", 2_000)
   @ApiOperation({
     summary: "Cotação de um ativo da B3 ou dos EUA, na moeda dele e em reais",
     description:
@@ -78,6 +81,7 @@ export class MarketController {
   }
 
   @Get("assets/:symbol")
+  @DailyUserLimit("market-asset", 2_000)
   @RequiresFeature(PlanFeature.ASSET_PAGE)
   @ApiOperation({
     summary: "Página do ativo: cotação, desempenho, fundamentos e proventos",
@@ -94,6 +98,7 @@ export class MarketController {
   }
 
   @Get("assets/:symbol/history")
+  @DailyUserLimit("market-asset", 2_000)
   @RequiresFeature(PlanFeature.ASSET_PAGE)
   @ApiOperation({
     summary: "Histórico diário de fechamento",

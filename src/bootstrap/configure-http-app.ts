@@ -1,4 +1,5 @@
 import type { INestApplication } from "@nestjs/common";
+import type { NextFunction, Request, Response } from "express";
 import helmet from "helmet";
 import { z } from "zod";
 import { AppConfig } from "@/config";
@@ -24,6 +25,11 @@ export function configureHttpApp(app: INestApplication): void {
     1,
   );
   app.use(helmet());
+  // Extrato, CPF e carteira não podem ficar guardados no navegador nem num proxy no caminho.
+  app.use((_request: Request, response: Response, next: NextFunction) => {
+    response.setHeader("Cache-Control", "no-store");
+    next();
+  });
   app.enableCors({
     origin: config.get("CORS_ORIGINS"),
     credentials: true,

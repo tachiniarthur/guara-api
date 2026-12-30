@@ -14,7 +14,7 @@ import { ApiOperation, ApiProduces, ApiResponse, ApiTags } from "@nestjs/swagger
 import type { Response } from "express";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
-import { SkipIdempotency } from "@/common/http";
+import { DailyUserLimit, SkipIdempotency } from "@/common/http";
 import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
   type ChatMessageListResponse,
@@ -97,6 +97,7 @@ export class ChatController {
   }
 
   @Post("conversations")
+  @DailyUserLimit("conversation", 200)
   @ApiOperation({ summary: "Cria uma conversa" })
   @ZodResponse({ status: 201, type: ConversationDto })
   create(

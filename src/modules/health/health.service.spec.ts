@@ -31,4 +31,13 @@ describe("HealthService", () => {
       checks: { database: "down", redis: "up" },
     });
   });
+
+  it("pedidos seguidos usam a mesma conferência; depois de 3 segundos, confere de novo", async () => {
+    const ping = jest.fn(() => Promise.resolve());
+    const service = serviceWith(ping, () => Promise.resolve());
+    await Promise.all([service.check(0), service.check(10), service.check(2_999)]);
+    expect(ping).toHaveBeenCalledTimes(1);
+    await service.check(3_000);
+    expect(ping).toHaveBeenCalledTimes(2);
+  });
 });

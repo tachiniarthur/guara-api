@@ -2,6 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query } fr
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
+import { DailyUserLimit } from "@/common/http";
 import {
   type PlannedExpense,
   type PlannedExpenseListResponse,
@@ -51,6 +52,7 @@ export class PlannedExpensesController {
   }
 
   @Post("suggestions/dismiss")
+  @DailyUserLimit("planned-expense", 500)
   @HttpCode(204)
   @ApiOperation({ summary: '"Não é um gasto fixo": a sugestão não volta' })
   dismiss(@CurrentUser() userId: string, @Body() body: DismissSuggestionDto): Promise<void> {
@@ -71,6 +73,7 @@ export class PlannedExpensesController {
   }
 
   @Post()
+  @DailyUserLimit("planned-expense", 500)
   @ApiOperation({ summary: "Cadastra um gasto futuro (ou aceita uma sugestão, com `merchantKey`)" })
   @ZodResponse({ status: 201, type: PlannedExpenseDto })
   create(

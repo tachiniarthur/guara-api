@@ -74,7 +74,7 @@ O token precisa ter emissor e audiência corretos, `role = authenticated` e `sub
 abertas usam `@Public()`; o `userId` vem só de `@CurrentUser()`.
 
 **Limite de pedidos.** Rotas autenticadas: até 600 pedidos por minuto por usuário
-(`UserRateLimitInterceptor`, global; acima disso, 429 `RATE_LIMITED`). Rotas públicas de login
+(`UserRateLimitGuard`, global, entre o de login e o de plano; `@DailyUserLimit` dá um teto diário a uma rota; acima disso, 429 `RATE_LIMITED`). Rotas públicas de login
 têm limite por IP (e o login, também por conta) no próprio service. Todos passam pelo
 `RateLimiter` (`common/http`), que conta no Redis (`guara:rl:<limite>:<chave>`, janela fixa que
 começa no primeiro pedido), então valem para todas as instâncias. Se o Redis falhar, cada

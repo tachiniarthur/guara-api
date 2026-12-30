@@ -4,7 +4,7 @@ import { APP_FILTER, APP_INTERCEPTOR, APP_PIPE } from "@nestjs/core";
 import { ZodSerializerInterceptor, ZodValidationPipe } from "nestjs-zod";
 import { AuthModule } from "@/common/auth";
 import { GlobalExceptionFilter } from "@/common/errors";
-import { IdempotencyInterceptor, RateLimitModule, UserRateLimitInterceptor } from "@/common/http";
+import { IdempotencyInterceptor, RateLimitModule } from "@/common/http";
 import { PlansModule } from "@/common/plans";
 import { ConfigModule } from "@/config";
 import { CacheModule } from "@/infra/cache";
@@ -47,11 +47,12 @@ import { UsersModule } from "@/modules/users/users.module";
     LoggerModule,
     DatabaseModule,
     CacheModule,
-    RateLimitModule,
     QueueModule,
     CryptoModule,
     IntegrationsModule,
+    // A ordem destes três é a dos guards globais: quem é, quantos pedidos fez, qual o plano.
     AuthModule,
+    RateLimitModule,
     PlansModule,
     AiModule,
     HealthModule,
@@ -84,9 +85,7 @@ import { UsersModule } from "@/modules/users/users.module";
   providers: [
     { provide: APP_FILTER, useClass: GlobalExceptionFilter },
     { provide: APP_PIPE, useClass: ZodValidationPipe },
-    // Ordem importa: o limite por usuário vem primeiro (pedido barrado não reserva a chave de
-    // idempotência); o de idempotência fica por fora e guarda a resposta já serializada.
-    { provide: APP_INTERCEPTOR, useClass: UserRateLimitInterceptor },
+    // Ordem importa: o de idempotência fica por fora e guarda a resposta já serializada.
     { provide: APP_INTERCEPTOR, useClass: IdempotencyInterceptor },
     { provide: APP_INTERCEPTOR, useClass: ZodSerializerInterceptor },
   ],

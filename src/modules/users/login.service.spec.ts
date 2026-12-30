@@ -75,28 +75,37 @@ describe("LoginService", () => {
     ).rejects.toMatchObject({ code });
   });
 
-  it("limita tentativas por identificador (6 em 5 minutos) e por IP", async () => {
+  it("limita a 6 tentativas em 5 minutos na mesma conta e IP, sem travar a conta para os outros", async () => {
     const { service, signIn, clock } = setup();
     signIn.mockResolvedValue(null);
     const login = (identifier: string, ip: string) =>
       service.login({ identifier, password: "x" }, ip);
+    const refused = { code: ErrorCode.INVALID_CREDENTIALS };
     for (let i = 0; i < 6; i += 1) {
-      await expect(login("ana@exemplo.com", `7.7.7.${i}`)).rejects.toMatchObject({
+      await expect(login("ana@exemplo.com", "7.7.7.7")).rejects.toMatchObject(refused);
+    }
+    clock.now = 1_000;
+    await expect(login("ana@exemplo.com", "7.7.7.7")).rejects.toMatchObject({
+      code: ErrorCode.RATE_LIMITED,
+    });
+    // A dona da conta, em outra rede, continua entrando; e outra conta passa no mesmo IP.
+    await expect(login("ana@exemplo.com", "9.9.9.9")).rejects.toMatchObject(refused);
+    await expect(login("bia@exemplo.com", "7.7.7.7")).rejects.toMatchObject(refused);
+    clock.now = 400_000;
+    await expect(login("ana@exemplo.com", "7.7.7.7")).rejects.toMatchObject(refused);
+  });
+
+  it("limita a 30 tentativas em 5 minutos na mesma conta, somando todos os IPs", async () => {
+    const { service, signIn } = setup();
+    signIn.mockResolvedValue(null);
+    const login = (ip: string) =>
+      service.login({ identifier: "ana@exemplo.com", password: "x" }, ip);
+    for (let i = 0; i < 30; i += 1) {
+      await expect(login(`7.7.7.${i}`)).rejects.toMatchObject({
         code: ErrorCode.INVALID_CREDENTIALS,
       });
     }
-    clock.now = 1_000;
-    await expect(login("ana@exemplo.com", "7.7.7.99")).rejects.toMatchObject({
-      code: ErrorCode.RATE_LIMITED,
-    });
-    // Outro identificador passa; e a janela seguinte também.
-    await expect(login("bia@exemplo.com", "7.7.7.98")).rejects.toMatchObject({
-      code: ErrorCode.INVALID_CREDENTIALS,
-    });
-    clock.now = 400_000;
-    await expect(login("ana@exemplo.com", "7.7.7.97")).rejects.toMatchObject({
-      code: ErrorCode.INVALID_CREDENTIALS,
-    });
+    await expect(login("7.7.7.99")).rejects.toMatchObject({ code: ErrorCode.RATE_LIMITED });
   });
 
   it("limita a 20 tentativas por minuto do mesmo IP, em contas diferentes", async () => {

@@ -4,17 +4,27 @@ import { Database } from "@/infra/database";
 import type { HealthResponse } from "@/shared/schemas";
 
 const CHECK_TIMEOUT_MS = 2_000;
+/** A rota é pública: por este tempo, todos os pedidos usam a mesma conferência. */
+const REUSE_MS = 3_000;
 
 @Injectable()
 export class HealthService {
   private readonly logger = new Logger(HealthService.name);
+  private last: { startedAt: number; result: Promise<HealthResponse> } | null = null;
 
   constructor(
     private readonly database: Database,
     private readonly cache: CacheService,
   ) {}
 
-  async check(): Promise<HealthResponse> {
+  check(now = Date.now()): Promise<HealthResponse> {
+    if (this.last === null || now - this.last.startedAt >= REUSE_MS) {
+      this.last = { startedAt: now, result: this.probeAll() };
+    }
+    return this.last.result;
+  }
+
+  private async probeAll(): Promise<HealthResponse> {
     const [database, redis] = await Promise.all([
       this.probe("database", () => this.database.ping()),
       this.probe("redis", () => this.cache.ping()),

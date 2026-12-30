@@ -2,4 +2,4 @@ export { IdempotencyInterceptor, SkipIdempotency } from "./idempotency.intercept
 export { decodeCursor, toCursorPage } from "./pagination";
 export { RateLimitModule } from "./rate-limit.module";
 export { type RateLimit, RateLimiter } from "./rate-limiter";
-export { UserRateLimitInterceptor } from "./user-rate-limit.interceptor";
+export { DailyUserLimit } from "./user-rate-limit.guard";
