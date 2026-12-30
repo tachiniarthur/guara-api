@@ -36,16 +36,16 @@ const MAX_CALLS = 5;
 const enabled = process.env.AI_MANUAL_TEST === "1" && Boolean(process.env.ANTHROPIC_API_KEY);
 
 /** `fetch` real só para a Anthropic, uma requisição HTTP por chamada (sem nova tentativa). */
-const http_ = { allowance: 0, requests: 0 };
+const requestBudget = { allowance: 0, requests: 0 };
 const anthropicFetch = (input: string, init?: RequestInit) => {
   if (new URL(input).host !== "api.anthropic.com") {
     return Promise.reject(new Error(`fetch recusado no teste manual: ${new URL(input).host}`));
   }
-  if (http_.allowance <= 0) {
+  if (requestBudget.allowance <= 0) {
     return Promise.reject(new Error("nova tentativa recusada no teste manual"));
   }
-  http_.allowance -= 1;
-  http_.requests += 1;
+  requestBudget.allowance -= 1;
+  requestBudget.requests += 1;
   return fetch(input, init);
 };
 
@@ -82,7 +82,7 @@ class BudgetedClient extends AnthropicClient {
       error: null,
     };
     this.records.push(record);
-    http_.allowance = 1;
+    requestBudget.allowance = 1;
     const stream = this.real.stream(req, options);
     stream.finalMessage().then(
       (message) => {
@@ -128,7 +128,7 @@ class BudgetedClient extends AnthropicClient {
     await users.cleanup();
     console.log(
       `chamadas à Anthropic: ${client?.records.length ?? 0} (teto ${MAX_CALLS}); ` +
-        `requisições HTTP: ${http_.requests}`,
+        `requisições HTTP: ${requestBudget.requests}`,
     );
   });
 

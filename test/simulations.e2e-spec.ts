@@ -1,109 +1,39 @@
-import type { INestApplication, INestApplicationContext } from "@nestjs/common";
-import { Test } from "@nestjs/testing";
 import request from "supertest";
-import type { App } from "supertest/types";
-import { Database, schema } from "@/infra/database";
-import { HTTP_FETCH } from "@/integrations";
-import { MarketJobsService } from "@/modules/market/market-jobs.service";
 import type { SimulationRun } from "@/shared/schemas";
-import { WorkerModule } from "@/worker.module";
-import { fixtureFetch } from "./utils/fixture-fetch";
-import { clearMarketCache, freezeClock } from "./utils/market";
-import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
+import {
+  addPosition,
+  cdbPosition,
+  createSimulationsEnvironment,
+  issuePaths,
+  SIMULATIONS_NOW,
+  type SimulationsEnvironment,
+} from "./utils/simulations";
 
-/** Quinta, 10h em São Paulo. Nas fixtures da Brapi: CDI 13,65% ao ano (19/10), Selic 13,75%, IPCA 4,58%. */
-const NOW = new Date("2026-10-22T13:00:00Z");
 const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
 
 type Run<K extends SimulationRun["kind"]> = Extract<SimulationRun, { kind: K }>;
 
 const userAssumptions = { annualReturnPct: "10", annualInflationPct: "4" };
 
-describe("simulador e metas (e2e)", () => {
-  const users = createUserFactory();
-  const fake = fixtureFetch();
-  let savedRates: Record<string, unknown>[] = [];
-  let createdCatalog = false;
-  let app: INestApplication<App>;
-  let auth: TestAuth;
-  let worker: INestApplicationContext;
-  let jobs: MarketJobsService;
+const goalRun = {
+  kind: "goal",
+  input: { targetCents: 10_000_000, months: 60, initialCents: 1_000_000 },
+};
 
-  // CDI, Selic e IPCA vêm do `/v2/macro` da Brapi, que só existe a partir do plano Startup.
-  const originalPlan = process.env.BRAPI_PLAN;
+describe("simulador (e2e)", () => {
+  let env: SimulationsEnvironment;
 
   beforeAll(async () => {
-    process.env.BRAPI_PLAN = "startup";
-    freezeClock(NOW);
-    // As taxas são globais: guarda as da base local e começa sem nenhuma.
-    savedRates = await users.sql`select * from public.reference_rates`;
-    await users.sql`delete from public.reference_rates`;
-    // No catálogo, mas a fonte falsa não tem cotação dele: posição sem valor.
-    const rows = await users.sql`
-      insert into public.asset_catalog (symbol, name, asset_type, last_synced_at)
-      values ('KNRI11', 'KINEA RENDA IMOBILIARIA', 'fii', now())
-      on conflict (symbol) do nothing
-      returning symbol
-    `;
-    createdCatalog = rows.length > 0;
-    await clearMarketCache();
-    ({ app, auth } = await createTestApp([[HTTP_FETCH, fake.fetchFn]]));
-    const moduleRef = await Test.createTestingModule({ imports: [WorkerModule] })
-      .overrideProvider(HTTP_FETCH)
-      .useValue(fake.fetchFn)
-      .compile();
-    worker = await moduleRef.createNestApplication({ logger: ["error"] }).init();
-    jobs = worker.get(MarketJobsService);
+    env = await createSimulationsEnvironment();
   });
 
-  afterAll(async () => {
-    if (originalPlan === undefined) delete process.env.BRAPI_PLAN;
-    else process.env.BRAPI_PLAN = originalPlan;
-    jest.useRealTimers();
-    await app?.close();
-    await worker?.close();
-    await users.sql`delete from public.reference_rates`;
-    for (const row of savedRates)
-      await users.sql`insert into public.reference_rates ${users.sql(row)}`;
-    if (createdCatalog) await users.sql`delete from public.asset_catalog where symbol = 'KNRI11'`;
-    await clearMarketCache();
-    await users.cleanup();
-  });
+  afterAll(() => env?.close());
 
-  const as = (userId: string) => apiAs(app, auth, userId);
-  type Api = Awaited<ReturnType<typeof as>>;
-
-  const cdb = {
-    instrumentType: "cdb",
-    name: "CDB Banco X 110% CDI",
-    quantity: "1",
-    averagePriceCents: 1_000_000,
-    manualValueCents: 1_100_000,
-    manualValueDate: "2026-10-01",
-  };
-  const knri11 = {
-    instrumentType: "fii",
-    symbol: "KNRI11",
-    quantity: "10",
-    averagePriceCents: 15_000,
-  };
-  const goalRun = {
-    kind: "goal",
-    input: { targetCents: 10_000_000, months: 60, initialCents: 1_000_000 },
-  };
-
-  const issuePaths = (body: unknown) =>
-    (body as { error: { details: { issues: { path: string }[] } } }).error.details.issues.map(
-      (issue) => issue.path,
-    );
-
-  async function position(api: Api, body: object): Promise<string> {
-    return (await api.post("/v1/investments/positions", body).expect(201)).body.id as string;
-  }
+  const as = (userId: string) => env.as(userId);
 
   describe("taxas de referência", () => {
     it("sem taxa salva: null nos padrões e 422 sem premissas do usuário", async () => {
-      const api = await as(await users.create());
+      const api = await as(await env.users.create());
       const emptyRate = { pct: null, referenceDate: null, syncedAt: null, stale: null };
 
       const defaults = await api.get("/v1/simulations/defaults").expect(200);
@@ -153,9 +83,9 @@ describe("simulador e metas (e2e)", () => {
     });
 
     it("sincroniza da Brapi; com a fonte fora do ar, fica o último valor e a data", async () => {
-      const userId = await users.create();
+      const userId = await env.users.create();
       const api = await as(userId);
-      await expect(jobs.syncReferenceRates(new Date())).resolves.toEqual({
+      await expect(env.jobs.syncReferenceRates(new Date())).resolves.toEqual({
         updated: ["cdi", "selic_target", "ipca_12m"],
         failed: [],
       });
@@ -188,12 +118,12 @@ describe("simulador e metas (e2e)", () => {
       const syncedAt = fresh.body.referenceRates.cdi.syncedAt as string;
 
       // Três dias depois, a Brapi fora do ar: o job falha e nada é apagado.
-      jest.setSystemTime(NOW.getTime() + THREE_DAYS);
-      fake.setDown(true);
+      jest.setSystemTime(SIMULATIONS_NOW.getTime() + THREE_DAYS);
+      env.fake.setDown(true);
       try {
         // Token novo: o de antes já venceu no relógio adiantado.
         const later = await as(userId);
-        await expect(jobs.syncReferenceRates(new Date())).rejects.toThrow(
+        await expect(env.jobs.syncReferenceRates(new Date())).rejects.toThrow(
           "nenhuma taxa de referência atualizada",
         );
         const stale = await later.get("/v1/simulations/defaults").expect(200);
@@ -224,20 +154,20 @@ describe("simulador e metas (e2e)", () => {
           annualInflationSource: "ipca_12m",
         });
       } finally {
-        fake.setDown(false);
-        jest.setSystemTime(NOW);
+        env.fake.setDown(false);
+        jest.setSystemTime(SIMULATIONS_NOW);
       }
     });
   });
 
   describe("simulador", () => {
     beforeAll(async () => {
-      await jobs.syncReferenceRates(new Date());
+      await env.jobs.syncReferenceRates(new Date());
     });
 
     it("aposentadoria parte da carteira e mostra valores nominais e de hoje", async () => {
-      const api = await as(await users.create());
-      await position(api, cdb);
+      const api = await as(await env.users.create());
+      await addPosition(api, cdbPosition);
       const { body } = await api
         .post("/v1/simulations/run", {
           kind: "retirement",
@@ -299,7 +229,7 @@ describe("simulador e metas (e2e)", () => {
     });
 
     it("objetivo e cortar um gasto", async () => {
-      const api = await as(await users.create());
+      const api = await as(await env.users.create());
       const goal = await api.post("/v1/simulations/run", goalRun).expect(200);
       expect(goal.body.result.targetTodayCents).toBe(10_000_000);
       expect(goal.body.result.targetNominalCents).toBeGreaterThan(10_000_000);
@@ -355,7 +285,7 @@ describe("simulador e metas (e2e)", () => {
     });
 
     it("valida a entrada e o limite do resultado", async () => {
-      const api = await as(await users.create());
+      const api = await as(await env.users.create());
       const backwards = await api
         .post("/v1/simulations/run", {
           kind: "retirement",
@@ -384,8 +314,8 @@ describe("simulador e metas (e2e)", () => {
     });
 
     it("salva, lista, lê, renomeia e apaga; outra conta não vê", async () => {
-      const owner = await as(await users.create());
-      const other = await as(await users.create());
+      const owner = await as(await env.users.create());
+      const other = await as(await env.users.create());
 
       const created = await owner
         .post("/v1/simulations", {
@@ -437,292 +367,8 @@ describe("simulador e metas (e2e)", () => {
     });
   });
 
-  describe("metas", () => {
-    beforeAll(async () => {
-      await jobs.syncReferenceRates(new Date());
-    });
-
-    const manualGoal = {
-      name: "Viagem",
-      targetCents: 10_000_000,
-      targetDate: "2031-10-22",
-      currentAmountCents: 2_500_000,
-    };
-
-    it("progresso manual: porcentagem, alvo de hoje e aporte estimado", async () => {
-      const api = await as(await users.create());
-      const created = await api.post("/v1/goals", manualGoal).expect(201);
-      const id = created.body.id as string;
-      expect(created.body).toMatchObject({
-        name: "Viagem",
-        targetCents: 10_000_000,
-        targetDate: "2031-10-22",
-        simulationId: null,
-        progressSource: "manual",
-        currentAmountCents: 2_500_000,
-        currentAmountDate: "2026-10-22",
-        positionIds: [],
-        progress: {
-          currentCents: 2_500_000,
-          pct: "25.00",
-          remainingCents: 7_500_000,
-          achieved: false,
-          monthsLeft: 60,
-          unvaluedPositions: 0,
-        },
-        assumptions: {
-          annualReturnPct: "13.65",
-          annualInflationPct: "4.58",
-          annualReturnSource: "cdi",
-        },
-        fromSimulation: null,
-        disclaimer: expect.stringContaining("não promessa"),
-      });
-      expect(created.body.targetTodayCents).toBeLessThan(10_000_000);
-      // Meta mais longe que o prazo curto: a premissa padrão é a de longo prazo.
-      const far = await api
-        .post("/v1/goals", { ...manualGoal, targetDate: "2046-10-22" })
-        .expect(201);
-      expect(far.body.assumptions).toMatchObject({
-        annualReturnPct: "8.7632",
-        annualReturnSource: "long_term_real",
-        annualReturnReason: expect.stringContaining("Prazo de 20 anos (acima de 5 anos)"),
-      });
-      await api.delete(`/v1/goals/${far.body.id}`).expect(204);
-      expect(created.body.progress.requiredContribution.monthlyTodayCents).toBeGreaterThan(0);
-
-      const cleared = await api.patch(`/v1/goals/${id}`, { currentAmountCents: null }).expect(200);
-      expect(cleared.body).toMatchObject({
-        currentAmountCents: null,
-        currentAmountDate: null,
-        progress: { currentCents: null, pct: null, requiredContribution: null },
-      });
-
-      const reached = await api
-        .patch(`/v1/goals/${id}`, { currentAmountCents: 12_000_000, name: "Viagem longa" })
-        .expect(200);
-      expect(reached.body).toMatchObject({
-        name: "Viagem longa",
-        progress: { pct: "120.00", remainingCents: 0, achieved: true },
-      });
-
-      expect((await api.get("/v1/goals").expect(200)).body.data).toHaveLength(1);
-      await api.delete(`/v1/goals/${id}`).expect(204);
-      await api.get(`/v1/goals/${id}`).expect(404);
-    });
-
-    it("valida datas, origem do progresso e campos obrigatórios", async () => {
-      const api = await as(await users.create());
-      const past = await api
-        .post("/v1/goals", { ...manualGoal, targetDate: "2026-10-21" })
-        .expect(422);
-      expect(issuePaths(past.body)).toEqual(["targetDate"]);
-      await api.post("/v1/goals", { name: "Sem alvo" }).expect(422);
-      const positionsWithAmount = await api
-        .post("/v1/goals", { ...manualGoal, progressSource: "positions" })
-        .expect(422);
-      expect(issuePaths(positionsWithAmount.body)).toEqual(["currentAmountCents"]);
-      const manualWithPositions = await api
-        .post("/v1/goals", {
-          ...manualGoal,
-          positionIds: ["6f1c5f6e-8b8a-4b8e-9a51-3f0a7b2a1c11"],
-        })
-        .expect(422);
-      expect(issuePaths(manualWithPositions.body)).toEqual(["positionIds"]);
-
-      const { body } = await api.post("/v1/goals", manualGoal).expect(201);
-      await api.patch(`/v1/goals/${body.id}`, {}).expect(422);
-    });
-
-    it("progresso por posições: soma, posição sem valor e uma meta por posição", async () => {
-      const owner = await as(await users.create());
-      const other = await as(await users.create());
-      const cdbId = await position(owner, cdb);
-      const knriId = await position(owner, knri11);
-      const foreignId = await position(other, cdb);
-
-      const created = await owner
-        .post("/v1/goals", {
-          name: "Reserva",
-          targetCents: 5_000_000,
-          targetDate: "2028-10-22",
-          progressSource: "positions",
-          positionIds: [cdbId, knriId],
-        })
-        .expect(201);
-      const goalId = created.body.id as string;
-      expect(created.body).toMatchObject({
-        progressSource: "positions",
-        currentAmountCents: null,
-        positionIds: [cdbId, knriId].sort(),
-        progress: { currentCents: 1_100_000, pct: "22.00", unvaluedPositions: 1, monthsLeft: 24 },
-      });
-
-      const second = {
-        name: "Outra",
-        targetCents: 1_000_000,
-        targetDate: "2027-10-22",
-        progressSource: "positions",
-        positionIds: [cdbId],
-      };
-      const taken = await owner.post("/v1/goals", second).expect(409);
-      expect(taken.body.error).toMatchObject({
-        code: "CONFLICT",
-        details: { positionIds: [cdbId] },
-      });
-      const foreign = await owner
-        .post("/v1/goals", { ...second, positionIds: [foreignId] })
-        .expect(422);
-      expect(issuePaths(foreign.body)).toEqual(["positionIds.0"]);
-
-      const onlyKnri = await owner
-        .patch(`/v1/goals/${goalId}`, { positionIds: [knriId] })
-        .expect(200);
-      expect(onlyKnri.body).toMatchObject({
-        positionIds: [knriId],
-        progress: {
-          currentCents: null,
-          pct: null,
-          unvaluedPositions: 1,
-          requiredContribution: null,
-        },
-      });
-      const secondGoal = await owner.post("/v1/goals", second).expect(201);
-      expect(secondGoal.body.progress.currentCents).toBe(1_100_000);
-
-      // Mudar para manual tira as posições.
-      const manual = await owner
-        .patch(`/v1/goals/${goalId}`, { progressSource: "manual", currentAmountCents: 300_000 })
-        .expect(200);
-      expect(manual.body).toMatchObject({
-        progressSource: "manual",
-        positionIds: [],
-        progress: { currentCents: 300_000 },
-      });
-
-      // Apagar a posição tira o vínculo.
-      await owner.delete(`/v1/investments/positions/${cdbId}`).expect(204);
-      const afterDelete = await owner.get(`/v1/goals/${secondGoal.body.id}`).expect(200);
-      expect(afterDelete.body).toMatchObject({ positionIds: [], progress: { currentCents: null } });
-
-      await other.get(`/v1/goals/${goalId}`).expect(404);
-      await other.patch(`/v1/goals/${goalId}`, { name: "x" }).expect(404);
-      await other.delete(`/v1/goals/${goalId}`).expect(404);
-      expect((await other.get("/v1/goals").expect(200)).body.data).toEqual([]);
-    });
-
-    it("cria a partir de uma simulação salva; apagar a simulação mantém a meta", async () => {
-      const owner = await as(await users.create());
-      const other = await as(await users.create());
-      const simulation = (
-        await owner
-          .post("/v1/simulations", { ...goalRun, name: "Carro", assumptions: userAssumptions })
-          .expect(201)
-      ).body;
-
-      // O alvo da simulação é R$ 100 mil de hoje; com a inflação salva (4% ao ano), na data
-      // da meta, 5 anos depois, ele vale 100.000 × 1,04^5 = R$ 121.665,29 nominais.
-      expect(simulation.result.goalSuggestion).toEqual({
-        targetTodayCents: 10_000_000,
-        targetNominalCents: 12_166_529,
-        months: 60,
-      });
-      const goal = await owner.post("/v1/goals", { simulationId: simulation.id }).expect(201);
-      expect(goal.body).toMatchObject({
-        name: "Carro",
-        targetCents: 12_166_529,
-        targetDate: "2031-10-22",
-        simulationId: simulation.id,
-        progressSource: "manual",
-        currentAmountCents: null,
-        fromSimulation: {
-          targetTodayCents: 10_000_000,
-          annualInflationPct: "4",
-          months: 60,
-          targetNominalCents: 12_166_529,
-        },
-      });
-      // Outra data: a conversão usa o prazo até ela (39 meses), não o da simulação.
-      const custom = await owner
-        .post("/v1/goals", {
-          simulationId: simulation.id,
-          name: "Carro novo",
-          targetDate: "2030-01-31",
-        })
-        .expect(201);
-      expect(custom.body).toMatchObject({
-        name: "Carro novo",
-        targetDate: "2030-01-31",
-        targetCents: 11_359_477,
-        fromSimulation: {
-          targetTodayCents: 10_000_000,
-          months: 39,
-          targetNominalCents: 11_359_477,
-        },
-      });
-      // Valor informado: nada a converter. Mudar valor ou data apaga a conversão.
-      const explicit = await owner
-        .post("/v1/goals", { simulationId: simulation.id, targetCents: 5_000_000 })
-        .expect(201);
-      expect(explicit.body).toMatchObject({ targetCents: 5_000_000, fromSimulation: null });
-      const moved = await owner
-        .patch(`/v1/goals/${custom.body.id}`, { targetDate: "2032-01-31" })
-        .expect(200);
-      expect(moved.body).toMatchObject({ targetCents: 11_359_477, fromSimulation: null });
-      const renamed = await owner
-        .patch(`/v1/goals/${goal.body.id}`, { name: "Carro usado" })
-        .expect(200);
-      expect(renamed.body.fromSimulation).toMatchObject({ targetNominalCents: 12_166_529 });
-
-      const foreign = await other.post("/v1/goals", { simulationId: simulation.id }).expect(422);
-      expect(issuePaths(foreign.body)).toEqual(["simulationId"]);
-
-      await owner.delete(`/v1/simulations/${simulation.id}`).expect(204);
-      const kept = await owner.get(`/v1/goals/${goal.body.id}`).expect(200);
-      expect(kept.body.simulationId).toBeNull();
-    });
-
-    it("RLS: não aponta meta para simulação nem vínculo para posição de outra conta", async () => {
-      const ownerId = await users.create();
-      const otherId = await users.create();
-      const owner = await as(ownerId);
-      const other = await as(otherId);
-      const simulationId = (
-        await owner
-          .post("/v1/simulations", { ...goalRun, name: "Minha", assumptions: userAssumptions })
-          .expect(201)
-      ).body.id as string;
-      const positionId = await position(owner, cdb);
-      const otherGoalId = (await other.post("/v1/goals", manualGoal).expect(201)).body.id as string;
-
-      const database = app.get(Database);
-      const goal = {
-        userId: otherId,
-        name: "Fura",
-        targetCents: 1_000,
-        targetDate: "2030-01-01",
-      };
-      await expect(
-        database.withUser(otherId, (tx) =>
-          tx.insert(schema.goals).values({ ...goal, simulationId }),
-        ),
-      ).rejects.toThrow();
-      // simulation_id nulo passa pela policy restritiva.
-      await expect(
-        database.withUser(otherId, (tx) => tx.insert(schema.goals).values(goal)),
-      ).resolves.toBeDefined();
-      await expect(
-        database.withUser(otherId, (tx) =>
-          tx
-            .insert(schema.goalPositions)
-            .values({ goalId: otherGoalId, positionId, userId: otherId }),
-        ),
-      ).rejects.toThrow();
-    });
-  });
-
   it("OpenAPI descreve as rotas novas, inclusive as uniões por kind", async () => {
-    const { body } = await request(app.getHttpServer()).get("/docs-json").expect(200);
+    const { body } = await request(env.app.getHttpServer()).get("/docs-json").expect(200);
     for (const path of [
       "/v1/simulations/defaults",
       "/v1/simulations/run",
