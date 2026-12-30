@@ -1,11 +1,17 @@
 import { Injectable } from "@nestjs/common";
-import { and, eq, ne } from "drizzle-orm";
-import { type DbExecutor, schema } from "@/infra/database";
+import type { DbExecutor } from "@/infra/database";
+import { CONNECTION_STATUSES, type ConnectionStatus } from "@/shared/connections";
+import { ConnectionsRepository } from "./connections.repository";
 
-const { bankConnections } = schema;
-
-export const CONNECTION_STATUSES = ["active", "expiring", "expired", "revoked", "error"] as const;
-export type ConnectionStatus = (typeof CONNECTION_STATUSES)[number];
+export interface Connection {
+  id: string;
+  institutionName: string;
+  status: ConnectionStatus;
+  /** Vencimento do consentimento (ISO); `null` se o banco não informou. */
+  consentExpiresAt: string | null;
+  /** Última sincronização (ISO); `null` se nunca sincronizou. */
+  lastSyncedAt: string | null;
+}
 
 export interface ConnectionsSummary {
   /** Conexões que não foram revogadas. */
@@ -20,56 +26,60 @@ export interface ConnectionsSummary {
 }
 
 /**
- * Contrato C1: resumo das conexões de Open Finance do usuário (o painel e o card "conecte seus
- * bancos" usam). Recebe o executor de quem chama (`withUser()` no HTTP, `ServiceDatabase` no
- * worker); filtra por `user_id` além do RLS. A E01 acrescenta o resto (conectar, revogar...).
+ * Contrato C1: conexões de Open Finance do usuário (o painel, o perfil e a exclusão de conta
+ * usam). Recebe o executor de quem chama (`withUser()` no HTTP, `ServiceDatabase` no worker). A
+ * E01 acrescenta o resto (conectar, revogar...).
  */
 @Injectable()
 export class ConnectionsService {
+  constructor(private readonly repository: ConnectionsRepository) {}
+
   /** Conexões não revogadas com o id no provedor (a exclusão de conta revoga na Malvo). */
-  providerItems(
+  async providerItems(
     db: DbExecutor,
     userId: string,
   ): Promise<Array<{ id: string; provider: string; providerItemId: string }>> {
-    return db
-      .select({
-        id: bankConnections.id,
-        provider: bankConnections.provider,
-        providerItemId: bankConnections.providerItemId,
-      })
-      .from(bankConnections)
-      .where(and(eq(bankConnections.userId, userId), ne(bankConnections.status, "revoked")));
+    const rows = await this.repository.listNotRevoked(db, userId);
+    return rows.map(({ id, provider, providerItemId }) => ({ id, provider, providerItemId }));
+  }
+
+  /** Conexões não revogadas, sem os dados do provedor. */
+  async list(db: DbExecutor, userId: string): Promise<Connection[]> {
+    const rows = await this.repository.listNotRevoked(db, userId);
+    return rows.map((row) => ({
+      id: row.id,
+      institutionName: row.institutionName,
+      status: row.status as ConnectionStatus,
+      consentExpiresAt: row.consentExpiresAt?.toISOString() ?? null,
+      lastSyncedAt: row.lastSyncedAt?.toISOString() ?? null,
+    }));
   }
 
   async summary(db: DbExecutor, userId: string): Promise<ConnectionsSummary> {
-    const rows = await db
-      .select({
-        status: bankConnections.status,
-        consentExpiresAt: bankConnections.consentExpiresAt,
-        lastSyncedAt: bankConnections.lastSyncedAt,
-      })
-      .from(bankConnections)
-      .where(and(eq(bankConnections.userId, userId), ne(bankConnections.status, "revoked")));
-    const byStatus = Object.fromEntries(CONNECTION_STATUSES.map((status) => [status, 0])) as Record<
-      ConnectionStatus,
-      number
-    >;
-    let nextExpiry: Date | null = null;
-    let lastSync: Date | null = null;
-    for (const row of rows) {
-      byStatus[row.status as ConnectionStatus] += 1;
-      if (row.consentExpiresAt && (!nextExpiry || row.consentExpiresAt < nextExpiry)) {
-        nextExpiry = row.consentExpiresAt;
-      }
-      if (row.lastSyncedAt && (!lastSync || row.lastSyncedAt > lastSync))
-        lastSync = row.lastSyncedAt;
-    }
+    const connections = await this.list(db, userId);
+    const byStatus = countByStatus(connections);
+    const syncs = knownInstants(connections.map(({ lastSyncedAt }) => lastSyncedAt));
+    const expiries = knownInstants(connections.map(({ consentExpiresAt }) => consentExpiresAt));
     return {
-      connected: rows.length,
+      connected: connections.length,
       byStatus,
       needsAttention: byStatus.expiring + byStatus.expired + byStatus.error,
-      nextConsentExpiresAt: nextExpiry?.toISOString() ?? null,
-      lastSyncedAt: lastSync?.toISOString() ?? null,
+      nextConsentExpiresAt: expiries[0] ?? null,
+      lastSyncedAt: syncs.at(-1) ?? null,
     };
   }
+}
+
+function countByStatus(connections: Connection[]): Record<ConnectionStatus, number> {
+  const counts = Object.fromEntries(CONNECTION_STATUSES.map((status) => [status, 0])) as Record<
+    ConnectionStatus,
+    number
+  >;
+  for (const { status } of connections) counts[status] += 1;
+  return counts;
+}
+
+/** Os instantes informados, do mais antigo ao mais novo (ISO em UTC ordena como texto). */
+function knownInstants(instants: Array<string | null>): string[] {
+  return instants.filter((instant) => instant !== null).sort();
 }

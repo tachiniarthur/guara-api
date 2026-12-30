@@ -17,6 +17,7 @@ import type {
   investmentPositions,
   transactions,
 } from "@/infra/database/schema";
+import { type ConnectionStatus, consentState } from "@/shared/connections";
 import { dec, reaisToCents } from "@/shared/finance/decimal";
 import { INSTRUMENT_DEFAULTS, type InstrumentType } from "@/shared/portfolio/instruments";
 import type { AssetClass } from "@/shared/portfolio/asset-classes";
@@ -58,17 +59,12 @@ const absCents = (reais: number | null | undefined) => {
 
 // --- Conexão (item) ------------------------------------------------------------------------
 
-export type ConnectionStatus =
-  "syncing" | "pending_user" | "active" | "expiring" | "expired" | "revoked" | "error";
-
-/** Consentimento vencendo em menos disso vira `expiring` (avisar a pessoa para renovar). */
-const EXPIRING_DAYS = 15;
-
 /** Estado do Guará a partir do item do Malvo e da validade do consentimento. */
 export function connectionStatus(item: MalvoItemRaw, now = new Date()): ConnectionStatus {
   if (item.executionStatus === "USER_AUTHORIZATION_REVOKED") return "revoked";
   const expiresAt = instant(item.consentExpiresAt);
-  if (expiresAt && expiresAt <= now) return "expired";
+  const consent = expiresAt ? consentState(expiresAt, now) : "active";
+  if (consent === "expired") return "expired";
   switch (item.status) {
     case "CREATING":
     case "UPDATING":
@@ -81,9 +77,7 @@ export function connectionStatus(item: MalvoItemRaw, now = new Date()): Connecti
     case "LOGIN_ERROR":
       return "error";
     case "UPDATED":
-      return expiresAt && expiresAt.getTime() - now.getTime() < EXPIRING_DAYS * 86_400_000
-        ? "expiring"
-        : "active";
+      return consent;
   }
 }
 

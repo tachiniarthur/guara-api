@@ -4,6 +4,7 @@ import { type DbExecutor, ServiceDatabase } from "@/infra/database";
 import { QueueName, SpendingJob, type TransactionsSyncedJobData } from "@/infra/queue";
 import { AccountsRepository } from "@/modules/accounts/accounts.repository";
 import { AccountsService } from "@/modules/accounts/accounts.service";
+import { ConnectionsRepository } from "@/modules/connections/connections.repository";
 import { ConnectionsService } from "@/modules/connections/connections.service";
 import { generateDevSeed } from "@/modules/transactions/dev-seed/generator";
 import { TransactionsRepository } from "@/modules/transactions/transactions.repository";
@@ -170,7 +171,9 @@ describe("contrato C1: contas, lançamentos e seed (e2e)", () => {
       cardBillsCents: expected.card,
     });
 
-    const summary = await run((tx) => new ConnectionsService().summary(tx, userId));
+    const summary = await run((tx) =>
+      new ConnectionsService(new ConnectionsRepository()).summary(tx, userId),
+    );
     expect(summary).toMatchObject({ connected: 1, needsAttention: 0 });
     expect(summary.byStatus.active).toBe(1);
 
@@ -178,7 +181,9 @@ describe("contrato C1: contas, lançamentos e seed (e2e)", () => {
     await expect(
       run((tx) => new AccountsService(new AccountsRepository()).balances(tx, empty)),
     ).resolves.toBeNull();
-    await expect(run((tx) => new ConnectionsService().summary(tx, empty))).resolves.toMatchObject({
+    await expect(
+      run((tx) => new ConnectionsService(new ConnectionsRepository()).summary(tx, empty)),
+    ).resolves.toMatchObject({
       connected: 0,
       nextConsentExpiresAt: null,
     });

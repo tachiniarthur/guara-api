@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { ConnectionsRepository } from "./connections.repository";
 import { ConnectionsService } from "./connections.service";
 import { HolderCpfService } from "./holder-cpf.service";
 
@@ -8,7 +9,7 @@ import { HolderCpfService } from "./holder-cpf.service";
  * titular (o banco precisa estar no CPF da conta), para a E01 chamar ao criar a conexão.
  */
 @Module({
-  providers: [ConnectionsService, HolderCpfService],
+  providers: [ConnectionsService, ConnectionsRepository, HolderCpfService],
   exports: [ConnectionsService, HolderCpfService],
 })
 export class ConnectionsModule {}
