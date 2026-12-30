@@ -71,11 +71,9 @@ export function toSpendingCutSimulator(
     otherCuts: toOtherCuts(view),
     howItWorks: toHowItWorks(view),
     save: toSave(view),
-    budgetDraft: view.plan && {
-      label: `Criar teto de ${wholeMoneyLabel(view.plan.limitCents)}`,
-      categoryId: source?.kind === "category" ? source.id : null,
-      limitCents: view.plan.limitCents,
-    },
+    createBudgetLabel: view.plan
+      ? `Criar teto de ${wholeMoneyLabel(view.plan.limitCents)}`
+      : "Criar teto",
     questions: [
       "Quais gastos mais cresceram este ano?",
       "O que acontece se eu passar do teto?",

@@ -252,14 +252,7 @@ export const spendingCutSimulatorResponseSchema = z.object({
       .nullable()
       .describe("Corpo de POST /v1/simulations; null sem economia para salvar"),
   }),
-  budgetDraft: z
-    .object({
-      label: z.string().describe('"Criar teto de R$ 78"'),
-      categoryId: z.string().nullable().describe("null quando o gasto é uma assinatura"),
-      limitCents: z.number().int(),
-    })
-    .nullable()
-    .describe("Para preencher o teto novo; null sem histórico"),
+  createBudgetLabel: z.string().describe('"Criar teto de R$ 78"; "Criar teto" sem histórico'),
 });
 export type SpendingCutSimulatorResponse = z.output<typeof spendingCutSimulatorResponseSchema>;
 

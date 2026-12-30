@@ -226,11 +226,7 @@ describe("toSpendingCutSimulator", () => {
   it("dá a economia do design e o teto que sobra", () => {
     const screen = toSpendingCutSimulator(context, {});
     expect(screen.result.monthly.cents).toBe(31_200);
-    expect(screen.budgetDraft).toEqual({
-      label: "Criar teto de R$\u00a078",
-      categoryId: "transport",
-      limitCents: 7_800,
-    });
+    expect(plain(screen.createBudgetLabel)).toBe("Criar teto de R$ 78");
     expect(screen.save.request?.input).toEqual({
       monthlyAmountCents: 31_200,
       months: 120,
@@ -246,7 +242,6 @@ describe("toSpendingCutSimulator", () => {
     });
     expect(textOf(screen.controls.sourceTip)).toBe("A assinatura Netflix custa R$ 45 por mês.");
     expect(plain(screen.howItWorks.items[1]?.title ?? "")).toBe("R$ 45 para Reserva de emergência");
-    expect(screen.budgetDraft?.categoryId).toBeNull();
   });
 
   it("sem histórico, explica em vez de inventar valores", () => {
@@ -254,7 +249,7 @@ describe("toSpendingCutSimulator", () => {
     expect(screen.result).toMatchObject({ chart: null, monthly: { cents: null, formatted: "—" } });
     expect(screen.result.emptyMessage).toMatch(/^Sem histórico/);
     expect(screen.save.request).toBeNull();
-    expect(screen.budgetDraft).toBeNull();
+    expect(screen.createBudgetLabel).toBe("Criar teto");
   });
 });
 
