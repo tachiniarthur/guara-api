@@ -17,7 +17,6 @@ import {
   accountsBlock,
   connectBanksBlock,
   goalsBlock,
-  investmentsMonthChange,
   monthSpendingBlock,
   netWorthTotal,
   priceAlertsBlock,
@@ -79,16 +78,15 @@ export class DashboardService {
       notifications,
     ] = await Promise.all([
       this.block("netWorth", async () => {
-        const [summary, evolution, current] = await Promise.all([
+        const [summary, current] = await Promise.all([
           this.investments.summary(userId, now),
-          this.investments.evolution(userId, { period: "6m" }, now),
           balances,
         ]);
         return ok({
           investedCents: summary.investedCents,
           belongingsNetCents: summary.belongings.netCents,
           ...netWorthTotal(summary.totalNetWorthCents, current),
-          investmentsMonthChangeCents: investmentsMonthChange(evolution.points, today),
+          investmentsMonthChangeCents: summary.monthChangeCents,
         });
       }),
       this.block("accounts", async () => {

@@ -18,7 +18,6 @@ import type {
 } from "@/shared/schemas";
 import {
   goalsBlock,
-  investmentsMonthChange,
   monthSpendingBlock,
   netWorthTotal,
   priceAlertsBlock,
@@ -27,28 +26,6 @@ import {
 import { DASHBOARD_TTL_SECONDS, DashboardService } from "./dashboard.service";
 
 const NOW = new Date("2026-10-23T15:00:00Z");
-
-describe("investmentsMonthChange", () => {
-  it("último ponto contra a foto do fim do mês anterior", () => {
-    const points = [
-      { date: "2026-09-29", valueCents: 90_000 },
-      { date: "2026-09-30", valueCents: 100_000 },
-      { date: "2026-10-01", valueCents: 101_000 },
-      { date: "2026-10-23", valueCents: 104_500 },
-    ];
-    expect(investmentsMonthChange(points, "2026-10-23")).toBe(4_500);
-  });
-
-  it("null sem foto antes do mês ou sem pontos no mês", () => {
-    expect(
-      investmentsMonthChange([{ date: "2026-10-05", valueCents: 1 }], "2026-10-23"),
-    ).toBeNull();
-    expect(
-      investmentsMonthChange([{ date: "2026-09-30", valueCents: 1 }], "2026-10-23"),
-    ).toBeNull();
-    expect(investmentsMonthChange([], "2026-10-23")).toBeNull();
-  });
-});
 
 const goal = (id: string, targetDate: string, achieved: boolean | null): Goal =>
   ({
@@ -237,8 +214,8 @@ describe("DashboardService", () => {
           investedCents: 50_000,
           belongings: { netCents: 20_000 },
           totalNetWorthCents: 70_000,
+          monthChangeCents: null,
         }),
-      evolution: () => Promise.resolve({ points: [] }),
       ...overrides.investments,
     } as unknown as InvestmentsService;
     const goals = { list: () => Promise.resolve({ data: [] }) } as unknown as GoalsService;

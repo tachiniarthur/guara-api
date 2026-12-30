@@ -263,6 +263,11 @@ export const investmentSummaryResponseSchema = z.object({
   costCents: z.number().int(),
   gainCents: z.number().int(),
   returnPct: percentSchema.nullable().describe("Ganho sobre o custo das posições avaliadas"),
+  monthChangeCents: z
+    .number()
+    .int()
+    .nullable()
+    .describe("Variação desde a última foto do mês anterior; null sem essa foto"),
   unvaluedPositions: z.number().int(),
   year: z.number().int(),
   contributionsYearCents: z.number().int().describe("Soma dos aportes registrados no ano"),

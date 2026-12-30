@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, eq, gte, isNotNull, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, lt, lte, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
 const { investmentPositions, investmentMovements, portfolioSnapshots } = schema;
@@ -170,6 +170,27 @@ export class InvestmentsRepository {
         ),
       )
       .orderBy(asc(portfolioSnapshots.snapshotDate));
+  }
+
+  /** A última foto antes de `before` (exclusive), sem passar de `from` para trás. */
+  async findLastSnapshotBefore(
+    db: DbExecutor,
+    userId: string,
+    { from, before }: { from: string; before: string },
+  ): Promise<SnapshotRow | null> {
+    const [row] = await db
+      .select()
+      .from(portfolioSnapshots)
+      .where(
+        and(
+          eq(portfolioSnapshots.userId, userId),
+          gte(portfolioSnapshots.snapshotDate, from),
+          lt(portfolioSnapshots.snapshotDate, before),
+        ),
+      )
+      .orderBy(desc(portfolioSnapshots.snapshotDate))
+      .limit(1);
+    return row ?? null;
   }
 
   /** Grava a foto do dia; se já existe, mantém a primeira (tabela só de inserção). */
