@@ -9,6 +9,10 @@ import { addMonthsToDayKey } from "../dates";
 export const PLAN_IDS = ["basic", "plus", "pro", "private"] as const;
 export type PlanId = (typeof PLAN_IDS)[number];
 
+/** Os que podem ser assinados, do mais barato ao mais caro. */
+export const SELLABLE_PLAN_IDS = ["basic", "plus", "pro"] as const satisfies readonly PlanId[];
+export type SellablePlanId = (typeof SELLABLE_PLAN_IDS)[number];
+
 export const SUPPORT_CHANNELS = ["email", "whatsapp", "advisor"] as const;
 
 /** Períodos de cobrança: todo plano tem mensal e anual (decisão de 28/10/2026). */
@@ -153,10 +157,13 @@ export const PLANS: Record<PlanId, PlanDefinition> = {
   },
 };
 
+export type SellablePlan = PlanDefinition & { id: SellablePlanId };
+
 /** Planos que podem ser assinados, do mais barato ao mais caro. */
-export const AVAILABLE_PLANS: PlanDefinition[] = PLAN_IDS.map((id) => PLANS[id]).filter(
-  (plan) => plan.available,
-);
+export const AVAILABLE_PLANS: SellablePlan[] = SELLABLE_PLAN_IDS.map((id) => ({
+  ...PLANS[id],
+  id,
+}));
 
 /** Primeiro mês (`YYYY-MM`) que o plano mostra; `null` = histórico completo. */
 export function historyStartMonth(limits: PlanLimits, currentMonth: string): string | null {

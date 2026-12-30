@@ -10,6 +10,7 @@ import {
   PLAN_PITCHES,
   type PlanDefinition,
   type PlanPricing,
+  type SellablePlan,
   bankCountLabel,
   planFeatures,
   planHighlights,
@@ -115,7 +116,7 @@ function otherPeriodText(
 }
 
 function toPlanCard(
-  plan: PlanDefinition,
+  plan: SellablePlan,
   { monthly, annual }: PlanPricing,
   subscription: CurrentPlan | null,
   usedBanks: number,

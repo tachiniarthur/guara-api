@@ -1,9 +1,11 @@
 import { z } from "zod";
-import { BILLING_PERIODS } from "../../plans/catalog";
+import { BILLING_PERIODS, SELLABLE_PLAN_IDS } from "../../plans/catalog";
 import { planIdSchema } from "../plans.schema";
 import { moneyValueSchema } from "./formatted.schema";
 
 const billingPeriodSchema = z.enum(BILLING_PERIODS);
+
+const sellablePlanIdSchema = z.enum(SELLABLE_PLAN_IDS);
 
 const planPriceSchema = z.object({
   perMonth: moneyValueSchema.describe("No anual, o total do ano dividido por 12"),
@@ -13,7 +15,7 @@ const planPriceSchema = z.object({
 });
 
 const planCardSchema = z.object({
-  id: planIdSchema,
+  id: sellablePlanIdSchema,
   name: z.string(),
   pitch: z.string(),
   isCurrent: z.boolean(),
@@ -62,7 +64,7 @@ export const plansScreenResponseSchema = z.object({
   comparison: z.array(
     z.object({
       feature: z.string(),
-      values: z.array(z.object({ planId: planIdSchema, label: z.string() })),
+      values: z.array(z.object({ planId: sellablePlanIdSchema, label: z.string() })),
     }),
   ),
 });

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { BILLING_PERIODS, PLAN_IDS, SUPPORT_CHANNELS } from "../plans/catalog";
+import { BILLING_PERIODS, PLAN_IDS, SELLABLE_PLAN_IDS, SUPPORT_CHANNELS } from "../plans/catalog";
 
 export const planIdSchema = z.enum(PLAN_IDS);
 
@@ -81,7 +81,7 @@ export type MyPlanResponse = z.output<typeof myPlanResponseSchema>;
 
 /** Body de `POST /v1/me/plan` (ambiente de teste): um dos planos à venda. */
 export const activatePlanRequestSchema = z.strictObject({
-  planId: z.enum(["basic", "plus", "pro"]),
+  planId: z.enum(SELLABLE_PLAN_IDS),
   billingPeriod: z
     .enum(BILLING_PERIODS)
     .default("monthly")

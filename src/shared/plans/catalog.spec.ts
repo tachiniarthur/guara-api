@@ -15,6 +15,7 @@ describe("catálogo de planos", () => {
       ["Plus", 4390],
       ["Pro", 7690],
     ]);
+    expect(AVAILABLE_PLANS.every((plan) => plan.available)).toBe(true);
     expect(PLANS.private).toMatchObject({ available: false, monthlyPriceCents: null });
   });
 
