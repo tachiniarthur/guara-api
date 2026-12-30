@@ -52,6 +52,8 @@ function toSnapshot(symbol: string, quote: BrapiQuote, fetchedAt: Date): QuoteSn
 @Injectable()
 export class QuotesService {
   private readonly logger = new Logger(QuotesService.name);
+  /** Buscas em andamento: quem pede o mesmo ticker espera a mesma resposta. */
+  private readonly inFlight = new Map<string, Promise<QuoteSnapshot | null>>();
 
   constructor(
     private readonly brapi: BrapiClient,
@@ -78,8 +80,25 @@ export class QuotesService {
       if (hit) result.set(target.symbol, hit.value);
       else misses.push(target);
     });
-    for (const [symbol, quote] of await this.refresh(misses, now)) result.set(symbol, quote);
+    const loaded = await this.loadOnce(misses, now);
+    misses.forEach(({ symbol }, index) => result.set(symbol, loaded[index]!));
     return result;
+  }
+
+  /** Busca só os tickers que ninguém está buscando neste processo; pelos outros, espera. */
+  private loadOnce(misses: QuoteTarget[], now: Date): Promise<Array<QuoteSnapshot | null>> {
+    const fresh = misses.filter(({ symbol }) => !this.inFlight.has(symbol));
+    if (fresh.length > 0) {
+      const refreshed = this.refresh(fresh, now);
+      for (const { symbol } of fresh) {
+        const quote = refreshed
+          .then((quotes) => quotes.get(symbol) ?? null)
+          .finally(() => this.inFlight.delete(symbol));
+        this.inFlight.set(symbol, quote);
+      }
+    }
+    // Todo ticker que faltava está no mapa: já estava sendo buscado ou acabou de entrar.
+    return Promise.all(misses.map(({ symbol }) => this.inFlight.get(symbol)!));
   }
 
   /**

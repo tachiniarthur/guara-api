@@ -123,6 +123,19 @@ describe("upcomingChargeOn", () => {
     expect(upcomingChargeOn("2025-03-01", "yearly", TODAY)).toBe("2027-03-01");
   });
 
+  it("anual: só avança o ano quando o dia deste ano já passou", () => {
+    expect(upcomingChargeOn("2020-10-25", "yearly", TODAY)).toBe("2027-10-25");
+    expect(upcomingChargeOn("2020-10-26", "yearly", TODAY)).toBe(TODAY);
+    expect(upcomingChargeOn("2020-12-05", "yearly", TODAY)).toBe("2026-12-05");
+  });
+
+  it("data de séculos atrás não custa um passo por mês", () => {
+    const startedAt = performance.now();
+    for (let i = 0; i < 1_000; i += 1) upcomingChargeOn("0100-01-05", "monthly", TODAY);
+    expect(performance.now() - startedAt).toBeLessThan(500);
+    expect(upcomingChargeOn("0100-01-05", "monthly", TODAY)).toBe("2026-11-05");
+  });
+
   it("hoje ou depois fica como está", () => {
     expect(upcomingChargeOn(TODAY, "monthly", TODAY)).toBe(TODAY);
     expect(upcomingChargeOn("2027-01-05", "monthly", TODAY)).toBe("2027-01-05");

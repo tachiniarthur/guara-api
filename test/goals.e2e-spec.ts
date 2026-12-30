@@ -36,6 +36,23 @@ describe("metas (e2e)", () => {
     currentAmountCents: 2_500_000,
   };
 
+  it("meta antiga com prazo que estoura o cálculo ainda aparece e pode ser corrigida", async () => {
+    const userId = await env.users.create();
+    const api = await as(userId);
+    const { id } = (
+      await api.post("/v1/goals", { ...manualGoal, currentAmountCents: 0 }).expect(201)
+    ).body as { id: string };
+    await env.users.sql`update public.goals set target_date = '9999-12-31' where id = ${id}`;
+    const list = await api.get("/v1/goals").expect(200);
+    expect(list.body.data[0]).toMatchObject({
+      id,
+      targetTodayCents: null,
+      progress: { pct: "0.00", requiredContribution: null },
+    });
+    await api.patch(`/v1/goals/${id}`, { targetDate: "2031-10-22" }).expect(200);
+    await api.delete(`/v1/goals/${id}`).expect(204);
+  });
+
   it("progresso manual: porcentagem, alvo de hoje e aporte estimado", async () => {
     const api = await as(await env.users.create());
     const created = await api.post("/v1/goals", manualGoal).expect(201);
@@ -104,6 +121,10 @@ describe("metas (e2e)", () => {
       .post("/v1/goals", { ...manualGoal, targetDate: "2026-10-21" })
       .expect(422);
     expect(issuePaths(past.body)).toEqual(["targetDate"]);
+    const tooFar = await api
+      .post("/v1/goals", { ...manualGoal, targetDate: "9999-12-31" })
+      .expect(422);
+    expect(issuePaths(tooFar.body)).toEqual(["targetDate"]);
     await api.post("/v1/goals", { name: "Sem alvo" }).expect(422);
     const positionsWithAmount = await api
       .post("/v1/goals", { ...manualGoal, progressSource: "positions" })

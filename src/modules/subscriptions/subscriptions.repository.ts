@@ -51,6 +51,14 @@ export class SubscriptionsRepository {
     return rows.map((row) => row.merchantKey);
   }
 
+  /** Cadastradas à mão, em qualquer situação: a ignorada pode voltar a valer. */
+  countManual(db: DbExecutor, userId: string): Promise<number> {
+    return db.$count(
+      subscriptions,
+      and(eq(subscriptions.userId, userId), eq(subscriptions.source, "manual")),
+    );
+  }
+
   /** Serializa quem cadastra ou renomeia: o nome é conferido antes de gravar. */
   lockUserSubscriptions(db: DbExecutor, userId: string): Promise<void> {
     return lockUserResource(db, "subscriptions", userId);

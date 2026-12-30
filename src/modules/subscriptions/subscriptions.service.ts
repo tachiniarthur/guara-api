@@ -31,6 +31,8 @@ export interface SubscriptionWithCharges {
   charges: Array<{ occurredOn: string; amountCents: number }>;
 }
 
+/** Teto técnico: cada leitura calcula e a projeção repete todas por até 60 meses. PROVISÓRIO. */
+const MAX_MANUAL_SUBSCRIPTIONS = 200;
 /** Até quantas vezes o valor de uma cobrança pode diferir do valor da assinatura. */
 const MAX_PRICE_RATIO = 2;
 
@@ -230,8 +232,14 @@ export class SubscriptionsService {
     const row = await this.database.withUser(userId, async (tx) => {
       await this.repository.lockUserSubscriptions(tx, userId);
       const [existing] = await this.repository.byMerchantKeys(tx, userId, [merchantKey]);
+      if (existing && existing.status !== "ignored") throw duplicate();
+      if ((await this.repository.countManual(tx, userId)) >= MAX_MANUAL_SUBSCRIPTIONS) {
+        throw AppException.conflict(
+          `Você chegou ao limite de ${MAX_MANUAL_SUBSCRIPTIONS} assinaturas cadastradas. ` +
+            "Apague uma para cadastrar outra.",
+        );
+      }
       if (!existing) return this.repository.insert(tx, userId, values);
-      if (existing.status !== "ignored") throw duplicate();
       // Marcada antes como "não é assinatura" e cadastrada agora: a mesma linha volta a valer.
       return (await this.repository.update(tx, userId, existing.id, values))!;
     });

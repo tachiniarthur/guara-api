@@ -46,6 +46,14 @@ describe("QuotesService", () => {
     expect(store.get("market:quote:BTC")?.ttl).toBe(30 * 60);
   });
 
+  it("pedidos simultâneos do mesmo ticker viram uma chamada só", async () => {
+    const { service, brapi } = setup();
+    const ask = () => service.getQuotes([{ symbol: "PETR4", assetType: "stock" }], OPEN);
+    const answers = await Promise.all([ask(), ask(), ask()]);
+    expect(brapi.getQuotes).toHaveBeenCalledTimes(1);
+    for (const quotes of answers) expect(quotes.get("PETR4")).toMatchObject({ priceCents: 1234 });
+  });
+
   it("ticker sem cotação vira null e também vai para o cache, por menos tempo", async () => {
     const { service, brapi, store } = setup();
     const quotes = await service.getQuotes([{ symbol: "XXXX3", assetType: "stock" }], CLOSED);

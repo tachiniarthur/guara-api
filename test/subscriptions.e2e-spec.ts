@@ -195,6 +195,26 @@ describe("assinaturas (e2e)", () => {
     expect(created.body.chargeDay).toBe(31);
   });
 
+  it("no teto de cadastradas à mão: 409, e ignorar uma não abre vaga", async () => {
+    const userId = await users.create();
+    const api = await apiAs(app, auth, userId);
+    await users.sql`
+      insert into public.subscriptions
+        (user_id, merchant_key, name, period, average_amount_cents, last_amount_cents, status, source)
+      select ${userId}, 'servico ' || n, 'Serviço ' || n, 'monthly', 100, 100,
+        case when n = 1 then 'ignored' else 'active' end, 'manual'
+      from generate_series(1, 200) n
+    `;
+    const add = (name: string) =>
+      api.post("/v1/subscriptions", { name, amountCents: 100, period: "monthly" });
+    await add("Mais uma").expect(409);
+    const { data } = (await api.get("/v1/subscriptions").expect(200)).body as {
+      data: SubscriptionBody[];
+    };
+    await api.delete(`/v1/subscriptions/${data[0]!.id}`).expect(204);
+    await add("Mais uma").expect(201);
+  });
+
   it("dois cadastros iguais ao mesmo tempo: um vale, o outro é 409", async () => {
     const api = await apiAs(app, auth, await users.create());
     const body = { name: "Academia", amountCents: 9_900, period: "monthly" };

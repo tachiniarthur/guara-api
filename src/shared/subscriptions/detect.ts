@@ -1,4 +1,4 @@
-import { addMonthsToDayKey } from "../dates";
+import { addMonthsToDayKey, monthOfDay, monthsBetween } from "../dates";
 
 /**
  * Detecção de assinaturas (E07), TS puro. Regras PROVISÓRIAS:
@@ -131,11 +131,11 @@ export function detectSubscription(
  */
 export function upcomingChargeOn(chargeOn: string, period: BillingPeriod, today: string): string {
   const { months } = PERIODS[period];
-  let upcoming = chargeOn;
-  for (let count = 1; upcoming < today; count += 1) {
-    upcoming = addMonthsToDayKey(chargeOn, months * count);
-  }
-  return upcoming;
+  if (chargeOn >= today) return chargeOn;
+  // Salto direto para o mês de hoje: a data vem da pessoa e pode ser de séculos atrás.
+  const elapsed = Math.floor(monthsBetween(monthOfDay(chargeOn), monthOfDay(today)) / months);
+  const upcoming = addMonthsToDayKey(chargeOn, months * elapsed);
+  return upcoming >= today ? upcoming : addMonthsToDayKey(chargeOn, months * (elapsed + 1));
 }
 
 /** Valor por mês: anual dividida por 12 (arredondada). */

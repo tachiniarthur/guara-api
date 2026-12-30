@@ -13,8 +13,12 @@ import type {
   UpdateGoalRequest,
 } from "@/shared/schemas";
 import {
+  type GoalProgress,
+  type GoalProgressInput,
   type GoalTargetConversion,
+  MAX_SIMULATION_MONTHS,
   SIMULATION_DISCLAIMER,
+  SimulationRangeError,
   goalProgress,
   goalTargetFromSimulation,
   monthlyRates,
@@ -86,7 +90,7 @@ export class GoalsService {
       body,
       today,
     );
-    assertNotPast(targetDate, today);
+    assertTargetDate(targetDate, today);
 
     const positionIds = body.positionIds ?? [];
     assertSourceFields(body.progressSource, body.currentAmountCents, positionIds);
@@ -129,7 +133,7 @@ export class GoalsService {
     const today = dayKeyInSaoPaulo(now);
     const existing = await this.findRow(userId, id);
     const source = body.progressSource ?? (existing.progressSource as Goal["progressSource"]);
-    if (body.targetDate !== undefined) assertNotPast(body.targetDate, today);
+    if (body.targetDate !== undefined) assertTargetDate(body.targetDate, today);
     assertSourceFields(source, body.currentAmountCents ?? undefined, body.positionIds ?? []);
     if (body.positionIds) await this.assertOwnPositions(userId, body.positionIds);
 
@@ -277,11 +281,17 @@ function assertComplete({
   return { name, targetCents, targetDate, targetConversion };
 }
 
-function assertNotPast(targetDate: string, today: string): void {
+function assertTargetDate(targetDate: string, today: string): void {
   if (targetDate < today) {
     throw AppException.invalidField(
       "targetDate",
       "A data da meta já passou. Escolha hoje ou uma data futura.",
+    );
+  }
+  if (wholeMonthsBetween(today, targetDate) > MAX_SIMULATION_MONTHS) {
+    throw AppException.invalidField(
+      "targetDate",
+      `Escolha uma data em até ${MAX_SIMULATION_MONTHS / 12} anos.`,
     );
   }
 }
@@ -324,13 +334,26 @@ function currentFromPositions(
   };
 }
 
+/**
+ * Meta gravada com um prazo que estoura o cálculo: sem a estimativa, em vez de um erro que
+ * derrubaria a lista e impediria a pessoa de corrigir ou apagar a meta.
+ */
+function progressOrBasic(input: GoalProgressInput): GoalProgress {
+  try {
+    return goalProgress(input);
+  } catch (error) {
+    if (!(error instanceof SimulationRangeError)) throw error;
+    return goalProgress({ ...input, rates: null });
+  }
+}
+
 function toGoal(row: GoalWithPositions, context: ProgressContext): Goal {
   const fromPositions =
     row.progressSource === "positions"
       ? currentFromPositions(row, context.valuation)
       : { currentCents: row.currentAmountCents, unvaluedPositions: 0 };
   const assumptions = context.assumptionsFor(wholeMonthsBetween(context.today, row.targetDate));
-  const progress = goalProgress({
+  const progress = progressOrBasic({
     targetCents: row.targetCents,
     targetDate: row.targetDate,
     today: context.today,
