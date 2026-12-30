@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { categoryIdSchema, spendingCentsSchema } from "../common.schema";
+import { categoryIdSchema, MAX_SPENDING_CENTS } from "../common.schema";
 import { budgetStatusSchema } from "../budgets.schema";
 import { labeledValueSchema, moneyValueSchema, monthLabelsSchema } from "./formatted.schema";
 
@@ -110,7 +110,9 @@ export const budgetPreviewQuerySchema = z.object({
   categoryId: categoryIdSchema,
   limitCents: z.coerce
     .number()
-    .pipe(spendingCentsSchema)
+    .int()
+    .min(1)
+    .max(MAX_SPENDING_CENTS)
     .optional()
     .describe("O teto que a pessoa está digitando; sem ele, só o histórico"),
 });

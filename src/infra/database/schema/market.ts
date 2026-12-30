@@ -11,7 +11,7 @@ import {
   text,
   timestamp,
 } from "drizzle-orm/pg-core";
-import { globalReadPolicy, timestamps } from "./_shared";
+import { globalReadPolicy, instant, timestamps } from "./_shared";
 
 /**
  * Catálogo de ativos negociáveis (tabela global, sem `user_id`). O worker sincroniza com a lista
@@ -68,8 +68,6 @@ export const referenceRates = pgTable(
 ).enableRLS();
 
 export type ReferenceRateRow = typeof referenceRates.$inferSelect;
-
-const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 /**
  * Ativos listados fora do Brasil (hoje, ações e ETFs dos EUA), tabela global. Ficam fora do

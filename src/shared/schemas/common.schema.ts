@@ -2,7 +2,7 @@ import { z } from "zod";
 import { MAX_AMOUNT_CENTS } from "../portfolio";
 
 /** Teto de um gasto do dia a dia (teto por categoria, assinatura, gasto futuro): R$ 100 milhões. */
-const MAX_SPENDING_CENTS = 100_000_000_00;
+export const MAX_SPENDING_CENTS = 100_000_000_00;
 
 /** Centavos em respostas: qualquer inteiro, inclusive negativo. */
 export const signedCentsSchema = z.number().int();

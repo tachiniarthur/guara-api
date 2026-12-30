@@ -1,8 +1,6 @@
 import { sql } from "drizzle-orm";
 import {
-  bigint,
   check,
-  date,
   index,
   integer,
   numeric,
@@ -13,15 +11,14 @@ import {
   uuid,
 } from "drizzle-orm/pg-core";
 import {
+  cents,
   createdAtOnly,
+  day,
   ownedParentPolicies,
   ownerPolicies,
   timestamps,
   userIdColumn,
 } from "./_shared";
-
-const cents = (name: string) => bigint(name, { mode: "number" });
-const day = (name: string) => date(name, { mode: "string" });
 
 /**
  * Posições de investimento: cadastro manual ou Open Finance (`source = 'malvo'`).

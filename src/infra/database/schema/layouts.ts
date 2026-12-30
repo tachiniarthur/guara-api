@@ -14,7 +14,7 @@ export const uiLayouts = pgTable(
     userId: userIdColumn(),
     screen: text("screen").notNull(),
     version: integer("version").notNull(),
-    /** `[{ id, size, hidden, compact }]`, na ordem da tela (validado pela API). */
+    /** Blocos na ordem da tela, no formato de `layoutBlockSchema` (validado pela API). */
     blocks: jsonb("blocks").notNull(),
     ...timestamps,
   },

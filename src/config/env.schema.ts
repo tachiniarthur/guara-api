@@ -21,8 +21,8 @@ const booleanFlag = z
   .transform((value) => value === "true");
 
 /**
- * Chaves de serviços externos. Não são obrigatórias em development/test porque os clients
- * ainda são esqueletos, mas a subida em produção falha se alguma faltar.
+ * Chaves de serviços externos. Em development e test são opcionais (sem elas, a parte que
+ * depende do serviço responde indisponível); em produção, a subida falha se alguma faltar.
  */
 const EXTERNAL_KEYS = [
   "BRAPI_TOKEN",

@@ -1,10 +1,7 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, date, index, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
-import { ownerPolicies, timestamps, userIdColumn } from "./_shared";
+import { check, index, pgTable, text, unique, uuid } from "drizzle-orm/pg-core";
+import { cents, day, ownerPolicies, timestamps, userIdColumn } from "./_shared";
 import { categories } from "./categories";
-
-const cents = (name: string) => bigint(name, { mode: "number" });
-const day = (name: string) => date(name, { mode: "string" });
 
 /**
  * Gastos futuros: gastos fixos que a pessoa cadastra (parcela do carro até 2031) ou aceita de uma

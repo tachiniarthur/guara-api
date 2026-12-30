@@ -3,7 +3,16 @@
  * estes arquivos fora do Nest, sem o alias `@/`.
  */
 import { type SQL, sql } from "drizzle-orm";
-import { type AnyPgColumn, pgPolicy, pgRole, pgSchema, timestamp, uuid } from "drizzle-orm/pg-core";
+import {
+  type AnyPgColumn,
+  bigint,
+  date,
+  pgPolicy,
+  pgRole,
+  pgSchema,
+  timestamp,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 /*
  * Referências ao que o Supabase já cria. Equivalem às de `drizzle-orm/supabase`, que não dá para
@@ -20,10 +29,16 @@ export const apiRole = pgRole("guara_api").existing();
 /** `(select auth.uid())`: o select faz o Postgres avaliar uma vez por consulta, não por linha. */
 const authUid = sql`(select auth.uid())`;
 
+/** Dinheiro: centavos inteiros. */
+export const cents = (name: string) => bigint(name, { mode: "number" });
+/** Dia civil "YYYY-MM-DD", sem fuso. */
+export const day = (name: string) => date(name, { mode: "string" });
+export const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
+
 /** `created_at` e `updated_at` em timestamptz. O `updated_at` é mantido por trigger no banco. */
 export const timestamps = {
-  createdAt: timestamp("created_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
-  updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" }).notNull().defaultNow(),
+  createdAt: instant("created_at").notNull().defaultNow(),
+  updatedAt: instant("updated_at").notNull().defaultNow(),
 };
 
 /**

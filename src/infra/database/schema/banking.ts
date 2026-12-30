@@ -1,25 +1,26 @@
 import { sql } from "drizzle-orm";
 import {
   type AnyPgColumn,
-  bigint,
   boolean,
   check,
-  date,
   index,
   integer,
   pgTable,
   smallint,
   text,
-  timestamp,
   unique,
   uuid,
 } from "drizzle-orm/pg-core";
-import { ownedParentPolicies, ownerPolicies, timestamps, userIdColumn } from "./_shared";
+import {
+  cents,
+  day,
+  instant,
+  ownedParentPolicies,
+  ownerPolicies,
+  timestamps,
+  userIdColumn,
+} from "./_shared";
 import { categories } from "./categories";
-
-const cents = (name: string) => bigint(name, { mode: "number" });
-const day = (name: string) => date(name, { mode: "string" });
-const instant = (name: string) => timestamp(name, { withTimezone: true, mode: "date" });
 
 /**
  * Conexão de Open Finance (um consentimento numa instituição). Versão MÍNIMA do contrato C1: a
