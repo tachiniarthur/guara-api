@@ -87,18 +87,18 @@ function toHistory(
     .join(", ");
   return {
     subtitle: `Teto de ${wholeMoneyLabel(limitCents)}${overNote}`,
-    footnote: toHistoryFootnote(rows),
+    footnote: toHistoryFootnote(months, categoryId),
     description: `${categoryName}: ${description}`,
     months: rows,
   };
 }
 
 /** "*novembro até hoje. Média dos 3 meses anteriores: R$ 910." */
-function toHistoryFootnote(rows: BudgetDetailScreenResponse["history"]["months"]): string {
-  const current = rows.at(-1);
+function toHistoryFootnote(months: readonly SpendingSummaryResponse[], categoryId: string): string {
+  const current = months.at(-1);
   if (!current) return "";
   const untilToday = `*${monthName(current.month)} até hoje.`;
-  const average = closedMonthsAverage(rows.map(({ spentCents }) => spentCents));
+  const average = closedMonthsAverage(months, categoryId);
   if (average === null) return untilToday;
   const period = countLabel(average.monthCount, "mês anterior", "meses anteriores");
   return `${untilToday} Média dos ${period}: ${wholeMoneyLabel(average.cents)}.`;

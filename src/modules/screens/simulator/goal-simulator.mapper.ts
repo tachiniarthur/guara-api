@@ -178,6 +178,7 @@ export function toGoalSimulator(
       targetCents: premises.costCents,
       targetDate: view.endMonth,
       currentAmountCents: premises.savedCents,
+      note: null,
     },
     questions: [
       `Consigo ${view.words.arrive} antes de ${view.endMonth.slice(0, 4)}?`,

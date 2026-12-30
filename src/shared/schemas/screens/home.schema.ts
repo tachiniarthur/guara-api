@@ -7,6 +7,10 @@ import { moneyValueSchema, monthLabelsSchema, percentValueSchema } from "./forma
 const cashFlowSchema = z.object({
   period: z.enum(["month", "year"]),
   pointCount: z.number().int().describe("Pontos do período inteiro: dias do mês ou 12 meses"),
+  firstPoint: z
+    .number()
+    .int()
+    .describe("Ponto do primeiro valor acumulado: dia 1 ou o primeiro mês com histórico"),
   currentPoint: z.number().int().describe("Último ponto com dado: hoje ou o mês atual"),
   accumulatedIncomeCents: z.array(z.number().int()),
   accumulatedSpentCents: z.array(z.number().int()),

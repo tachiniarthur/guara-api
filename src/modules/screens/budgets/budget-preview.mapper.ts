@@ -40,7 +40,7 @@ export function toBudgetPreviewScreen(
       isCurrent,
     };
   });
-  const average = closedMonthsAverage(rows.map(({ spentCents }) => spentCents));
+  const average = closedMonthsAverage(months, category.id);
   const isSingleMonth = average?.monthCount === 1;
   const averagePeriod = isSingleMonth ? "último mês" : `últimos ${average?.monthCount} meses`;
   const averageLabel = average && wholeMoneyLabel(average.cents);

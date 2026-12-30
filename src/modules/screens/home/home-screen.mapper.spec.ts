@@ -189,16 +189,17 @@ describe("toHomeScreen", () => {
     });
   });
 
-  it("gráfico do ano acumula de janeiro ao mês atual; mês fora do histórico vale zero", () => {
-    const zeros = Array<number>(9).fill(0);
+  it("gráfico do ano acumula do primeiro mês com histórico ao atual", () => {
     expect(screen.cashFlow.year).toMatchObject({
       pointCount: 12,
+      firstPoint: 10,
       currentPoint: 11,
-      accumulatedIncomeCents: [...zeros, 800_000, 1_520_000],
-      accumulatedSpentCents: [...zeros, 400_000, 700_000],
+      accumulatedIncomeCents: [800_000, 1_520_000],
+      accumulatedSpentCents: [400_000, 700_000],
       projectedSpentCents: null,
       balanceLabel: "Sobrou R$ 8.200",
     });
+    expect(screen.cashFlow.year?.description).toContain("acumuladas em 2026, desde outubro.");
   });
 
   it("visão geral dos investimentos, metas e alertas", () => {

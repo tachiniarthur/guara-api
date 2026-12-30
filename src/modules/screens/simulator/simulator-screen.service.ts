@@ -22,6 +22,8 @@ import { type SimulatorContext, toSimulatorContext } from "./simulator-context";
 import { toSpendingCutSimulator } from "./spending-cut-simulator.mapper";
 
 const HISTORY_MONTHS = 12;
+/** A inflação em uso é a mesma em qualquer prazo. */
+const ANY_HORIZON_MONTHS = 12;
 
 /** As três simulações com os números da pessoa, recalculadas a cada premissa, e as salvas. */
 @Injectable()
@@ -65,16 +67,17 @@ export class SimulatorScreenService {
   }
 
   private async loadContext(userId: string, now: Date): Promise<SimulatorContext> {
-    const [portfolio, suggestions, monthly, investorProfile, belongings, goals] = await Promise.all(
-      [
+    const [portfolio, suggestions, monthly, investorProfile, belongings, goals, rates] =
+      await Promise.all([
         this.investments.investedValue(userId, now),
         this.inputs.spendingSuggestions(userId, now),
         this.insights.monthly(userId, HISTORY_MONTHS, now),
         this.investorProfile.getCurrent(userId),
         this.belongings.list(userId),
         this.goals.list(userId, now),
-      ],
-    );
+        this.simulations.referenceRates(userId),
+      ]);
+    const assumptions = this.simulations.defaultAssumptionsFor(rates, ANY_HORIZON_MONTHS);
     return toSimulatorContext(
       {
         investedCents: portfolio.valueCents,
@@ -83,6 +86,7 @@ export class SimulatorScreenService {
         investorProfile: investorProfile.profile,
         belongings: belongings.data,
         goals: goals.data,
+        annualInflationPct: assumptions?.annualInflationPct ?? null,
       },
       now,
     );

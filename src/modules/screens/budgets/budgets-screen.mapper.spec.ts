@@ -8,6 +8,8 @@ const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value).replaceAll("\
 const month = (key: string, spentCents: number) =>
   ({
     month: key,
+    incomeCents: 500_000,
+    spentCents,
     categories: [{ categoryId: "food", spentCents, count: 2 }],
   }) as unknown as SpendingSummaryResponse;
 

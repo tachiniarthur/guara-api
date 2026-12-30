@@ -6,6 +6,7 @@ import type {
   SpendingDailyResponse,
   SpendingMonthlyResponse,
 } from "@/shared/schemas";
+import { sinceFirstMovement } from "@/shared/spending";
 
 const MONTHS_IN_YEAR = 12;
 
@@ -30,6 +31,7 @@ export function toMonthCashFlow(
   return {
     period: "month",
     pointCount: daily.daysInMonth,
+    firstPoint: 1,
     currentPoint: daily.throughDay,
     accumulatedIncomeCents: flow.accumulatedIncomeCents,
     accumulatedSpentCents: flow.accumulatedSpentCents,
@@ -39,29 +41,41 @@ export function toMonthCashFlow(
   };
 }
 
-/** Entradas e saídas do ano, mês a mês, até o atual. Mês que o plano não mostra entra zerado. */
+/**
+ * Entradas e saídas do ano, mês a mês, até o atual. Começa no primeiro mês com movimento que o
+ * plano mostra: os meses antes dele não entram como zero.
+ */
 export function toYearCashFlow(monthly: SpendingMonthlyResponse, now: Date): HomeCashFlow | null {
   if (!monthly.hasAccounts) return null;
   const currentMonth = monthKeyInSaoPaulo(now);
   const year = currentMonth.slice(0, 4);
   const currentPoint = Number(currentMonth.slice(5));
-  const rowByMonth = new Map(monthly.months.map((row) => [row.month, row]));
-  const points = Array.from({ length: currentPoint }, (_, index) => {
-    const row = rowByMonth.get(`${year}-${String(index + 1).padStart(2, "0")}`);
-    return { incomeCents: row?.incomeCents ?? 0, spentCents: row?.spentCents ?? 0 };
-  });
-  const flow = accumulate(points);
+  const months = sinceFirstMovement(monthly.months.filter(({ month }) => month.startsWith(year)));
+  const firstPoint = months[0] ? Number(months[0].month.slice(5)) : currentPoint;
+  const flow = accumulate(
+    months.length > 0
+      ? months.map(({ incomeCents, spentCents }) => ({
+          incomeCents: incomeCents ?? 0,
+          spentCents: spentCents ?? 0,
+        }))
+      : [{ incomeCents: 0, spentCents: 0 }],
+  );
+  const periodName =
+    firstPoint === 1 ? year : `${year}, desde ${monthName(`${year}-${pad(firstPoint)}`)}`;
   return {
     period: "year",
     pointCount: MONTHS_IN_YEAR,
+    firstPoint,
     currentPoint,
     accumulatedIncomeCents: flow.accumulatedIncomeCents,
     accumulatedSpentCents: flow.accumulatedSpentCents,
     projectedSpentCents: null,
     balanceLabel: leftoverLabel(flow.incomeCents - flow.spentCents, wholeMoneyLabel),
-    description: describeCashFlow(year, flow),
+    description: describeCashFlow(periodName, flow),
   };
 }
+
+const pad = (month: number) => String(month).padStart(2, "0");
 
 function accumulate(points: CashFlowPoint[]) {
   let incomeCents = 0;

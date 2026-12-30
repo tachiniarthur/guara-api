@@ -130,9 +130,23 @@ describe("toSpendingScreen", () => {
     });
   });
 
+  it("meses antes do primeiro movimento não entram na média dos fechados", () => {
+    const months = [{ month: "2026-08", spentCents: 0, incomeCents: 0 }, ...sources.monthly.months];
+    const { monthly } = plain(
+      toSpendingScreen(
+        { ...sources, monthly: { hasAccounts: true, months } } as SpendingSources,
+        now,
+      ),
+    );
+    expect(monthly.average?.cents).toBe(255_000);
+    expect(monthly.averageLabel).toBe("Média de set a out");
+  });
+
   it("média por dia da semana dos meses anteriores e os dias que concentram o gasto", () => {
-    // 31 de 92 dias com R$ 100: cada dia da semana fica entre 4/13 e 5/13 disso.
-    expect(screen.weekdays.days).toHaveLength(7);
+    // Agosto e setembro sem nenhum movimento são de antes do histórico: só outubro conta.
+    expect(screen.weekdays.days.map((day) => day.average.cents)).toEqual(
+      Array<number>(7).fill(10_000),
+    );
     expect(sentence(screen.weekdays.footer)).toMatch(/concentram \d+% do gasto médio da semana\.$/);
   });
 
@@ -175,7 +189,7 @@ describe("toSpendingScreen", () => {
   it("plano que só mostra o mês atual: sem comparação, e a tela continua", () => {
     const basic = plain(toSpendingScreen({ ...sources, previousDaily: [] }, now));
     expect(basic.pace.previous).toBeNull();
-    expect(sentence(basic.pace.footer)).toBe("Seu plano mostra só o mês atual, sem comparação.");
+    expect(sentence(basic.pace.footer)).toBe("Sem meses anteriores para comparar.");
     expect(basic.forecast.rows).toContainEqual({ label: "Outubro no mesmo dia", value: "—" });
   });
 });

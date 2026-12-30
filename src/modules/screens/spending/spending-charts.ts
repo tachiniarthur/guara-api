@@ -15,9 +15,10 @@ import type {
   TextPart,
   WeekdayAverages,
 } from "@/shared/schemas";
+import { sinceFirstMovement } from "@/shared/spending";
 
-/** Quando o plano só mostra o mês atual e não há com o que comparar. */
-const CURRENT_MONTH_ONLY = "Seu plano mostra só o mês atual, sem comparação.";
+/** O mês mais antigo que o plano mostra ou o primeiro com lançamentos. */
+const NO_PREVIOUS_MONTHS = "Sem meses anteriores para comparar.";
 
 const WEEKDAYS = [
   { label: "dom", name: "Dom", longName: "domingo" },
@@ -53,7 +54,7 @@ export function toSpendingPace(
       current: series,
       previous: null,
       description: summary,
-      footer: [plain(CURRENT_MONTH_ONLY)],
+      footer: [plain(NO_PREVIOUS_MONTHS)],
     };
   }
   const sameDayCents = accumulatedAt(previousSeries.accumulatedCents, throughDay);
@@ -88,15 +89,19 @@ export function toMonthlyTotals(
         ],
   );
   const totals = months.map((month) => month.spent.cents ?? 0);
-  const averageCents = averageOf(totals.slice(0, -1));
+  const closed = sinceFirstMovement(monthly.months.slice(0, -1));
+  const averageCents = averageOf(
+    closed.map(({ spentCents }) => roundToWholeUnits(spentCents ?? 0)),
+  );
   const projectedCents = months.length === 0 || isClosed ? null : project(totals.at(-1)!, current);
   const currentName = monthName(current.month);
-  const closed = months.slice(0, -1);
   return {
     months,
     average: averageCents === null ? null : wholeMoneyValue(averageCents),
     averageLabel:
-      closed.length > 0 ? `Média de ${closed[0]!.label} a ${closed.at(-1)!.label}` : "Média",
+      closed.length > 0
+        ? `Média de ${shortMonthName(closed[0]!.month)} a ${shortMonthName(closed.at(-1)!.month)}`
+        : "Média",
     projected: projectedCents === null ? null : wholeMoneyValue(projectedCents),
     projectedLabel: `Previsão de ${currentName}`,
     description:
@@ -114,8 +119,12 @@ export function toMonthlyTotals(
   };
 }
 
-/** Gasto médio por dia da semana nos meses fechados (dia sem gasto conta como zero). */
-export function toWeekdayAverages(months: readonly SpendingDailyResponse[]): WeekdayAverages {
+/**
+ * Gasto médio por dia da semana nos meses fechados: dia sem gasto conta como zero; mês inteiro sem
+ * movimento é de antes do histórico e fica de fora.
+ */
+export function toWeekdayAverages(closedMonths: readonly SpendingDailyResponse[]): WeekdayAverages {
+  const months = closedMonths.filter(hasMovement);
   const totals = WEEKDAYS.map(() => ({ spentCents: 0, dayCount: 0 }));
   for (const { month, days } of months) {
     for (const { day, spentCents } of days) {
@@ -137,8 +146,12 @@ export function toWeekdayAverages(months: readonly SpendingDailyResponse[]): Wee
     description: `Gasto médio por dia da semana: ${WEEKDAYS.map(
       ({ longName }, index) => `${longName} ${wholeMoneyLabel(averages[index]!)}`,
     ).join(", ")}.`,
-    footer: months.length === 0 ? [plain(CURRENT_MONTH_ONLY)] : describeTopWeekdays(averages),
+    footer: months.length === 0 ? [plain(NO_PREVIOUS_MONTHS)] : describeTopWeekdays(averages),
   };
+}
+
+function hasMovement({ days }: SpendingDailyResponse): boolean {
+  return days.some(({ incomeCents, spentCents }) => incomeCents !== 0 || spentCents !== 0);
 }
 
 function toPaceSeries({ month, days }: SpendingDailyResponse) {

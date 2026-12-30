@@ -1,5 +1,7 @@
 import { RETIREMENT_DEFAULTS, SPENDING_CUT_DEFAULTS } from "@/config/simulations.config";
 import {
+  EMPTY_LABEL,
+  countLabel,
   emphasizedText,
   monthName,
   plainText,
@@ -198,7 +200,7 @@ function toGoalEffects({ context, plan }: CutView): RowsSection {
     subtitle: "Se a economia for para cada uma",
     rows: [
       toRetirementEffect(context, savingsCents),
-      toMainGoalEffect(context, savingsCents),
+      ...toMainGoalEffect(context, savingsCents),
       ...toReserveEffect(context, savingsCents),
     ],
     tip: null,
@@ -221,16 +223,19 @@ function toRetirementEffect(context: SimulatorContext, savingsCents: number) {
   };
 }
 
-function toMainGoalEffect(context: SimulatorContext, savingsCents: number) {
+function toMainGoalEffect(context: SimulatorContext, savingsCents: number): RowsSection["rows"] {
+  if (!context.mainGoal) return [];
   const { name, ...premises } = defaultGoalPremises(context);
   const plan = planGoal({ ...premises, rate: defaultGoalRate() }, savingsCents);
   const withCut = plan.alternatives.find((alternative) => alternative.kind === "with_cut");
-  return {
-    title: name,
-    detail: `somando ${wholeMoneyLabel(savingsCents)} ao plano de ${wholeMoneyLabel(plan.depositCents)}`,
-    value: withCut?.months == null ? "—" : `${withCut.months} meses`,
-    tone: "positive" as const,
-  };
+  return [
+    {
+      title: name,
+      detail: `somando ${wholeMoneyLabel(savingsCents)} ao plano de ${wholeMoneyLabel(plan.depositCents)}`,
+      value: monthsLabel(withCut?.months ?? null),
+      tone: "positive",
+    },
+  ];
 }
 
 function toReserveEffect({ reserve }: SimulatorContext, savingsCents: number): RowsSection["rows"] {
@@ -240,10 +245,14 @@ function toReserveEffect({ reserve }: SimulatorContext, savingsCents: number): R
     {
       title: reserve.name,
       detail: `faltam ${wholeMoneyLabel(missingCents)} para completar`,
-      value: savingsCents > 0 ? `${Math.round(missingCents / savingsCents)} meses` : "—",
+      value: monthsLabel(savingsCents > 0 ? Math.ceil(missingCents / savingsCents) : null),
       tone: "info",
     },
   ];
+}
+
+function monthsLabel(months: number | null): string {
+  return months === null ? EMPTY_LABEL : countLabel(months, "mês", "meses");
 }
 
 function toOtherCuts({ context, source }: CutView): RowsSection {

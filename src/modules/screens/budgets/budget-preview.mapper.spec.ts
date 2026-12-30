@@ -8,6 +8,8 @@ const plain = <T>(value: T): T => JSON.parse(JSON.stringify(value).replaceAll("\
 const month = (key: string, spentCents: number) =>
   ({
     month: key,
+    incomeCents: 500_000,
+    spentCents,
     categories: [{ categoryId: "food", spentCents, count: 2 }],
   }) as unknown as SpendingSummaryResponse;
 
@@ -39,6 +41,17 @@ describe("toBudgetPreviewScreen", () => {
       overLimit: { value: "1 de 4" },
     });
     expect(screen.history.months.at(-1)).toMatchObject({ label: "nov*", isCurrent: true });
+  });
+
+  it("os meses antes do primeiro movimento não entram na média", () => {
+    const beforeHistory = { ...month("2026-09", 0), incomeCents: 0 };
+    const screen = plain(
+      toBudgetPreviewScreen(
+        { category, limitCents: null, months: [beforeHistory, ...months.slice(2)] },
+        now,
+      ),
+    );
+    expect(screen.averageHint).toBe("Sua média no último mês: R$ 900");
   });
 
   it("sem valor digitado, só o histórico", () => {

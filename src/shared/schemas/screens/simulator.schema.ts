@@ -159,6 +159,7 @@ const goalDraftSchema = z
     targetCents: z.number().int(),
     targetDate: z.iso.date(),
     currentAmountCents: z.number().int(),
+    note: z.string().nullable().describe("Por que o alvo difere do valor visto na simulação"),
   })
   .describe("Para preencher a meta nova");
 

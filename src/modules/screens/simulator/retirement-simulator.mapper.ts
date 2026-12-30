@@ -10,6 +10,7 @@ import {
   wholeMoneyValue,
   withSign,
 } from "@/shared/format";
+import { goalTargetFromSimulation } from "@/shared/simulations";
 import type {
   RetirementSimulatorQuery,
   RetirementSimulatorResponse,
@@ -28,6 +29,7 @@ import {
 import type { SimulatorContext } from "./simulator-context";
 import {
   lastMonthLabel,
+  longMonthYearLabel,
   perMonthLabel,
   planMonth,
   realReturnHint,
@@ -94,7 +96,7 @@ export function toRetirementSimulator(
       title: "Marcos do caminho",
       subtitle: "Quando o patrimônio chega em cada etapa",
       items: plan.milestones.map((step) => ({
-        when: step.month === null ? "—" : String(startYear + Math.ceil(step.month / 12)),
+        when: step.month === null ? "—" : planMonth(context, step.month).slice(0, 4),
         title: compactMoneyLabel(step.cents, 0),
         note: step.note ?? `meta: renda de ${incomeLabel}/mês`,
         isDone: false,
@@ -115,8 +117,7 @@ export function toRetirementSimulator(
     },
     goalDraft: {
       name: "Aposentadoria",
-      targetCents: plan.goalCents,
-      targetDate: planMonth(context, premises.years * 12),
+      ...toGoalTarget(view),
       currentAmountCents: premises.initialCents,
     },
     questions: [
@@ -124,6 +125,29 @@ export function toRetirementSimulator(
       "Vale incluir previdência privada?",
       "Qual carteira combina com essa meta?",
     ],
+  };
+}
+
+/**
+ * O patrimônio da simulação está em reais de hoje; a meta guarda o valor na data dela, já
+ * corrigido pela inflação.
+ */
+function toGoalTarget({ context, premises, plan }: RetirementView) {
+  const months = premises.years * 12;
+  const { annualInflationPct } = context;
+  const targetDate = planMonth(context, months);
+  if (annualInflationPct === null) return { targetDate, targetCents: plan.goalCents, note: null };
+  const { targetNominalCents } = goalTargetFromSimulation({
+    targetTodayCents: plan.goalCents,
+    annualInflationPct,
+    months,
+  });
+  return {
+    targetDate,
+    targetCents: targetNominalCents,
+    note:
+      `São ${wholeMoneyLabel(plan.goalCents)} em valores de hoje, corrigidos pela inflação até ` +
+      `${longMonthYearLabel(targetDate)}.`,
   };
 }
 

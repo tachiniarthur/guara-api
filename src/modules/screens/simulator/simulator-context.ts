@@ -1,5 +1,6 @@
 import { REAL_RETURN_BY_PROFILE } from "@/config/simulations.config";
 import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { sinceFirstMovement } from "@/shared/spending";
 import type {
   BelongingListResponse,
   CurrentInvestorProfileResponse,
@@ -31,7 +32,10 @@ export interface SimulatorContext {
   /** Média do que sobrou nos últimos meses fechados; negativa se faltou. */
   averageSurplusCents: number | null;
   investedCents: number;
+  /** Valor dos imóveis menos o que falta pagar deles. */
   propertiesCents: number;
+  /** Inflação ao ano em uso; `null` enquanto a taxa não foi salva. */
+  annualInflationPct: string | null;
   profileLabel: string;
   realReturnPct: number;
   /** Metas ainda não atingidas. */
@@ -52,15 +56,14 @@ export interface SimulatorSources {
   investorProfile: CurrentInvestorProfileResponse["profile"];
   belongings: BelongingListResponse["data"];
   goals: Goal[];
+  annualInflationPct: string | null;
 }
 
 /** Junta os números da pessoa que as três simulações usam. */
 export function toSimulatorContext(sources: SimulatorSources, now: Date): SimulatorContext {
   const { suggestions, investorProfile } = sources;
   // O mês atual ainda está correndo: não conta como mês fechado.
-  const closedMonths = sources.monthly.months
-    .slice(0, -1)
-    .filter((row) => row.incomeCents !== null);
+  const closedMonths = sinceFirstMovement(sources.monthly.months.slice(0, -1));
   const lastClosed = closedMonths.at(-1);
   const openGoals = sources.goals.filter((goal) => !goal.progress.achieved);
   const reserve = openGoals.find((goal) => /reserva/i.test(goal.name)) ?? null;
@@ -73,7 +76,8 @@ export function toSimulatorContext(sources: SimulatorSources, now: Date): Simula
     investedCents: sources.investedCents,
     propertiesCents: sources.belongings
       .filter((belonging) => belonging.kind === "real_estate")
-      .reduce((total, belonging) => total + (belonging.valueCents ?? 0), 0),
+      .reduce((total, belonging) => total + (belonging.netCents ?? 0), 0),
+    annualInflationPct: sources.annualInflationPct,
     profileLabel: investorProfile?.label ?? "não definido",
     realReturnPct: REAL_RETURN_BY_PROFILE[investorProfile?.profile ?? "moderate"],
     openGoals,

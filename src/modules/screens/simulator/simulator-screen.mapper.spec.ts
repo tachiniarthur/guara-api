@@ -72,10 +72,11 @@ const sources: SimulatorSources = {
     label: "Moderado",
   } as SimulatorSources["investorProfile"],
   belongings: [
-    { kind: "real_estate", valueCents: 69_850_000 },
-    { kind: "vehicle", valueCents: 8_000_000 },
+    { kind: "real_estate", valueCents: 89_850_000, netCents: 69_850_000 },
+    { kind: "vehicle", valueCents: 8_000_000, netCents: 8_000_000 },
   ] as SimulatorSources["belongings"],
   goals: [done, reserve, trip],
+  annualInflationPct: "4",
 };
 const context = toSimulatorContext(sources, now);
 const emptyContext = toSimulatorContext(
@@ -87,6 +88,7 @@ const emptyContext = toSimulatorContext(
     investorProfile: null,
     belongings: [],
     goals: [],
+    annualInflationPct: null,
   },
   now,
 );
@@ -144,7 +146,27 @@ describe("toRetirementSimulator", () => {
       ["Diferença", "R$ 3.352/mês", "negative"],
     ]);
     expect(screen.result.chart?.points).toHaveLength(26);
-    expect(screen.goalDraft).toMatchObject({ targetCents: 300_000_000, targetDate: "2051-10-01" });
+    // Os R$ 3 milhões de hoje, corrigidos por 4% ao ano durante 25 anos.
+    expect(screen.goalDraft).toMatchObject({ targetCents: 799_750_899, targetDate: "2051-10-01" });
+    expect(plain(screen.goalDraft.note ?? "")).toBe(
+      "São R$ 3.000.000 em valores de hoje, corrigidos pela inflação até outubro de 2051.",
+    );
+  });
+
+  it("sem a inflação salva, a meta parte do valor de hoje", () => {
+    const { goalDraft } = retirementOf({}, { ...context, annualInflationPct: null });
+    expect(goalDraft).toMatchObject({ targetCents: 300_000_000, note: null });
+  });
+
+  it("os meses antes do primeiro movimento não puxam a sobra média para baixo", () => {
+    const empty = { spentCents: 0, incomeCents: 0, balanceCents: 0 };
+    const months = [
+      { month: "2026-05", ...empty },
+      { month: "2026-06", ...empty },
+      ...sources.monthly.months,
+    ];
+    const withEmptyMonths = { ...sources, monthly: { hasAccounts: true, months } };
+    expect(toSimulatorContext(withEmptyMonths, now).averageSurplusCents).toBe(228_753);
   });
 
   it("recalcula com as premissas pedidas e soma os imóveis quando entram", () => {
@@ -242,6 +264,18 @@ describe("toSpendingCutSimulator", () => {
     });
     expect(textOf(screen.controls.sourceTip)).toBe("A assinatura Netflix custa R$ 45 por mês.");
     expect(plain(screen.howItWorks.items[1]?.title ?? "")).toBe("R$ 45 para Reserva de emergência");
+  });
+
+  it("efeito nas metas: prazo sempre para cima e só metas que existem", () => {
+    const query = { sourceId: "s1", percent: 100 };
+    const effects = toSpendingCutSimulator(context, query).goalEffects.rows;
+    // Faltam R$ 14.108 a R$ 45 por mês: 313,5 meses.
+    expect(effects.find(({ title }) => title === "Reserva de emergência")?.value).toBe("314 meses");
+    const withoutGoals = toSpendingCutSimulator(
+      { ...context, mainGoal: null, reserve: null },
+      query,
+    );
+    expect(withoutGoals.goalEffects.rows.map(({ title }) => title)).toEqual(["Aposentadoria"]);
   });
 
   it("sem histórico, explica em vez de inventar valores", () => {
