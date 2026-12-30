@@ -38,6 +38,7 @@ import {
   InvestmentsRepository,
   NO_PROVIDER_DETAILS,
   type MovementRow,
+  type SnapshotRow,
   type PositionRow,
 } from "./investments.repository";
 import { type LoadedPortfolio, PortfolioLoader } from "./portfolio-loader.service";
@@ -195,7 +196,7 @@ export class InvestmentsService {
 
   private async summarize(
     userId: string,
-    { valuation }: LoadedPortfolio,
+    { rows, valuation }: LoadedPortfolio,
     today: string,
   ): Promise<InvestmentSummaryResponse> {
     const year = Number(today.slice(0, 4));
@@ -221,14 +222,12 @@ export class InvestmentsService {
         };
       },
     );
-    // Dinheiro que entrou ou saiu não é ganho nem perda da carteira.
-    const flowsCents = toCashFlows(sinceBaseline).reduce((sum, flow) => sum + flow.amountCents, 0);
     return {
       investedCents: valuation.valueCents,
       costCents: valuation.costCents,
       gainCents: valuation.gainCents,
       returnPct: valuation.returnPct,
-      monthChangeCents: baseline && valuation.valueCents - baseline.investedValueCents - flowsCents,
+      monthChangeCents: baseline && changeSince(baseline, { rows, valuation }, sinceBaseline),
       unvaluedPositions: valuation.unvaluedPositions,
       year,
       contributionsYearCents: movements.contributionCents,
@@ -390,6 +389,29 @@ function classValues(valuation: PortfolioValuation): Record<AssetClass, number> 
   return Object.fromEntries(
     ASSET_CLASSES.map((c) => [c, valuation.byClass.find((b) => b.assetClass === c)!.valueCents]),
   ) as Record<AssetClass, number>;
+}
+
+/**
+ * Ganho ou perda desde a foto. Não conta o dinheiro que entrou ou saiu nem as posições
+ * cadastradas depois dela, que a foto não tem.
+ */
+function changeSince(
+  baseline: SnapshotRow,
+  { rows, valuation }: Pick<LoadedPortfolio, "rows" | "valuation">,
+  movements: MovementRow[],
+): number {
+  const addedIds = new Set(
+    rows
+      .filter((row) => dayKeyInSaoPaulo(row.createdAt) > baseline.snapshotDate)
+      .map((row) => row.id),
+  );
+  const valueCents = valuation.positions
+    .filter((position) => !addedIds.has(position.id))
+    .reduce((sum, position) => sum + (position.valueCents ?? 0), 0);
+  const flowsCents = toCashFlows(
+    movements.filter(({ positionId }) => !addedIds.has(positionId)),
+  ).reduce((sum, flow) => sum + flow.amountCents, 0);
+  return valueCents - baseline.investedValueCents - flowsCents;
 }
 
 /** Entradas e saídas de dinheiro da carteira (imposto e portabilidade não são fluxo). */

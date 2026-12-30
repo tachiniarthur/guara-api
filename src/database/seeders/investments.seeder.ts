@@ -11,6 +11,9 @@ const { investmentMovements, investmentPositions, portfolioSnapshots } = schema;
 export const InvestmentsSeeder: Seeder = {
   name: "InvestmentsSeeder",
   async run({ db, userId, today, data: { portfolio }, log }) {
+    // As posições existem desde a primeira foto; só as cadastradas depois não contam na variação.
+    const firstDay = portfolio.snapshots[0]?.snapshotDate ?? today;
+    const createdAt = new Date(`${firstDay}T12:00:00Z`);
     for (const position of portfolio.positions) {
       const [row] = await db
         .insert(investmentPositions)
@@ -33,6 +36,7 @@ export const InvestmentsSeeder: Seeder = {
           maturesOn: position.maturesOn,
           purchasedOn: position.purchasedOn,
           source: "manual",
+          createdAt,
         })
         .returning({ id: investmentPositions.id });
       await db.insert(investmentMovements).values(

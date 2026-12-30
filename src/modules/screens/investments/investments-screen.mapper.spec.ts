@@ -130,7 +130,7 @@ describe("carteira no mundo", () => {
       [null, "Sem país definido", 10],
     ]);
     expect(countries[2]?.detail).toBe("1 posição: cripto");
-    expect(abroadPct).toBe(40);
+    expect(abroadPct).toBe(30);
   });
 });
 

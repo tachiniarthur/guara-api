@@ -36,8 +36,11 @@ export function toExposure(positions: readonly Position[]): Exposure {
       };
     })
     .toSorted((a, b) => b.sharePct - a.sharePct);
-  const homeShare = countries.find(({ code }) => code === HOME_COUNTRY)?.sharePct ?? 0;
-  return { countries, abroadPct: investedCents === 0 ? null : 100 - homeShare };
+  const abroad = positions.filter((position) => {
+    const country = countryOf(position);
+    return country !== null && country !== HOME_COUNTRY;
+  });
+  return { countries, abroadPct: investedCents === 0 ? null : shareOf(sumValues(abroad)) };
 }
 
 /** Cripto não é de país nenhum; o que veio sem país é tratado como do Brasil. */

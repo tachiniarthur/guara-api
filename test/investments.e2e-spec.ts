@@ -504,6 +504,10 @@ describe("investimentos e bens (e2e)", () => {
     await api.get("/v1/investments/evolution?period=2y").expect(422);
 
     // Variação do mês: contra a última foto do mês anterior; a de março é antiga demais.
+    await users.sql`
+      update public.investment_positions set created_at = '2026-02-01T12:00:00Z'
+      where user_id = ${userId}
+    `;
     const withoutBaseline = await api.get("/v1/investments/summary").expect(200);
     expect(withoutBaseline.body.monthChangeCents).toBeNull();
     await users.sql`
@@ -515,6 +519,10 @@ describe("investimentos e bens (e2e)", () => {
     const withBaseline = await api.get("/v1/investments/summary").expect(200);
     // 1.150.000 de hoje menos 1.000.000 da foto e os 50.000 do aporte, que não são ganho.
     expect(withBaseline.body.monthChangeCents).toBe(100_000);
+    // Cadastrar depois da foto algo que a pessoa já tinha também não é ganho do mês.
+    await api.post("/v1/investments/positions", { ...cdb, name: "CDB antigo" }).expect(201);
+    const withOldAsset = await api.get("/v1/investments/summary").expect(200);
+    expect(withOldAsset.body.monthChangeCents).toBe(100_000);
 
     const fresh = await as(await users.create());
     expect((await fresh.get("/v1/investments/evolution").expect(200)).body).toEqual({
