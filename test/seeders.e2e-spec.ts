@@ -3,15 +3,21 @@ import { Test } from "@nestjs/testing";
 import type { App } from "supertest/types";
 import { createAuthUser, deleteAuthUser, findAuthUserId } from "@/database/seeders/auth-users";
 import { BankingSeeder } from "@/database/seeders/banking.seeder";
+import { createRandom } from "@/database/seeders/data/random";
+import { generateDemoPortfolio } from "@/database/seeders/data/portfolio";
 import { findPersona } from "@/database/seeders/data/personas";
 import { runSeeders } from "@/database/seeders/run-seeders";
 import { SeedModule } from "@/database/seeders/seed.module";
 import { ServiceDatabase } from "@/infra/database";
 import { HTTP_FETCH } from "@/integrations";
+import { snapshotCatalog } from "./utils/catalog";
 import { fixtureFetch } from "./utils/fixture-fetch";
 import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
-const SEEDED_SYMBOLS = ["PETR4", "ITUB4", "VALE3", "BOVA11", "HGLG11", "MXRF11"];
+/** Todos os ativos que o `AssetCatalogSeeder` grava no catálogo global. */
+const SEEDED_SYMBOLS = generateDemoPortfolio("2026-11-06", createRandom(1)).catalog.map(
+  (entry) => entry.symbol,
+);
 
 describe("seeders (pnpm db:seed) (e2e)", () => {
   const users = createUserFactory();
@@ -19,15 +25,11 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
   let app: INestApplication<App>;
   let auth: TestAuth;
   let savedRates: Record<string, unknown>[] = [];
-  let existingSymbols: string[] = [];
+  let catalog: Awaited<ReturnType<typeof snapshotCatalog>>;
 
   beforeAll(async () => {
     savedRates = await users.sql`select * from public.reference_rates`;
-    existingSymbols = (
-      await users.sql<{ symbol: string }[]>`
-        select symbol from public.asset_catalog where symbol in ${users.sql(SEEDED_SYMBOLS)}
-      `
-    ).map((row) => row.symbol);
+    catalog = await snapshotCatalog(users.sql, SEEDED_SYMBOLS);
     const moduleRef = await Test.createTestingModule({ imports: [SeedModule] })
       .overrideProvider(HTTP_FETCH)
       .useValue(fixtureFetch().fetchFn)
@@ -43,10 +45,7 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
     for (const row of savedRates) {
       await users.sql`insert into public.reference_rates ${users.sql(row)}`;
     }
-    const created = SEEDED_SYMBOLS.filter((symbol) => !existingSymbols.includes(symbol));
-    if (created.length > 0) {
-      await users.sql`delete from public.asset_catalog where symbol in ${users.sql(created)}`;
-    }
+    await catalog?.restore();
     await users.cleanup();
   });
 
@@ -102,9 +101,15 @@ describe("seeders (pnpm db:seed) (e2e)", () => {
     const userId = await users.create();
     await runSeeders(seedApp, { userId, seed: 7 });
     const first = await counts(userId);
+    const noticesOf = async () =>
+      (await (await as(userId))("/v1/notifications?limit=50")).body.data as { type: string }[];
+    const notices = await noticesOf();
+    expect(notices.some((notice) => notice.type.startsWith("budget"))).toBe(true);
     await expect(runSeeders(seedApp, { userId, seed: 7 })).rejects.toThrow("--fresh");
     await runSeeders(seedApp, { userId, seed: 7, fresh: true });
     expect(await counts(userId)).toEqual(first);
+    // Os avisos dos lançamentos e tetos apagados saem junto.
+    expect(await noticesOf()).toHaveLength(notices.length);
   });
 
   it("personas: o plano e os perfis moldam os dados (Básico vê 3 meses, sem metas criadas)", async () => {

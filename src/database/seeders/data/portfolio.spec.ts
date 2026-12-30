@@ -58,6 +58,16 @@ describe("dados dos seeders (sorteados)", () => {
     },
   );
 
+  it("as fotos do patrimônio saem do custo de hoje: o que foi vendido não conta mais", () => {
+    for (let seed = 1; seed <= 20; seed += 1) {
+      const data = generateDemoPortfolio(today, createRandom(seed));
+      const cost = data.positions.reduce((sum, position) => sum + position.costCents, 0);
+      // O preço médio é arredondado: a diferença é de centavos por cota.
+      const shares = data.positions.reduce((sum, position) => sum + Number(position.quantity), 0);
+      expect(Math.abs(data.snapshots.at(-1)!.costCents - cost)).toBeLessThanOrEqual(shares);
+    }
+  });
+
   it.each([1, 2, 3, 4, 5])("bancos (semente %i): 12 meses, saldos e faturas coerentes", (seed) => {
     const { banks, transactions, balances, bills, recentFrom } = generateBanking(
       today,

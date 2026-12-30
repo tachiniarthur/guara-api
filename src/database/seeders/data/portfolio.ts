@@ -512,6 +512,16 @@ function belongingsFor(random: Random, today: string, profile: PortfolioProfile)
   return out;
 }
 
+/** Quanto da posição ainda é da pessoa nesse dia: 1 até o resgate, menos o que vendeu depois. */
+function keptShare({ movements }: DemoPosition, day: string): number {
+  const quantityOf = (kind: DemoMovement["kind"]) =>
+    movements
+      .filter((movement) => movement.kind === kind && movement.occurredOn <= day)
+      .reduce((sum, movement) => sum + Number(movement.quantity ?? 0), 0);
+  const sold = quantityOf("redemption");
+  return sold === 0 ? 1 : 1 - sold / quantityOf("contribution");
+}
+
 interface SnapshotInput {
   random: Random;
   today: string;
@@ -536,6 +546,7 @@ function snapshotsFor({
     let invested = 0;
     let cost = 0;
     for (const position of positions) {
+      const kept = keptShare(position, day);
       const ratio = position.manualValueCents / Math.max(position.costCents, 1);
       for (const movement of position.movements) {
         if (movement.kind !== "contribution" || movement.occurredOn > day) continue;
@@ -543,8 +554,8 @@ function snapshotsFor({
         const span = Math.max(daysBetween(movement.occurredOn, today), 1);
         const drift = 1 + (ratio - 1) * (held / span);
         const noise = position.symbol ? 1 + (random.next() - 0.5) * 0.04 : 1;
-        invested += Math.round(movement.amountCents * drift * noise);
-        cost += movement.amountCents;
+        invested += Math.round(movement.amountCents * kept * drift * noise);
+        cost += Math.round(movement.amountCents * kept);
       }
     }
     // O financiamento cai um pouco a cada mês até o saldo de hoje.

@@ -39,7 +39,7 @@ export const InvestmentsSeeder: Seeder = {
         position.movements.map((movement) => ({
           userId,
           positionId: row!.id,
-          kind: "contribution",
+          kind: movement.kind,
           amountCents: movement.amountCents,
           quantity: movement.quantity,
           occurredOn: movement.occurredOn,
