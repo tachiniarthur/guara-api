@@ -26,6 +26,7 @@ const subscription = (changes: Partial<Subscription>): Subscription =>
     monthlyAmountCents: changes.amountCents ?? 4_490,
     lastChargeOn: "2026-11-08",
     nextChargeOn: "2026-12-08",
+    chargeDay: changes.nextChargeOn ? Number(changes.nextChargeOn.slice(8)) : 8,
     priceIncrease: null,
     status: "active",
     source: "detected",
@@ -142,6 +143,12 @@ describe("toSubscriptionCalendarScreen", () => {
     });
   });
 
+  it("a do dia 31 volta ao dia 31 depois de um mês curto", () => {
+    const gym = subscription({ nextChargeOn: "2027-02-28", chargeDay: 31 });
+    const { months: withGym } = toSubscriptionCalendarScreen(listOf(gym), now);
+    expect(withGym.slice(3, 6).map(({ days }) => days[0]?.day)).toEqual([28, 31, 30]);
+  });
+
   it("só diz já cobrada quando a cobrança do mês apareceu", () => {
     const late = subscription({ id: "s4", lastChargeOn: "2026-10-05", nextChargeOn: "2026-11-05" });
     const { months: withLate } = toSubscriptionCalendarScreen(
@@ -205,6 +212,16 @@ describe("toSubscriptionDetailScreen", () => {
       tip: "Esta é sua única assinatura: R$ 44,90 por mês. Quer ver quanto sobraria cortando?",
     });
     expect(detail.cancelSteps[2]).toBe("Cancele antes de 08/12 para não pagar a próxima cobrança.");
+  });
+
+  it("a parada não tem próxima cobrança nem previsão", () => {
+    const stopped = subscription({ status: "stopped", nextChargeOn: "2026-10-08" });
+    const screen = plain(
+      toSubscriptionDetailScreen({ ...detailSources, subscription: stopped }, now),
+    );
+    expect(screen).toMatchObject({ scheduleLabel: null, nextChargeLabel: "—" });
+    expect(screen.history.forecastNote).toBeNull();
+    expect(screen.cancelSteps[2]).toBe("Cancele antes da próxima cobrança.");
   });
 
   it("anual sem cobrança no mês que vem não tem previsão", () => {

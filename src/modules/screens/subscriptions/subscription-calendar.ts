@@ -36,7 +36,8 @@ export function chargesInMonth(
       const isInMonth =
         subscription.period === "monthly" || reference.slice(5, 7) === month.slice(5, 7);
       if (!isInMonth) return [];
-      return [{ subscription, day: Math.min(Number(reference.slice(8)), dayCount) }];
+      const chargeDay = subscription.chargeDay ?? Number(reference.slice(8));
+      return [{ subscription, day: Math.min(chargeDay, dayCount) }];
     })
     .sort((a, b) => a.day - b.day);
 }

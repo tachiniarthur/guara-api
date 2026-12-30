@@ -29,6 +29,11 @@ export const subscriptionSchema = z.object({
   monthlyAmountCents: signedCentsSchema.describe("Por mês: anual dividida por 12"),
   lastChargeOn: z.iso.date().nullable(),
   nextChargeOn: z.iso.date().nullable().describe("Estimada: última cobrança + período"),
+  chargeDay: z
+    .number()
+    .int()
+    .nullable()
+    .describe("Dia do mês em que cobra; mês mais curto cobra no último dia"),
   priceIncrease: z
     .object({
       previousAmountCents: signedCentsSchema,

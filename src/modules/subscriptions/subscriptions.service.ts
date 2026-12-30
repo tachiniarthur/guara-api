@@ -3,7 +3,10 @@ import { AppException } from "@/common/errors";
 import { PlanLimitsService } from "@/common/plans";
 import { Database, type DbExecutor } from "@/infra/database";
 import { CategoriesService } from "@/modules/categories/categories.service";
-import { TransactionsService } from "@/modules/transactions/transactions.service";
+import {
+  type TransactionItem,
+  TransactionsService,
+} from "@/modules/transactions/transactions.service";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { dec, toPercentString } from "@/shared/finance";
 import { normalizeText } from "@/shared/categories";
@@ -27,6 +30,9 @@ export interface SubscriptionWithCharges {
   chargesFrom: string;
   charges: Array<{ occurredOn: string; amountCents: number }>;
 }
+
+/** Até quantas vezes o valor de uma cobrança pode diferir do valor da assinatura. */
+const MAX_PRICE_RATIO = 2;
 
 const duplicate = () => AppException.conflict("Você já tem uma assinatura com esse nome.");
 const notFound = () => AppException.notFound("Não encontramos essa assinatura.");
@@ -60,6 +66,30 @@ function nextChargeOn(row: SubscriptionRow, today: string): string | null {
   return upcomingChargeOn(row.nextChargeOn, row.period as Subscription["period"], today);
 }
 
+/**
+ * Dia do mês em que a assinatura cobra. A previsão de um mês curto já vem encurtada (31 vira 28):
+ * vale o maior dia conhecido.
+ */
+function chargeDay({ nextChargeOn: next, lastChargeOn: last }: SubscriptionRow): number | null {
+  const days = [next, last].flatMap((day) => (day === null ? [] : [Number(day.slice(8))]));
+  return days.length === 0 ? null : Math.max(...days);
+}
+
+/** O nome aparece como palavra inteira ("Max" não é "Maxi") e o valor é da mesma ordem. */
+function isLikelyCharge(
+  item: Pick<TransactionItem, "merchantKey" | "description" | "amountCents">,
+  { merchantKey, lastAmountCents }: SubscriptionRow,
+): boolean {
+  const hasName = [item.merchantKey ?? "", normalizeText(item.description)].some((text) =>
+    ` ${text} `.includes(` ${merchantKey} `),
+  );
+  return (
+    hasName &&
+    item.amountCents * MAX_PRICE_RATIO >= lastAmountCents &&
+    item.amountCents <= lastAmountCents * MAX_PRICE_RATIO
+  );
+}
+
 /** Da próxima cobrança para a mais distante; sem data prevista, no fim. */
 function byNextCharge(a: Subscription, b: Subscription): number {
   if (a.nextChargeOn === b.nextChargeOn) return 0;
@@ -84,6 +114,7 @@ function toSubscription(row: SubscriptionRow, today: string): Subscription {
     ),
     lastChargeOn: row.lastChargeOn,
     nextChargeOn: nextChargeOn(row, today),
+    chargeDay: chargeDay(row),
     priceIncrease:
       row.previousAmountCents !== null && row.priceChangedOn !== null
         ? {
@@ -143,7 +174,7 @@ export class SubscriptionsService {
   /**
    * Uma assinatura (ativa ou parada) e as cobranças dela desde `from`, da mais recente à mais
    * antiga, dentro do histórico que o plano mostra. A detectada é achada pelo estabelecimento; a
-   * cadastrada à mão, pelo nome.
+   * cadastrada à mão, pelo nome e por um valor parecido.
    */
   async getWithCharges(
     userId: string,
@@ -156,12 +187,14 @@ export class SubscriptionsService {
     return this.database.withUser(userId, async (tx) => {
       const row = await this.repository.find(tx, userId, id);
       if (!row || row.status === "ignored") throw notFound();
-      const charges = await this.transactions.listAll(tx, userId, {
+      const isManual = row.source === "manual";
+      const found = await this.transactions.listAll(tx, userId, {
         from: chargesFrom,
         accountIds: row.accountId ? [row.accountId] : undefined,
         directions: ["debit"],
-        ...(row.source === "manual" ? { search: row.name } : { merchantKeys: [row.merchantKey] }),
+        ...(isManual ? { search: row.name } : { merchantKeys: [row.merchantKey] }),
       });
+      const charges = isManual ? found.filter((item) => isLikelyCharge(item, row)) : found;
       return {
         subscription: toSubscription(row, dayKeyInSaoPaulo(now)),
         chargesFrom,

@@ -43,7 +43,9 @@ export function toSubscriptionDetailScreen(
   now: Date,
 ): SubscriptionDetailScreenResponse {
   const { subscription, active } = sources;
-  const { id, name, period, status, amountCents, monthlyAmountCents, nextChargeOn } = subscription;
+  const { id, name, period, status, amountCents, monthlyAmountCents } = subscription;
+  // Parada não tem próxima cobrança.
+  const nextChargeOn = isActive(subscription) ? subscription.nextChargeOn : null;
   return {
     id,
     name,
@@ -72,10 +74,14 @@ export function toSubscriptionDetailScreen(
 /** "todo dia 8" na mensal; "todo ano em 8 de nov" na anual. */
 function scheduleLabel(subscription: Subscription): string | null {
   const reference = chargeReferenceDay(subscription);
-  if (reference === null) return null;
+  if (reference === null || !isActive(subscription)) return null;
   return subscription.period === "yearly"
     ? `todo ano em ${shortDayLabel(reference)}`
-    : `todo dia ${dayLabel(reference, "d")}`;
+    : `todo dia ${subscription.chargeDay ?? dayLabel(reference, "d")}`;
+}
+
+function isActive({ status }: Subscription): boolean {
+  return status === "active";
 }
 
 function toPriceIncrease(
@@ -100,7 +106,8 @@ function toHistory(
   now: Date,
 ): SubscriptionDetailScreenResponse["history"] {
   const nextMonth = addMonthsToDayKey(`${monthKeyInSaoPaulo(now)}-01`, 1).slice(0, 7);
-  const hasForecast = chargesInMonth([subscription], nextMonth).length > 0;
+  const hasForecast =
+    isActive(subscription) && chargesInMonth([subscription], nextMonth).length > 0;
   const past = months.map((month) => ({
     month,
     cents: charges

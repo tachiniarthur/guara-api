@@ -157,6 +157,44 @@ describe("assinaturas (e2e)", () => {
     expect(again.body).toMatchObject({ id: revista.id, status: "active", amountCents: 1_000 });
   });
 
+  it("manual: o histórico só traz cobranças com o nome inteiro e valor parecido", async () => {
+    const { userId, api } = await seededUser();
+    const today = new Date(Date.now() - 86_400_000).toISOString().slice(0, 10);
+    const charge = (description: string, amountCents: number) => users.sql`
+      insert into public.transactions
+        (user_id, account_id, provider_transaction_id, occurred_on, amount_cents, direction, kind,
+         description, merchant_name, merchant_key)
+      select ${userId}, id, ${description}, ${today}::date, ${amountCents}, 'debit', 'purchase',
+        ${description}, null, null
+      from public.bank_accounts where user_id = ${userId} limit 1
+    `;
+    await charge("PAG*Zumba 0912", 4_200);
+    await charge("Zumbalândia Festas", 4_000);
+    await charge("Loja Zumba Esportes", 31_000);
+    const zumba = await api
+      .post("/v1/subscriptions", { name: "Zumba", amountCents: 3_990, period: "monthly" })
+      .expect(201);
+    const detail = await api.get(`/v1/screens/subscriptions/${zumba.body.id}`).expect(200);
+    expect(
+      (detail.body.history.recentCharges as Array<{ amount: { cents: number } }>).map(
+        ({ amount }) => amount.cents,
+      ),
+    ).toEqual([4_200]);
+  });
+
+  it("manual: vence dia 31 e continua no dia 31 depois de avançar", async () => {
+    const api = await apiAs(app, auth, await users.create());
+    const created = await api
+      .post("/v1/subscriptions", {
+        name: "Aluguel do armário",
+        amountCents: 5_000,
+        period: "monthly",
+        nextChargeOn: "2026-01-31",
+      })
+      .expect(201);
+    expect(created.body.chargeDay).toBe(31);
+  });
+
   it("dois cadastros iguais ao mesmo tempo: um vale, o outro é 409", async () => {
     const api = await apiAs(app, auth, await users.create());
     const body = { name: "Academia", amountCents: 9_900, period: "monthly" };
