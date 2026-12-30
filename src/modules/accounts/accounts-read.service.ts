@@ -1,10 +1,7 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
 import { Database } from "@/infra/database";
-import {
-  type TransactionItem,
-  TransactionsService,
-} from "@/modules/transactions/transactions.service";
+import { TransactionsService } from "@/modules/transactions/transactions.service";
 import { addDaysToDayKey, addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type { AccountDetailResponse, AccountListResponse } from "@/shared/schemas";
 import { incomeEffect, spendingEffect } from "@/shared/spending";
@@ -48,19 +45,11 @@ export class AccountsReadService {
       );
       if (!balance) throw AppException.notFound("Não encontramos essa conta.");
       const recent = await this.transactions.list(tx, userId, { accountIds: [id], limit: RECENT });
-      const items: TransactionItem[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await this.transactions.list(tx, userId, {
-          accountIds: [id],
-          from: `${month}-01`,
-          to: addDaysToDayKey(addMonthsToDayKey(`${month}-01`, 1), -1),
-          cursor,
-          limit: 500,
-        });
-        items.push(...page.data);
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
+      const items = await this.transactions.listAll(tx, userId, {
+        accountIds: [id],
+        from: `${month}-01`,
+        to: addDaysToDayKey(addMonthsToDayKey(`${month}-01`, 1), -1),
+      });
       return {
         ...toAccount(balance),
         month,

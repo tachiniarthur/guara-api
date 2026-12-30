@@ -1,11 +1,10 @@
 import { Injectable } from "@nestjs/common";
 import { AppException } from "@/common/errors";
-import { Database, type DbExecutor } from "@/infra/database";
+import { Database } from "@/infra/database";
 import { AccountsService } from "@/modules/accounts/accounts.service";
 import { CategoriesService } from "@/modules/categories/categories.service";
 import {
   type TransactionItem,
-  type TransactionListFilter,
   TransactionsService,
 } from "@/modules/transactions/transactions.service";
 import { UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
@@ -116,9 +115,9 @@ export class InsightsService {
         };
       }
       const range = monthRange(target, today);
-      const items = await this.allItems(tx, userId, range);
+      const items = await this.transactions.listAll(tx, userId, range);
       const previousFrom = addMonthsToDayKey(range.from, -AVERAGE_MONTHS);
-      const previous = await this.allItems(tx, userId, {
+      const previous = await this.transactions.listAll(tx, userId, {
         from: previousFrom,
         to: addDaysToDayKey(range.from, -1),
       });
@@ -214,7 +213,7 @@ export class InsightsService {
         incomeCents: 0,
         spentCents: 0,
       }));
-      for (const item of await this.allItems(tx, userId, range)) {
+      for (const item of await this.transactions.listAll(tx, userId, range)) {
         const entry = days[Number(item.occurredOn.slice(8)) - 1];
         if (!entry) continue;
         entry.incomeCents += incomeEffect(item);
@@ -252,7 +251,7 @@ export class InsightsService {
           transactions: { data: [], nextCursor: null },
         };
       }
-      const all = await this.allItems(tx, userId, { ...range, categoryIds });
+      const all = await this.transactions.listAll(tx, userId, { ...range, categoryIds });
       const page = await this.transactions.list(tx, userId, {
         ...range,
         categoryIds,
@@ -327,21 +326,5 @@ export class InsightsService {
       throw AppException.validation(message, [{ path: "month", code: "custom", message }]);
     }
     return target;
-  }
-
-  /** Todos os lançamentos do filtro (páginas de 500). */
-  private async allItems(
-    tx: DbExecutor,
-    userId: string,
-    filter: Omit<TransactionListFilter, "cursor" | "limit">,
-  ): Promise<TransactionItem[]> {
-    const items: TransactionItem[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await this.transactions.list(tx, userId, { ...filter, cursor, limit: 500 });
-      items.push(...page.data);
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor);
-    return items;
   }
 }

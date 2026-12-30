@@ -18,6 +18,7 @@ import { SubscriptionsDetector } from "@/modules/subscriptions/subscriptions-det
 import { SubscriptionsRepository } from "@/modules/subscriptions/subscriptions.repository";
 import { DevSeedModule } from "@/modules/transactions/dev-seed/dev-seed.module";
 import { DevSeedService } from "@/modules/transactions/dev-seed/dev-seed.service";
+import { TransactionsRepository } from "@/modules/transactions/transactions.repository";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
 import { fixtureFetch } from "./fixture-fetch";
 
@@ -36,7 +37,7 @@ export async function createSpendingRig() {
     .useValue(fake.fetchFn)
     .compile();
   const app = await moduleRef.createNestApplication({ logger: ["error"] }).init();
-  const transactions = new TransactionsService();
+  const transactions = new TransactionsService(new TransactionsRepository());
   const tree = new CategoryTreeService(new CategoriesRepository());
   const processor = new SpendingProcessor(
     app.get(ServiceDatabase),

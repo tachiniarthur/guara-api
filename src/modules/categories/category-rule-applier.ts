@@ -1,9 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { DbExecutor } from "@/infra/database";
-import {
-  type TransactionItem,
-  TransactionsService,
-} from "@/modules/transactions/transactions.service";
+import { TransactionsService } from "@/modules/transactions/transactions.service";
 import { type CategoryRuleForMatch, ruleMatches } from "@/shared/categories";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import { CategoryRulesRepository } from "./category-rules.repository";
@@ -48,18 +45,10 @@ export class CategoryRuleApplier {
       maxAmountCents: row.maxAmountCents,
     };
     const today = dayKeyInSaoPaulo(now);
-    const items: TransactionItem[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await this.transactions.list(db, userId, {
-        from: addDaysToDayKey(today, -APPLY_RULE_DAYS),
-        to: today,
-        cursor,
-        limit: 500,
-      });
-      items.push(...page.data);
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor);
+    const items = await this.transactions.listAll(db, userId, {
+      from: addDaysToDayKey(today, -APPLY_RULE_DAYS),
+      to: today,
+    });
     const ids = items.filter((item) => ruleMatches(rule, item)).map((item) => item.id);
     const updated = await this.transactions.setCategory(db, userId, ids, rule.categoryId, "rule");
     return { matched: ids.length, updated };

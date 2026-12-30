@@ -13,6 +13,7 @@ import { Notifier } from "@/modules/notifications/notifier.service";
 import { SpendingProcessor } from "@/modules/spending/spending.processor";
 import { SubscriptionsDetector } from "@/modules/subscriptions/subscriptions-detector";
 import { SubscriptionsRepository } from "@/modules/subscriptions/subscriptions.repository";
+import { TransactionsRepository } from "@/modules/transactions/transactions.repository";
 import { TransactionsService } from "@/modules/transactions/transactions.service";
 import { normalizeText } from "@/shared/categories";
 import { addMonthsToDayKey } from "@/shared/dates";
@@ -156,7 +157,7 @@ export const BankingSeeder: Seeder = {
 
 /** A detecção do `transactions-synced`, chamada direto (o histórico e as últimas 2 semanas). */
 async function detect({ app, userId }: SeedContext, historyIds: string[], recentIds: string[]) {
-  const service = new TransactionsService();
+  const service = new TransactionsService(new TransactionsRepository());
   const tree = new CategoryTreeService(new CategoriesRepository());
   const notifier = app.get(Notifier, { strict: false });
   const processor = new SpendingProcessor(

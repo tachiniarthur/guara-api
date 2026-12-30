@@ -171,20 +171,12 @@ export class PlannedExpensesService {
   ): Promise<PlannedExpenseSuggestionListResponse> {
     const current = monthKeyInSaoPaulo(now);
     const [charges, known] = await this.database.withUser(userId, async (tx) => {
-      const found: TransactionItem[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await this.transactions.list(tx, userId, {
-          from: firstDayOf(addMonthsToMonthKey(current, -RECURRING_LOOKBACK_MONTHS)),
-          to: dayKeyInSaoPaulo(now),
-          kinds: [...SPENDING_DEBIT_KINDS],
-          directions: ["debit"],
-          cursor,
-          limit: 500,
-        });
-        found.push(...page.data);
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
+      const found = await this.transactions.listAll(tx, userId, {
+        from: firstDayOf(addMonthsToMonthKey(current, -RECURRING_LOOKBACK_MONTHS)),
+        to: dayKeyInSaoPaulo(now),
+        kinds: [...SPENDING_DEBIT_KINDS],
+        directions: ["debit"],
+      });
       return [found, await this.repository.merchantKeys(tx, userId)] as const;
     });
     const skip = new Set([...known, ...(await this.subscriptions.merchantKeys(userId))]);

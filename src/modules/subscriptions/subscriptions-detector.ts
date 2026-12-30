@@ -54,21 +54,13 @@ export class SubscriptionsDetector {
       ]),
     );
 
-    const charges = [];
-    let cursor: string | undefined;
-    do {
-      const page = await this.transactions.list(db, userId, {
-        from: addDaysToDayKey(today, -LOOKBACK_DAYS),
-        to: today,
-        merchantKeys,
-        kinds: ["purchase"],
-        directions: ["debit"],
-        cursor,
-        limit: 500,
-      });
-      charges.push(...page.data);
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor);
+    const charges = await this.transactions.listAll(db, userId, {
+      from: addDaysToDayKey(today, -LOOKBACK_DAYS),
+      to: today,
+      merchantKeys,
+      kinds: ["purchase"],
+      directions: ["debit"],
+    });
 
     for (const key of merchantKeys) {
       result.merchants += 1;

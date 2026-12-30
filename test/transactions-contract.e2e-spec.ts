@@ -2,9 +2,11 @@ import { getQueueToken } from "@nestjs/bullmq";
 import type { Queue } from "bullmq";
 import { type DbExecutor, ServiceDatabase } from "@/infra/database";
 import { QueueName, SpendingJob, type TransactionsSyncedJobData } from "@/infra/queue";
+import { AccountsRepository } from "@/modules/accounts/accounts.repository";
 import { AccountsService } from "@/modules/accounts/accounts.service";
 import { ConnectionsService } from "@/modules/connections/connections.service";
 import { generateDevSeed } from "@/modules/transactions/dev-seed/generator";
+import { TransactionsRepository } from "@/modules/transactions/transactions.repository";
 import {
   type TransactionItem,
   TransactionsService,
@@ -18,7 +20,7 @@ describe("contrato C1: contas, lançamentos e seed (e2e)", () => {
   const users = createUserFactory();
   let seeder: Awaited<ReturnType<typeof createDevSeeder>>;
   let db: ServiceDatabase;
-  const transactions = new TransactionsService();
+  const transactions = new TransactionsService(new TransactionsRepository());
   const now = new Date();
   const today = dayKeyInSaoPaulo(now);
 
@@ -159,7 +161,9 @@ describe("contrato C1: contas, lançamentos e seed (e2e)", () => {
     await seeder.seed(userId, now);
     const expected = generateDevSeed(today).balances;
 
-    const balances = await run((tx) => new AccountsService().balances(tx, userId));
+    const balances = await run((tx) =>
+      new AccountsService(new AccountsRepository()).balances(tx, userId),
+    );
     expect(balances?.accounts.map((account) => account.type)).toEqual(["checking", "credit_card"]);
     expect(balances).toMatchObject({
       totalCents: expected.checking,
@@ -171,7 +175,9 @@ describe("contrato C1: contas, lançamentos e seed (e2e)", () => {
     expect(summary.byStatus.active).toBe(1);
 
     const empty = await users.create();
-    await expect(run((tx) => new AccountsService().balances(tx, empty))).resolves.toBeNull();
+    await expect(
+      run((tx) => new AccountsService(new AccountsRepository()).balances(tx, empty)),
+    ).resolves.toBeNull();
     await expect(run((tx) => new ConnectionsService().summary(tx, empty))).resolves.toMatchObject({
       connected: 0,
       nextConsentExpiresAt: null,

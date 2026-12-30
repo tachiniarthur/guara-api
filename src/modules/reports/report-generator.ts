@@ -6,10 +6,7 @@ import { CategoriesService } from "@/modules/categories/categories.service";
 import { InsightsService } from "@/modules/insights/insights.service";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { Notifier } from "@/modules/notifications/notifier.service";
-import {
-  type TransactionItem,
-  TransactionsService,
-} from "@/modules/transactions/transactions.service";
+import { TransactionsService } from "@/modules/transactions/transactions.service";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import {
   REPORT_CONTENT_TYPES,
@@ -164,13 +161,7 @@ export class ReportGenerator {
           `${account.institutionName} · ${account.name}`,
         ]),
       );
-      const items: TransactionItem[] = [];
-      let cursor: string | undefined;
-      do {
-        const page = await this.transactions.list(tx, userId, { from, to, cursor, limit: 500 });
-        items.push(...page.data);
-        cursor = page.nextCursor ?? undefined;
-      } while (cursor);
+      const items = await this.transactions.listAll(tx, userId, { from, to });
       return items.map((item) => ({
         occurredOn: item.occurredOn,
         description: item.description,

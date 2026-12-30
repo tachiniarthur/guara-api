@@ -55,20 +55,12 @@ export class AnomaliesDetector {
     if (candidates.length === 0) return result;
 
     const days = candidates.map((item) => item.occurredOn).sort();
-    const history: TransactionItem[] = [];
-    let cursor: string | undefined;
-    do {
-      const page = await this.transactions.list(db, userId, {
-        from: addDaysToDayKey(days[0]!, -HISTORY_DAYS),
-        to: days[days.length - 1],
-        kinds: ["purchase"],
-        directions: ["debit"],
-        cursor,
-        limit: 500,
-      });
-      history.push(...page.data);
-      cursor = page.nextCursor ?? undefined;
-    } while (cursor);
+    const history = await this.transactions.listAll(db, userId, {
+      from: addDaysToDayKey(days[0]!, -HISTORY_DAYS),
+      to: days[days.length - 1],
+      kinds: ["purchase"],
+      directions: ["debit"],
+    });
     const first = await this.transactions.firstTransactionOn(db, userId);
     const tree = await this.categories.tree(db);
     const topOf = (id: string) => tree.parentOf.get(id) ?? id;
