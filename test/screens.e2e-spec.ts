@@ -29,6 +29,10 @@ const SCREEN_PATHS = [
   "/v1/screens/report?period=7d",
   "/v1/screens/report/timeline",
   "/v1/screens/report/timeline/days?kind=unusual",
+  "/v1/screens/simulator/retirement",
+  "/v1/screens/simulator/retirement?years=30&includes=properties,private_pension",
+  "/v1/screens/simulator/goal?name=Viagem&costCents=3000000&months=18",
+  "/v1/screens/simulator/spending-cut?percent=50",
 ];
 
 const POSITION_BODY = {
@@ -160,6 +164,27 @@ describe("rotas por tela (e2e)", () => {
       await owner(`${position}/${section}`).expect(404);
       await basic(`${basicPosition}/${section}`).expect(403);
     }
+  });
+
+  it("simulações salvas dependem do plano, e a salva pela tela volta com o mesmo valor", async () => {
+    const userId = await users.create();
+    const api = await apiFor(userId);
+    const basic = await apiFor(await users.create({ plan: "basic" }));
+    await basic("/v1/screens/simulator/saved").expect(403);
+    const simulation = await api(
+      "/v1/screens/simulator/goal?name=Carro&costCents=3000000&months=18",
+    ).expect(200);
+    await request(app.getHttpServer())
+      .post("/v1/simulations")
+      .set("Authorization", `Bearer ${await auth.sign({ sub: userId })}`)
+      .send(simulation.body.save.request)
+      .expect(201);
+    const saved = await api("/v1/screens/simulator/saved").expect(200);
+    expect(saved.body.data).toHaveLength(1);
+    expect(saved.body.data[0]).toMatchObject({
+      name: "Carro",
+      value: simulation.body.save.value,
+    });
   });
 
   /** Uma posição sem ticker e um bem, criados pelas rotas de sempre. */

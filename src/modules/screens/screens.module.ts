@@ -5,6 +5,7 @@ import { GoalsScreenModule } from "./goals/goals-screen.module";
 import { HomeScreenModule } from "./home/home-screen.module";
 import { InvestmentsScreenModule } from "./investments/investments-screen.module";
 import { ReportScreenModule } from "./report/report-screen.module";
+import { SimulatorScreenModule } from "./simulator/simulator-screen.module";
 import { SpendingScreenModule } from "./spending/spending-screen.module";
 import { SubscriptionsScreenModule } from "./subscriptions/subscriptions-screen.module";
 import { TransactionsScreenModule } from "./transactions/transactions-screen.module";
@@ -25,6 +26,7 @@ import { TransactionsScreenModule } from "./transactions/transactions-screen.mod
     GoalsScreenModule,
     InvestmentsScreenModule,
     SubscriptionsScreenModule,
+    SimulatorScreenModule,
   ],
 })
 export class ScreensModule {}

@@ -39,6 +39,9 @@ export interface MonthlyRates {
   real: Decimal;
 }
 
+/** Só a taxa real: o que basta para contas em valores de hoje. */
+export type RealRate = Pick<MonthlyRates, "real">;
+
 const ONE = new Decimal(1);
 const TWELFTH = ONE.dividedBy(12);
 
@@ -130,7 +133,10 @@ export interface ProjectionInput {
 }
 
 /** Saldo em valores de hoje depois de `month` meses: P(1 + r)^k + aporte × fator. */
-function balanceToday(input: ProjectionInput, month: number): Decimal {
+export function balanceToday(
+  input: Pick<ProjectionInput, "initialCents" | "monthlyContributionCents"> & { rates: RealRate },
+  month: number,
+): Decimal {
   return dec(input.initialCents)
     .times(growth(input.rates.real, month))
     .plus(dec(input.monthlyContributionCents).times(annuityFutureFactor(input.rates.real, month)));
@@ -181,7 +187,7 @@ export function requiredMonthlyContribution(input: {
   targetTodayCents: DecimalInput;
   initialCents: number;
   months: number;
-  rates: MonthlyRates;
+  rates: RealRate;
 }): Decimal | null {
   const fromInitial = dec(input.initialCents).times(growth(input.rates.real, input.months));
   const gap = dec(input.targetTodayCents).minus(fromInitial);
@@ -198,7 +204,7 @@ export function monthsToReach(input: {
   targetTodayCents: DecimalInput;
   initialCents: number;
   monthlyContributionCents: DecimalInput;
-  rates: MonthlyRates;
+  rates: RealRate;
 }): number | null {
   const target = dec(input.targetTodayCents);
   const contribution = dec(input.monthlyContributionCents);

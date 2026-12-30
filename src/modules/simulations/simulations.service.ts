@@ -8,7 +8,7 @@ import { InsightsService } from "@/modules/insights/insights.service";
 import { InvestmentsService } from "@/modules/investments/investments.service";
 import { MarketService } from "@/modules/market/market.service";
 import { SubscriptionsService } from "@/modules/subscriptions/subscriptions.service";
-import { addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { addDaysToDayKey, addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type {
   CreateSimulationRequest,
   GoalResolvedInput,
@@ -425,26 +425,18 @@ export class SimulationsService {
     userId: string,
     now: Date,
   ): Promise<Array<{ categoryId: string; name: string; monthlyAverageCents: number }> | null> {
+    const { hasAccounts } = await this.insights.monthly(userId, 1, now);
+    if (!hasAccounts) return null;
     const firstOfMonth = `${dayKeyInSaoPaulo(now).slice(0, 7)}-01`;
-    const totals = new Map<string, { name: string; cents: number }>();
-    for (let back = AVERAGE_MONTHS; back >= 1; back -= 1) {
-      const month = addMonthsToDayKey(firstOfMonth, -back).slice(0, 7);
-      const summary = await this.insights.spending(userId, month, now);
-      if (!summary.hasAccounts) return null;
-      for (const category of summary.categories) {
-        if (!category.categoryId) continue;
-        const total = totals.get(category.categoryId) ?? { name: category.name, cents: 0 };
-        total.cents += category.spentCents;
-        totals.set(category.categoryId, total);
-      }
-    }
-    return [...totals.entries()]
-      .map(([categoryId, total]) => ({
-        categoryId,
-        name: total.name,
-        monthlyAverageCents: Math.round(total.cents / AVERAGE_MONTHS),
-      }))
-      .sort((a, b) => b.monthlyAverageCents - a.monthlyAverageCents);
+    const totals = await this.insights.categoryTotals(userId, {
+      from: addMonthsToDayKey(firstOfMonth, -AVERAGE_MONTHS),
+      to: addDaysToDayKey(firstOfMonth, -1),
+    });
+    return totals.flatMap(({ categoryId, name, spentCents }) =>
+      categoryId
+        ? [{ categoryId, name, monthlyAverageCents: Math.round(spentCents / AVERAGE_MONTHS) }]
+        : [],
+    );
   }
 
   /** Valor do corte: o informado ou o da origem (média da categoria ou assinatura). */

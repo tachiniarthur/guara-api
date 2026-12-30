@@ -5,6 +5,7 @@ export const EMPTY_LABEL = "—";
 
 /** Espaço que não quebra a linha entre o símbolo da moeda e o número. */
 const NON_BREAKING_SPACE = "\u00a0";
+const ONE_MILLION_CENTS = 100_000_000;
 
 /** Centavos como texto de tela ("R$ 1.234,56", "US$ 350,79"); ausente: "—". */
 export function moneyLabel(cents: Cents | null, currency = "BRL"): string {
@@ -48,4 +49,34 @@ export function withSign(value: number, unsignedText: string): string {
 /** Centavos arredondados para a unidade da moeda (sem `-0`), como os gráficos somam. */
 export function roundToWholeUnits(cents: number): Cents {
   return Math.round(cents / 100) * 100 || 0;
+}
+
+/** Valor em milhões, com casas fixas ("R$ 1,74 mi"). */
+export function millionsLabel(cents: number, digits = 2): string {
+  return `${unitsLabel(cents / ONE_MILLION_CENTS, digits)} mi`;
+}
+
+/** Valor em milhares inteiros ("R$ 46 mil"). */
+export function thousandsLabel(cents: number): string {
+  return `${unitsLabel(cents / 100_000, 0)} mil`;
+}
+
+/** Valor grande na forma mais curta ("R$ 500 mil", "R$ 1,29 mi"). */
+export function compactMoneyLabel(cents: number, digits = 2): string {
+  return cents >= ONE_MILLION_CENTS ? millionsLabel(cents, digits) : thousandsLabel(cents);
+}
+
+/** Valor grande por extenso ("R$ 3,0 milhões", "R$ 1,5 milhão", "R$ 800 mil"). */
+export function spelledMoneyLabel(cents: number): string {
+  if (cents < ONE_MILLION_CENTS) return thousandsLabel(cents);
+  const unit = cents < 2 * ONE_MILLION_CENTS ? "milhão" : "milhões";
+  return `${unitsLabel(cents / ONE_MILLION_CENTS, 1)} ${unit}`;
+}
+
+function unitsLabel(value: number, digits: number): string {
+  const number = value.toLocaleString("pt-BR", {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
+  return `R$${NON_BREAKING_SPACE}${number}`;
 }
