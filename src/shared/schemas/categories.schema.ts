@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { categoryIdSchema, centsSchema } from "./common.schema";
 
 export const CATEGORY_KINDS = ["expense", "income", "transfer"] as const;
 export const categoryKindSchema = z
@@ -29,18 +30,15 @@ export const categoryRuleMatchTypeSchema = z
   .enum(CATEGORY_RULE_MATCH_TYPES)
   .describe("merchant: estabelecimento igual; description: texto contido na descrição");
 
-const categoryId = z.string().regex(/^[a-z][a-z_]*$/, "id de categoria");
-const ruleCents = z.number().int().min(0).max(100_000_000_000);
-
 /** Body de `POST /v1/category-rules`. O `pattern` é normalizado (sem acento, minúsculo). */
 export const createCategoryRuleRequestSchema = z
   .strictObject({
-    categoryId,
+    categoryId: categoryIdSchema,
     matchType: categoryRuleMatchTypeSchema,
     pattern: z.string().trim().min(2).max(120),
     accountId: z.uuid().nullable().optional().describe("Só nesta conta. Padrão: todas"),
-    minAmountCents: ruleCents.nullable().optional(),
-    maxAmountCents: ruleCents.nullable().optional(),
+    minAmountCents: centsSchema.nullable().optional(),
+    maxAmountCents: centsSchema.nullable().optional(),
   })
   .refine(
     (body) =>
@@ -54,12 +52,12 @@ export type CreateCategoryRuleRequest = z.output<typeof createCategoryRuleReques
 /** Body de `PATCH /v1/category-rules/:id`. `null` limpa conta e faixa de valor. */
 export const updateCategoryRuleRequestSchema = z
   .strictObject({
-    categoryId: categoryId.optional(),
+    categoryId: categoryIdSchema.optional(),
     matchType: categoryRuleMatchTypeSchema.optional(),
     pattern: z.string().trim().min(2).max(120).optional(),
     accountId: z.uuid().nullable().optional(),
-    minAmountCents: ruleCents.nullable().optional(),
-    maxAmountCents: ruleCents.nullable().optional(),
+    minAmountCents: centsSchema.nullable().optional(),
+    maxAmountCents: centsSchema.nullable().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: "nada para alterar" });
 export type UpdateCategoryRuleRequest = z.output<typeof updateCategoryRuleRequestSchema>;

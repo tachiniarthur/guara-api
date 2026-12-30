@@ -3,8 +3,8 @@
  * por classe e por país. Dinheiro em centavos inteiros; quantidade e porcentagem em decimal,
  * arredondando para centavos só no fim.
  *
- * Regra do valor atual: ativo com ticker usa a cotação; sem cotação, o valor informado pelo
- * usuário (se houver); sem nenhum dos dois, `null` (fica fora dos totais e é contado em
+ * Regra do valor atual: ativo com ticker usa a cotação; sem cotação, o valor de mercado que a
+ * instituição informou; depois, o informado pelo usuário; sem nenhum deles, `null` (fica fora dos totais e é contado em
  * `unvaluedPositions`). Nunca usa o custo como se fosse valor.
  *
  * TS puro, sem Nest.
@@ -19,6 +19,8 @@ export interface PositionForValuation {
   /** Quantidade em decimal ("10", "0.5"). */
   quantity: string;
   averagePriceCents: number;
+  /** Custo exato informado pela instituição; sem ele, quantidade × preço médio. */
+  costCents?: number | null;
   symbol: string | null;
   /** Bolsa de fora do Brasil (ISO 10383); ausente ou `null` = B3. */
   micCode?: string | null;
@@ -84,8 +86,9 @@ export function exceedsAmountLimit(
 }
 
 export function costOf(
-  position: Pick<PositionForValuation, "quantity" | "averagePriceCents">,
+  position: Pick<PositionForValuation, "quantity" | "averagePriceCents" | "costCents">,
 ): number {
+  if (position.costCents != null) return position.costCents;
   return roundToCents(dec(position.quantity).times(position.averagePriceCents).dividedBy(100));
 }
 

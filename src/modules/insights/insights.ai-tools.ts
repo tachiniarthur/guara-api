@@ -4,12 +4,10 @@ import { PlanLimitsService } from "@/common/plans";
 import { ToolRegistry, defineTool } from "@/modules/ai";
 import { brl, pct } from "@/shared/ai";
 import { addDaysToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
+import { monthKeySchema } from "@/shared/schemas/common.schema";
 import { InsightsService, SEARCH_DEFAULT_DAYS } from "./insights.service";
 
-const month = z
-  .string()
-  .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM")
-  .describe("Mês YYYY-MM; padrão: o atual");
+const month = monthKeySchema.describe("Mês YYYY-MM; padrão: o atual");
 const day = z.iso.date().describe("Dia YYYY-MM-DD");
 
 /** Tools de gastos para o Lobo Guará (só leitura). */

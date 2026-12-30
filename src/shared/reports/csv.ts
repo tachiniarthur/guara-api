@@ -28,10 +28,6 @@ export function reais(cents: number): string {
 export const decimalComma = (value: string | null): string | null =>
   value === null ? null : value.replace(".", ",");
 
-/** "2026-10-23" → "23/10/2026". */
-export const brDate = (day: string): string =>
-  `${day.slice(8, 10)}/${day.slice(5, 7)}/${day.slice(0, 4)}`;
-
 function cell(value: CsvCell, kind: CsvKind): string {
   if (value === null) return "";
   let text = String(value);

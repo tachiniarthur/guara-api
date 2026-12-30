@@ -7,8 +7,8 @@
  *
  * TS puro, sem Nest.
  */
+import { dayLabel } from "../format";
 import { formatBRL, formatMoney } from "../money/money";
-import { brDate } from "../reports/csv";
 import {
   REPORT_TTL_DAYS,
   REPORT_TYPE_LABELS,
@@ -253,7 +253,7 @@ export const NOTIFICATION_TEMPLATES: { [T in NotificationType]: NotificationTemp
         data.daysLeft <= 0 ? "hoje" : data.daysLeft === 1 ? "amanhã" : `em ${data.daysLeft} dias`;
       const title = `Sua conexão com ${data.institutionName} vence ${when}`;
       const body =
-        `Renove o consentimento no app até ${brDate(data.expiresOn)} para continuar vendo as ` +
+        `Renove o consentimento no app até ${dayLabel(data.expiresOn)} para continuar vendo as ` +
         "contas e os gastos desse banco.";
       return {
         title,

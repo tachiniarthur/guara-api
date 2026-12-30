@@ -13,6 +13,7 @@
  */
 import { TZDate } from "@date-fns/tz";
 import { APP_TIME_ZONE } from "./dates";
+import { addDaysToDayKey, dayKeyOf } from "./day-key";
 
 const NEW_YORK = "America/New_York";
 const OPEN_HOUR = 10;
@@ -38,22 +39,14 @@ export function easterSunday(year: number): { month: number; day: number } {
   return { month, day };
 }
 
-const pad = (value: number) => String(value).padStart(2, "0");
-const key = (year: number, month: number, day: number) => `${year}-${pad(month)}-${pad(day)}`;
-
-/** Soma dias a uma data civil (sem fuso: só calendário). */
-function shiftCivil(year: number, month: number, day: number, days: number): string {
-  const date = new Date(Date.UTC(year, month - 1, day + days));
-  return key(date.getUTCFullYear(), date.getUTCMonth() + 1, date.getUTCDate());
-}
-
 const holidayCache = new Map<number, Set<string>>();
 
 /** Dias sem pregão no ano, como "YYYY-MM-DD". */
 export function b3Holidays(year: number): Set<string> {
   const cached = holidayCache.get(year);
   if (cached) return cached;
-  const easter = easterSunday(year);
+  const { month: easterMonth, day: easterDay } = easterSunday(year);
+  const easter = dayKeyOf(year, easterMonth, easterDay);
   const fixed = [
     [1, 1], // Confraternização Universal
     [4, 21], // Tiradentes
@@ -67,11 +60,11 @@ export function b3Holidays(year: number): Set<string> {
     [12, 25], // Natal
     [12, 31], // último dia do ano: sem pregão
   ] as const;
-  const holidays = new Set<string>(fixed.map(([month, day]) => key(year, month, day)));
-  holidays.add(shiftCivil(year, easter.month, easter.day, -48)); // segunda de Carnaval
-  holidays.add(shiftCivil(year, easter.month, easter.day, -47)); // terça de Carnaval
-  holidays.add(shiftCivil(year, easter.month, easter.day, -2)); // Sexta-feira Santa
-  holidays.add(shiftCivil(year, easter.month, easter.day, 60)); // Corpus Christi
+  const holidays = new Set<string>(fixed.map(([month, day]) => dayKeyOf(year, month, day)));
+  holidays.add(addDaysToDayKey(easter, -48)); // segunda de Carnaval
+  holidays.add(addDaysToDayKey(easter, -47)); // terça de Carnaval
+  holidays.add(addDaysToDayKey(easter, -2)); // Sexta-feira Santa
+  holidays.add(addDaysToDayKey(easter, 60)); // Corpus Christi
   holidayCache.set(year, holidays);
   return holidays;
 }
@@ -86,7 +79,7 @@ function inSaoPaulo(date: DateInput): TZDate {
 /** "YYYY-MM-DD" do dia em São Paulo. */
 export function dayKeyInSaoPaulo(date: DateInput): string {
   const value = inSaoPaulo(date);
-  return key(value.getFullYear(), value.getMonth() + 1, value.getDate());
+  return dayKeyOf(value.getFullYear(), value.getMonth() + 1, value.getDate());
 }
 
 /** Dia útil de pregão (segunda a sexta, fora dos feriados), no dia de SP do instante. */

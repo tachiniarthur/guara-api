@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { centsSchema } from "./investments.schema";
+import { centsSchema } from "./common.schema";
 
 export const BELONGING_KINDS = ["real_estate", "vehicle"] as const;
 export const belongingKindSchema = z.enum(BELONGING_KINDS);

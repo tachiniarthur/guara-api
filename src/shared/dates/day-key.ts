@@ -14,6 +14,11 @@ function parse(day: string): [number, number, number] {
 
 const format = (date: Date) => date.toISOString().slice(0, 10);
 
+/** "YYYY-MM-DD" de ano, mês (1 a 12) e dia; dia fora do mês anda para o vizinho. */
+export function dayKeyOf(year: number, month: number, day: number): string {
+  return format(new Date(Date.UTC(year, month - 1, day)));
+}
+
 export function addDaysToDayKey(day: string, days: number): string {
   const [year, month, date] = parse(day);
   return format(new Date(Date.UTC(year, month - 1, date + days)));

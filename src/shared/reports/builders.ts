@@ -3,6 +3,7 @@
  * números vêm prontos dos services (E06 e carteira); aqui só se escolhem colunas e formatos.
  * TS puro, sem Nest.
  */
+import { EMPTY_LABEL, dateLabel, dayLabel, monthName } from "../format";
 import { ASSET_CLASS_LABELS } from "../portfolio/asset-classes";
 import { formatBRL } from "../money/money";
 import type {
@@ -12,10 +13,8 @@ import type {
   SpendingSummaryResponse,
 } from "../schemas";
 import type { TransactionDirection, TransactionKind } from "../spending";
-import { type CsvColumn, brDate, decimalComma, reais, toCsv } from "./csv";
+import { type CsvColumn, decimalComma, reais, toCsv } from "./csv";
 import type { PdfReport } from "./pdf";
-
-const EMPTY = "—";
 
 export const TRANSACTION_KIND_LABELS: Record<TransactionKind, string> = {
   purchase: "Compra",
@@ -27,45 +26,15 @@ export const TRANSACTION_KIND_LABELS: Record<TransactionKind, string> = {
   other: "Outro",
 };
 
-const MONTH_NAMES = [
-  "janeiro",
-  "fevereiro",
-  "março",
-  "abril",
-  "maio",
-  "junho",
-  "julho",
-  "agosto",
-  "setembro",
-  "outubro",
-  "novembro",
-  "dezembro",
-];
-
 /** "2026-10" → "outubro de 2026". */
-export const monthLabel = (month: string): string =>
-  `${MONTH_NAMES[Number(month.slice(5, 7)) - 1]} de ${month.slice(0, 4)}`;
+const monthLabel = (month: string): string => `${monthName(month)} de ${month.slice(0, 4)}`;
 
 /** Data e hora em São Paulo: "23/10/2026 às 12:05". */
-export function brDateTime(date: Date): string {
-  const parts = Object.fromEntries(
-    new Intl.DateTimeFormat("pt-BR", {
-      timeZone: "America/Sao_Paulo",
-      day: "2-digit",
-      month: "2-digit",
-      year: "numeric",
-      hour: "2-digit",
-      minute: "2-digit",
-      hourCycle: "h23",
-    })
-      .formatToParts(date)
-      .map((part) => [part.type, part.value]),
-  ) as Record<string, string>;
-  return `${parts.day}/${parts.month}/${parts.year} às ${parts.hour}:${parts.minute}`;
-}
+const dateTimeLabel = (date: Date): string => dateLabel(date, "dd/MM/yyyy 'às' HH:mm");
 
-const pctText = (value: string | null) => (value === null ? EMPTY : `${decimalComma(value)}%`);
-const brl = (cents: number | null) => (cents === null ? EMPTY : formatBRL(cents));
+const pctText = (value: string | null) =>
+  value === null ? EMPTY_LABEL : `${decimalComma(value)}%`;
+const brl = (cents: number | null) => (cents === null ? EMPTY_LABEL : formatBRL(cents));
 
 const FOOTER =
   "Gerado pelo Guará com os dados que você conectou e informou. Valores em reais; datas no " +
@@ -98,7 +67,7 @@ export function statementCsv(rows: StatementRow[]): Buffer {
   return toCsv(
     columns,
     rows.map((row) => [
-      brDate(row.occurredOn),
+      dayLabel(row.occurredOn),
       row.description,
       row.merchantName,
       row.categoryName,
@@ -151,7 +120,7 @@ export function monthlySpendingCsv(summary: SpendingSummaryResponse): Buffer {
 export function monthlySpendingPdf(summary: SpendingSummaryResponse, generatedAt: Date): PdfReport {
   return {
     title: "Relatório mensal de gastos",
-    subtitle: `${monthLabel(summary.month)} · gerado em ${brDateTime(generatedAt)}`,
+    subtitle: `${monthLabel(summary.month)} · gerado em ${dateTimeLabel(generatedAt)}`,
     highlights: summary.hasAccounts
       ? [
           `Gasto no mês: ${brl(summary.spentCents)}`,
@@ -225,7 +194,7 @@ export function portfolioCsv(positions: Position[]): Buffer {
       reais(position.costCents),
       position.priceCents === null ? null : reais(position.priceCents),
       position.valueCents === null ? null : reais(position.valueCents),
-      position.valuedOn === null ? null : brDate(position.valuedOn),
+      position.valuedOn === null ? null : dayLabel(position.valuedOn),
       position.gainCents === null ? null : reais(position.gainCents),
       decimalComma(position.returnPct),
       decimalComma(position.portfolioPct),
@@ -253,7 +222,7 @@ export function portfolioPdf(
   }
   return {
     title: "Carteira de investimentos",
-    subtitle: `Posição em ${brDateTime(generatedAt)}`,
+    subtitle: `Posição em ${dateTimeLabel(generatedAt)}`,
     highlights,
     sections: [
       {
@@ -272,7 +241,7 @@ export function portfolioPdf(
           brl(position.valueCents),
           pctText(position.returnPct),
           pctText(position.portfolioPct),
-          position.valuedOn ? brDate(position.valuedOn) : EMPTY,
+          position.valuedOn ? dayLabel(position.valuedOn) : EMPTY_LABEL,
         ]),
         empty: "Nenhuma posição cadastrada.",
       },
@@ -290,7 +259,7 @@ export function portfolioPdf(
           formatBRL(item.valueCents),
           pctText(item.currentPct),
           pctText(item.targetPct),
-          item.differencePp === null ? EMPTY : decimalComma(item.differencePp)!,
+          item.differencePp === null ? EMPTY_LABEL : decimalComma(item.differencePp)!,
         ]),
         empty: "Sem posições avaliadas.",
       },

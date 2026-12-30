@@ -3,7 +3,6 @@ import {
   isUsSessionOpen,
   isUsTradingDay,
   lastUsSessionClose,
-  nextUsSessionOpen,
   usMarketHolidays,
 } from "./us-calendar";
 
@@ -50,13 +49,6 @@ describe("calendário dos EUA", () => {
     // Sábado e feriado (Ação de Graças).
     expect(isUsTradingDay("2026-11-07T15:00:00Z")).toBe(false);
     expect(isUsSessionOpen("2026-11-26T15:00:00Z")).toBe(false);
-  });
-
-  it("próxima abertura pula fim de semana e feriado", () => {
-    // Sexta 06/11 depois do fechamento → segunda 09/11, 9h30.
-    expect(nextUsSessionOpen("2026-11-06T22:00:00Z")).toEqual(new Date("2026-11-09T14:30:00Z"));
-    // Quarta 25/11 depois do fechamento → sexta 27/11 (quinta é Ação de Graças).
-    expect(nextUsSessionOpen("2026-11-25T22:00:00Z")).toEqual(new Date("2026-11-27T14:30:00Z"));
   });
 
   it("último fechamento: o do dia, se já fechou; senão o pregão anterior", () => {

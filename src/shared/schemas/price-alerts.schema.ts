@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { ALERT_DIRECTIONS, ALERT_STATUSES } from "../price-alerts";
-import { percentSchema } from "./investor-profile.schema";
+import { percentSchema } from "./common.schema";
 import { micCodeSchema, tickerSchema } from "./market.schema";
 
 export const alertDirectionSchema = z.enum(ALERT_DIRECTIONS);

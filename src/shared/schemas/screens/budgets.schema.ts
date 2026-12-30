@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { categoryIdSchema, spendingCentsSchema } from "../common.schema";
 import { budgetStatusSchema } from "../budgets.schema";
 import { labeledValueSchema, moneyValueSchema, monthLabelsSchema } from "./formatted.schema";
 
@@ -106,12 +107,10 @@ export const budgetOptionsScreenResponseSchema = z.object({
 export type BudgetOptionsScreenResponse = z.output<typeof budgetOptionsScreenResponseSchema>;
 
 export const budgetPreviewQuerySchema = z.object({
-  categoryId: z.string().regex(/^[a-z][a-z_]*$/, "id de categoria"),
+  categoryId: categoryIdSchema,
   limitCents: z.coerce
     .number()
-    .int()
-    .min(1)
-    .max(100_000_000_00)
+    .pipe(spendingCentsSchema)
     .optional()
     .describe("O teto que a pessoa está digitando; sem ele, só o histórico"),
 });

@@ -2,6 +2,7 @@ import { Injectable, type OnModuleInit } from "@nestjs/common";
 import { z } from "zod";
 import { ToolRegistry, defineTool } from "@/modules/ai";
 import { brl, pct } from "@/shared/ai";
+import { monthKeySchema } from "@/shared/schemas/common.schema";
 import { BudgetsService } from "./budgets.service";
 
 /** Tools de tetos de gasto para o Lobo Guará (só leitura). */
@@ -22,12 +23,7 @@ export class BudgetsAiTools implements OnModuleInit {
           "limite, gasto, quanto resta (negativo depois do teto), % usado, projeção linear até o " +
           "fim do mês e status (ok abaixo de 80%, attention a partir de 80%, exceeded a partir " +
           "de 100%). Gasto null: nenhum banco conectado.",
-        inputSchema: z.object({
-          month: z
-            .string()
-            .regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM")
-            .optional(),
-        }),
+        inputSchema: z.object({ month: monthKeySchema.optional() }),
         execute: async ({ userId }, input) => {
           const summary = await this.budgets.summary(userId, input.month);
           return {

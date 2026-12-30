@@ -1,14 +1,15 @@
 import { z } from "zod";
-import { percentSchema } from "./investor-profile.schema";
-
-const cents = z.number().int();
-const limit = z.number().int().min(1).max(100_000_000_00);
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM");
+import {
+  monthKeySchema,
+  percentSchema,
+  signedCentsSchema,
+  spendingCentsSchema,
+} from "./common.schema";
 
 export const budgetSchema = z.object({
   id: z.uuid(),
   categoryId: z.string().nullable().describe("null = teto total do mês"),
-  limitCents: cents,
+  limitCents: signedCentsSchema,
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
 });
@@ -23,17 +24,17 @@ export const createBudgetRequestSchema = z.strictObject({
     .string()
     .regex(/^[a-z][a-z_]*$/)
     .nullable(),
-  limitCents: limit,
+  limitCents: spendingCentsSchema,
 });
 export type CreateBudgetRequest = z.output<typeof createBudgetRequestSchema>;
 
-export const updateBudgetRequestSchema = z.strictObject({ limitCents: limit });
+export const updateBudgetRequestSchema = z.strictObject({ limitCents: spendingCentsSchema });
 export type UpdateBudgetRequest = z.output<typeof updateBudgetRequestSchema>;
 
 export const budgetIdParamSchema = z.object({ id: z.uuid() });
 
 export const budgetSummaryQuerySchema = z.object({
-  month: month.optional().describe("Padrão: o mês atual (São Paulo)"),
+  month: monthKeySchema.optional().describe("Padrão: o mês atual (São Paulo)"),
 });
 export type BudgetSummaryQuery = z.output<typeof budgetSummaryQuerySchema>;
 
@@ -43,16 +44,16 @@ export const budgetStatusSchema = z
 
 /** `GET /v1/budgets/summary`: cada teto no mês. Sem conta conectada, gasto `null`. */
 export const budgetSummaryResponseSchema = z.object({
-  month,
+  month: monthKeySchema,
   hasAccounts: z.boolean(),
   items: z.array(
     z.object({
       budget: budgetSchema,
       categoryName: z.string().nullable(),
-      spentCents: cents.nullable(),
-      remainingCents: cents.nullable().describe("Pode ser negativo depois do teto"),
+      spentCents: signedCentsSchema.nullable(),
+      remainingCents: signedCentsSchema.nullable().describe("Pode ser negativo depois do teto"),
       usedPct: percentSchema.nullable(),
-      projectedCents: cents.nullable().describe("Projeção linear até o fim do mês"),
+      projectedCents: signedCentsSchema.nullable().describe("Projeção linear até o fim do mês"),
       status: budgetStatusSchema.nullable(),
       noticesSent: z.array(z.number().int()).describe("Faixas já avisadas no mês (80, 100)"),
     }),

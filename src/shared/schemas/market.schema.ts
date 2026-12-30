@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { percentSchema, signedCentsSchema } from "./common.schema";
 
 /** Tipos de ativo do catálogo (coluna `asset_catalog.asset_type`). */
 export const ASSET_TYPES = [
@@ -36,10 +37,8 @@ export const tickerSchema = z
 
 const day = z.iso.date();
 /** Porcentagem como string decimal com duas casas ("-2.82"). */
-const percent = z.string().regex(/^-?\d+\.\d{2}$/);
 /** Valor por ação em reais, string decimal sem arredondar ("0.47156696"). */
 const perShare = z.string().regex(/^-?\d+(\.\d+)?$/);
-const cents = z.number().int();
 
 export const assetSearchQuerySchema = z.object({
   q: z.string().trim().min(1).max(40),
@@ -81,13 +80,13 @@ export const quotesQuerySchema = z.object({
 /** Cotação. Campo que a fonte não mandou vem `null`; ticker sem cotação vem com tudo `null`. */
 export const quoteSchema = z.object({
   symbol: z.string(),
-  priceCents: cents.nullable(),
-  previousCloseCents: cents.nullable(),
-  changePercent: percent.nullable().describe("variação do dia, em %"),
-  dayHighCents: cents.nullable(),
-  dayLowCents: cents.nullable(),
-  week52HighCents: cents.nullable().describe("máxima de 52 semanas"),
-  week52LowCents: cents.nullable().describe("mínima de 52 semanas"),
+  priceCents: signedCentsSchema.nullable(),
+  previousCloseCents: signedCentsSchema.nullable(),
+  changePercent: percentSchema.nullable().describe("variação do dia, em %"),
+  dayHighCents: signedCentsSchema.nullable(),
+  dayLowCents: signedCentsSchema.nullable(),
+  week52HighCents: signedCentsSchema.nullable().describe("máxima de 52 semanas"),
+  week52LowCents: signedCentsSchema.nullable().describe("mínima de 52 semanas"),
   quotedAt: z.iso.datetime().nullable().describe("horário da cotação informado pela fonte"),
   fetchedAt: z.iso.datetime().nullable().describe("quando a API buscou a cotação"),
 });
@@ -106,7 +105,7 @@ export const historyResponseSchema = z.object({
   requestedRange: marketHistoryRangeSchema,
   range: z.string().describe("janela servida; menor que a pedida quando o plano limita"),
   limitedByPlan: z.boolean(),
-  points: z.array(z.object({ date: day, closeCents: cents.nullable() })),
+  points: z.array(z.object({ date: day, closeCents: signedCentsSchema.nullable() })),
 });
 export type HistoryResponse = z.output<typeof historyResponseSchema>;
 
@@ -114,9 +113,9 @@ export const performanceSchema = z.object({
   period: performancePeriodSchema,
   from: day.nullable(),
   to: day.nullable(),
-  returnPct: percent.nullable().describe("retorno no período (fechamento ajustado)"),
-  cdiPct: percent.nullable().describe("CDI acumulado no mesmo período"),
-  volatilityPct: percent.nullable().describe("volatilidade anualizada"),
+  returnPct: percentSchema.nullable().describe("retorno no período (fechamento ajustado)"),
+  cdiPct: percentSchema.nullable().describe("CDI acumulado no mesmo período"),
+  volatilityPct: percentSchema.nullable().describe("volatilidade anualizada"),
   sharpe: z
     .string()
     .regex(/^-?\d+\.\d{2}$/)
@@ -132,10 +131,10 @@ export const assetDetailResponseSchema = z.object({
   fundamentals: z
     .object({
       endDate: day.describe("encerramento do último balanço anual"),
-      totalAssetsCents: cents.nullable(),
-      totalLiabilitiesCents: cents.nullable(),
-      equityCents: cents.nullable(),
-      cashCents: cents.nullable(),
+      totalAssetsCents: signedCentsSchema.nullable(),
+      totalLiabilitiesCents: signedCentsSchema.nullable(),
+      equityCents: signedCentsSchema.nullable(),
+      cashCents: signedCentsSchema.nullable(),
     })
     .nullable(),
   dividends: z
@@ -152,7 +151,7 @@ export const assetDetailResponseSchema = z.object({
       totalPerShare: perShare.describe(
         "soma por ação dos proventos com data com nos últimos 12 meses",
       ),
-      dividendYieldPct: percent.nullable(),
+      dividendYieldPct: percentSchema.nullable(),
     })
     .nullable(),
   corporateEvents: z
@@ -197,8 +196,8 @@ export const assetQuoteResponseSchema = z.object({
   currency: z.string().nullable().describe("moeda do ativo (ISO 4217)"),
   price: decimalText.nullable().describe("último preço na moeda do ativo"),
   previousClose: decimalText.nullable(),
-  changePercent: percent.nullable().describe("variação do dia, em %"),
-  priceBrlCents: cents.nullable().describe("preço em centavos de real"),
+  changePercent: percentSchema.nullable().describe("variação do dia, em %"),
+  priceBrlCents: signedCentsSchema.nullable().describe("preço em centavos de real"),
   fx: z
     .object({
       pair: z.string().describe('ex.: "USD-BRL"'),

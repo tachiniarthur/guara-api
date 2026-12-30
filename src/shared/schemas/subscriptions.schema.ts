@@ -1,5 +1,10 @@
 import { z } from "zod";
-import { percentSchema } from "./investor-profile.schema";
+import {
+  categoryIdSchema,
+  percentSchema,
+  signedCentsSchema,
+  spendingCentsSchema,
+} from "./common.schema";
 
 export const SUBSCRIPTION_STATUSES = ["active", "ignored", "stopped"] as const;
 export const subscriptionStatusSchema = z
@@ -9,10 +14,7 @@ export const subscriptionStatusSchema = z
   );
 export const billingPeriodSchema = z.enum(["monthly", "yearly"]);
 
-const cents = z.number().int();
-const positiveCents = z.number().int().min(1).max(100_000_000_00);
 const name = z.string().trim().min(1).max(80);
-const categoryId = z.string().regex(/^[a-z][a-z_]*$/, "id de categoria");
 
 export const subscriptionSchema = z.object({
   id: z.uuid(),
@@ -22,14 +24,14 @@ export const subscriptionSchema = z.object({
   categoryId: z.string().nullable(),
   accountId: z.uuid().nullable(),
   period: billingPeriodSchema,
-  amountCents: cents.describe("Última cobrança (ou o valor informado)"),
-  averageAmountCents: cents.describe("Média das cobranças com o preço atual"),
-  monthlyAmountCents: cents.describe("Por mês: anual dividida por 12"),
+  amountCents: signedCentsSchema.describe("Última cobrança (ou o valor informado)"),
+  averageAmountCents: signedCentsSchema.describe("Média das cobranças com o preço atual"),
+  monthlyAmountCents: signedCentsSchema.describe("Por mês: anual dividida por 12"),
   lastChargeOn: z.iso.date().nullable(),
   nextChargeOn: z.iso.date().nullable().describe("Estimada: última cobrança + período"),
   priceIncrease: z
     .object({
-      previousAmountCents: cents,
+      previousAmountCents: signedCentsSchema,
       changedOn: z.iso.date(),
       pct: percentSchema,
     })
@@ -52,17 +54,19 @@ export type SubscriptionListQuery = z.output<typeof subscriptionListQuerySchema>
 
 export const subscriptionListResponseSchema = z.object({
   data: z.array(subscriptionSchema),
-  monthlyTotalCents: cents.describe("Soma por mês das ativas (anuais divididas por 12)"),
+  monthlyTotalCents: signedCentsSchema.describe(
+    "Soma por mês das ativas (anuais divididas por 12)",
+  ),
 });
 export type SubscriptionListResponse = z.output<typeof subscriptionListResponseSchema>;
 
 /** Body de `POST /v1/subscriptions`: assinatura cadastrada à mão. */
 export const createSubscriptionRequestSchema = z.strictObject({
   name,
-  amountCents: positiveCents,
+  amountCents: spendingCentsSchema,
   period: billingPeriodSchema,
   nextChargeOn: z.iso.date().nullable().optional(),
-  categoryId: categoryId.nullable().optional(),
+  categoryId: categoryIdSchema.nullable().optional(),
 });
 export type CreateSubscriptionRequest = z.output<typeof createSubscriptionRequestSchema>;
 
@@ -76,10 +80,10 @@ export const updateSubscriptionRequestSchema = z
     name: name.optional(),
     status: z.enum(["active", "ignored"]).optional(),
     confirmed: z.boolean().optional(),
-    amountCents: positiveCents.optional(),
+    amountCents: spendingCentsSchema.optional(),
     period: billingPeriodSchema.optional(),
     nextChargeOn: z.iso.date().nullable().optional(),
-    categoryId: categoryId.nullable().optional(),
+    categoryId: categoryIdSchema.nullable().optional(),
   })
   .refine((body) => Object.keys(body).length > 0, { message: "nada para alterar" });
 export type UpdateSubscriptionRequest = z.output<typeof updateSubscriptionRequestSchema>;

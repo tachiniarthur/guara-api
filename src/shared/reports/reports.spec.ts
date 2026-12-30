@@ -1,7 +1,5 @@
 import type { InvestmentSummaryResponse, Position, SpendingSummaryResponse } from "../schemas";
 import {
-  brDateTime,
-  monthLabel,
   monthlySpendingCsv,
   monthlySpendingPdf,
   portfolioCsv,
@@ -56,13 +54,6 @@ describe("reais", () => {
     expect(reais(123_456)).toBe("1234,56");
     expect(reais(-5)).toBe("-0,05");
     expect(reais(0)).toBe("0,00");
-  });
-});
-
-describe("datas e meses", () => {
-  it("hora de São Paulo e mês por extenso", () => {
-    expect(brDateTime(new Date("2026-10-23T02:30:00Z"))).toBe("22/10/2026 às 23:30");
-    expect(monthLabel("2026-03")).toBe("março de 2026");
   });
 });
 

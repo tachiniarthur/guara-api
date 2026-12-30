@@ -1,10 +1,12 @@
 import { z } from "zod";
+import {
+  categoryIdSchema,
+  monthKeySchema,
+  signedCentsSchema,
+  spendingCentsSchema,
+} from "./common.schema";
 
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM");
-const cents = z.number().int();
-const positiveCents = z.number().int().min(1).max(100_000_000_00);
 const name = z.string().trim().min(1).max(80);
-const categoryId = z.string().regex(/^[a-z][a-z_]*$/, "id de categoria");
 const merchantKey = z.string().trim().min(1).max(200);
 
 /**
@@ -14,10 +16,10 @@ const merchantKey = z.string().trim().min(1).max(200);
 export const plannedExpenseSchema = z.object({
   id: z.uuid(),
   name: z.string(),
-  amountCents: cents.describe("Por mês"),
+  amountCents: signedCentsSchema.describe("Por mês"),
   categoryId: z.string().nullable(),
-  startMonth: month.describe("Primeiro mês (YYYY-MM)"),
-  endMonth: month.nullable().describe("Último mês, inclusive (YYYY-MM); null = sem fim"),
+  startMonth: monthKeySchema.describe("Primeiro mês (YYYY-MM)"),
+  endMonth: monthKeySchema.nullable().describe("Último mês, inclusive (YYYY-MM); null = sem fim"),
   source: z
     .enum(["manual", "detected"])
     .describe("detected: veio de uma sugestão de gasto recorrente"),
@@ -35,10 +37,10 @@ export type PlannedExpenseListResponse = z.output<typeof plannedExpenseListRespo
 export const createPlannedExpenseRequestSchema = z
   .strictObject({
     name,
-    amountCents: positiveCents,
-    startMonth: month.optional().describe("Padrão: o mês seguinte ao atual"),
-    endMonth: month.nullable().optional().describe("Padrão: sem fim"),
-    categoryId: categoryId.nullable().optional(),
+    amountCents: spendingCentsSchema,
+    startMonth: monthKeySchema.optional().describe("Padrão: o mês seguinte ao atual"),
+    endMonth: monthKeySchema.nullable().optional().describe("Padrão: sem fim"),
+    categoryId: categoryIdSchema.nullable().optional(),
     merchantKey: merchantKey
       .optional()
       .describe("A `key` de uma sugestão (`GET .../suggestions`), quando veio de uma"),
@@ -53,10 +55,10 @@ export type CreatePlannedExpenseRequest = z.output<typeof createPlannedExpenseRe
 export const updatePlannedExpenseRequestSchema = z
   .strictObject({
     name: name.optional(),
-    amountCents: positiveCents.optional(),
-    startMonth: month.optional(),
-    endMonth: month.nullable().optional(),
-    categoryId: categoryId.nullable().optional(),
+    amountCents: spendingCentsSchema.optional(),
+    startMonth: monthKeySchema.optional(),
+    endMonth: monthKeySchema.nullable().optional(),
+    categoryId: categoryIdSchema.nullable().optional(),
   })
   .refine((body) => Object.values(body).some((value) => value !== undefined), {
     message: "Informe ao menos um campo.",
@@ -69,9 +71,11 @@ export const plannedExpenseIdParamSchema = z.object({ id: z.uuid() });
 export const plannedExpenseSuggestionSchema = z.object({
   key: z.string().describe("Estabelecimento; vai no `merchantKey` ao aceitar ou dispensar"),
   name: z.string(),
-  amountCents: cents.describe("Total do mês mais recente da sequência"),
+  amountCents: signedCentsSchema.describe("Total do mês mais recente da sequência"),
   categoryId: z.string().nullable(),
-  months: z.array(month).describe("Meses seguidos com o gasto, do mais antigo ao mais novo"),
+  months: z
+    .array(monthKeySchema)
+    .describe("Meses seguidos com o gasto, do mais antigo ao mais novo"),
   lastChargeOn: z.iso.date(),
 });
 export type PlannedExpenseSuggestion = z.output<typeof plannedExpenseSuggestionSchema>;
@@ -109,14 +113,14 @@ export const projectionItemSchema = z.object({
   id: z.uuid(),
   name: z.string(),
   categoryId: z.string().nullable(),
-  amountCents: cents,
+  amountCents: signedCentsSchema,
 });
 
 export const projectedMonthSchema = z.object({
-  month,
-  totalCents: cents,
-  subscriptionsCents: cents,
-  plannedCents: cents,
+  month: monthKeySchema,
+  totalCents: signedCentsSchema,
+  subscriptionsCents: signedCentsSchema,
+  plannedCents: signedCentsSchema,
   items: z.array(projectionItemSchema).describe("Do maior para o menor"),
 });
 
@@ -125,7 +129,7 @@ export const projectedMonthSchema = z.object({
  * futuros) dos meses depois do atual. O mês atual nunca entra: ele mostra o que já foi gasto.
  */
 export const spendingProjectionResponseSchema = z.object({
-  currentMonth: month,
+  currentMonth: monthKeySchema,
   months: z.array(projectedMonthSchema),
 });
 export type SpendingProjectionResponse = z.output<typeof spendingProjectionResponseSchema>;

@@ -1,12 +1,13 @@
 import { z } from "zod";
+import { signedCentsSchema } from "../common.schema";
 import { budgetProgressSchema } from "./budgets.schema";
 import { moneyValueSchema, monthLabelsSchema, textPartSchema } from "./formatted.schema";
 
-const cents = z.number().int();
-
 const paceSeriesSchema = z.object({
   label: z.string().describe('"Novembro"'),
-  accumulatedCents: z.array(cents).describe("Um por dia, arredondado para reais inteiros"),
+  accumulatedCents: z
+    .array(signedCentsSchema)
+    .describe("Um por dia, arredondado para reais inteiros"),
 });
 
 /** Gasto acumulado do mês contra o anterior. */

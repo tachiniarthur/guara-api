@@ -1,9 +1,6 @@
 import { z } from "zod";
-import { percentSchema } from "./investor-profile.schema";
+import { monthKeySchema, percentSchema, signedCentsSchema } from "./common.schema";
 import { cursorPageSchema, cursorPaginationQuerySchema } from "./pagination.schema";
-
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM");
-const cents = z.number().int();
 
 /** Lançamento como as rotas de gastos mostram (sem campos internos do provedor). */
 export const spendingTransactionSchema = z.object({
@@ -11,7 +8,7 @@ export const spendingTransactionSchema = z.object({
   accountId: z.uuid(),
   occurredOn: z.iso.date(),
   occurredAt: z.iso.datetime().nullable(),
-  amountCents: cents.describe("Sempre positivo; o sentido vem de `direction`"),
+  amountCents: signedCentsSchema.describe("Sempre positivo; o sentido vem de `direction`"),
   direction: z.enum(["debit", "credit"]),
   kind: z.enum([
     "purchase",
@@ -30,14 +27,14 @@ export const spendingTransactionSchema = z.object({
 export type SpendingTransaction = z.output<typeof spendingTransactionSchema>;
 
 export const spendingMonthQuerySchema = z.object({
-  month: month.optional().describe("Padrão: o mês atual (São Paulo)"),
+  month: monthKeySchema.optional().describe("Padrão: o mês atual (São Paulo)"),
 });
 export type SpendingMonthQuery = z.output<typeof spendingMonthQuerySchema>;
 
 /** `GET /v1/insights/spending/daily`: entradas e saídas de cada dia do mês, para o gráfico. */
 export const spendingDailyResponseSchema = z.object({
   hasAccounts: z.boolean(),
-  month,
+  month: monthKeySchema,
   daysInMonth: z.number().int(),
   /** Último dia com dado: hoje no mês atual, o último dia num mês fechado. */
   throughDay: z.number().int(),
@@ -45,8 +42,8 @@ export const spendingDailyResponseSchema = z.object({
     .array(
       z.object({
         day: z.number().int().describe("1 a 31"),
-        incomeCents: cents,
-        spentCents: cents.describe("Gasto do dia menos estornos (pode ser negativo)"),
+        incomeCents: signedCentsSchema,
+        spentCents: signedCentsSchema.describe("Gasto do dia menos estornos (pode ser negativo)"),
       }),
     )
     .describe("Do dia 1 até `throughDay`, um por dia (zerado sem lançamento). Vazio sem conta"),
@@ -55,25 +52,27 @@ export type SpendingDailyResponse = z.output<typeof spendingDailyResponseSchema>
 
 /** `GET /v1/insights/spending`: para onde foi o dinheiro no mês. */
 export const spendingSummaryResponseSchema = z.object({
-  month,
+  month: monthKeySchema,
   /** `false` sem nenhuma conta conectada: os totais vêm `null`, não zero. */
   hasAccounts: z.boolean(),
-  spentCents: cents.nullable().describe("Compras, tarifas e outros débitos, menos estornos"),
-  incomeCents: cents.nullable(),
-  balanceCents: cents.nullable().describe("Receita − gasto"),
+  spentCents: signedCentsSchema
+    .nullable()
+    .describe("Compras, tarifas e outros débitos, menos estornos"),
+  incomeCents: signedCentsSchema.nullable(),
+  balanceCents: signedCentsSchema.nullable().describe("Receita − gasto"),
   categories: z.array(
     z.object({
       categoryId: z.string().nullable().describe("null = sem categoria"),
       name: z.string(),
-      spentCents: cents,
+      spentCents: signedCentsSchema,
       count: z.number().int(),
       sharePct: percentSchema.nullable().describe("Parte do gasto do mês"),
-      averageCents: cents
+      averageCents: signedCentsSchema
         .nullable()
         .describe("Média dos 3 meses anteriores; null sem esse histórico"),
       changePct: percentSchema.nullable().describe("Contra a média dos 3 meses anteriores"),
       subcategories: z.array(
-        z.object({ categoryId: z.string(), name: z.string(), spentCents: cents }),
+        z.object({ categoryId: z.string(), name: z.string(), spentCents: signedCentsSchema }),
       ),
     }),
   ),
@@ -81,7 +80,7 @@ export const spendingSummaryResponseSchema = z.object({
     z.object({
       merchantKey: z.string(),
       merchantName: z.string(),
-      spentCents: cents,
+      spentCents: signedCentsSchema,
       count: z.number().int(),
     }),
   ),
@@ -98,10 +97,10 @@ export const spendingMonthlyResponseSchema = z.object({
   hasAccounts: z.boolean(),
   months: z.array(
     z.object({
-      month,
-      spentCents: cents.nullable(),
-      incomeCents: cents.nullable(),
-      balanceCents: cents.nullable(),
+      month: monthKeySchema,
+      spentCents: signedCentsSchema.nullable(),
+      incomeCents: signedCentsSchema.nullable(),
+      balanceCents: signedCentsSchema.nullable(),
     }),
   ),
 });
@@ -123,8 +122,8 @@ export type SpendingCategoryQuery = z.output<typeof spendingCategoryQuerySchema>
 export const spendingCategoryResponseSchema = z.object({
   categoryId: z.string().nullable(),
   name: z.string(),
-  month,
-  spentCents: cents.nullable().describe("null sem conta conectada"),
+  month: monthKeySchema,
+  spentCents: signedCentsSchema.nullable().describe("null sem conta conectada"),
   transactions: cursorPageSchema(spendingTransactionSchema),
 });
 export type SpendingCategoryResponse = z.output<typeof spendingCategoryResponseSchema>;

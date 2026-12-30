@@ -1,10 +1,7 @@
 import { z } from "zod";
-import { INSTRUMENT_TYPES, MAX_AMOUNT_CENTS, MOVEMENT_KINDS, RISK_LEVELS } from "../portfolio";
-import {
-  assetClassSchema,
-  investorProfileKindSchema,
-  percentSchema,
-} from "./investor-profile.schema";
+import { INSTRUMENT_TYPES, MOVEMENT_KINDS, RISK_LEVELS } from "../portfolio";
+import { centsSchema, percentSchema, positiveCentsSchema } from "./common.schema";
+import { assetClassSchema, investorProfileKindSchema } from "./investor-profile.schema";
 import { micCodeSchema, tickerSchema } from "./market.schema";
 
 export const instrumentTypeSchema = z.enum(INSTRUMENT_TYPES);
@@ -12,9 +9,6 @@ export const riskLevelSchema = z.enum(RISK_LEVELS);
 export const positionSourceSchema = z.enum(["manual", "malvo"]);
 export const movementKindSchema = z.enum(MOVEMENT_KINDS);
 
-/** Centavos inteiros, nunca negativos, até R$ 100 bilhões (`MAX_AMOUNT_CENTS`). */
-export const centsSchema = z.number().int().min(0).max(MAX_AMOUNT_CENTS);
-const positiveCents = centsSchema.min(1);
 /** Quantidade em decimal com até 12 dígitos inteiros e 8 casas ("10", "0.00012345"). */
 export const quantitySchema = z
   .string()
@@ -99,13 +93,14 @@ export type UpdatePositionRequest = z.output<typeof updatePositionRequestSchema>
 /** Body de `POST /v1/investments/positions/:id/movements`. */
 export const createMovementRequestSchema = z.strictObject({
   kind: movementKindSchema,
-  amountCents: positiveCents
+  amountCents: positiveCentsSchema
     .optional()
     .describe("Valor aplicado ou resgatado em reais, com custos. Obrigatório fora dos EUA"),
   originalAmount: originalAmountSchema
     .optional()
     .describe("Posição dos EUA: valor em US$ (convertido pelo dólar do dia da movimentação)"),
   quantity: quantitySchema
+    .refine((quantity) => Number(quantity) > 0, "informe uma quantidade maior que zero")
     .optional()
     .describe("Obrigatória para ativos com ticker; sem ela o movimento é só por valor"),
   occurredOn: day.describe("Data da movimentação (não pode ser futura)"),

@@ -1,6 +1,5 @@
 import { z } from "zod";
-import { centsSchema } from "./investments.schema";
-import { percentSchema } from "./investor-profile.schema";
+import { centsSchema, percentSchema, signedCentsSchema } from "./common.schema";
 
 export const goalProgressSourceSchema = z.enum(["manual", "positions"]);
 export type GoalProgressSource = z.output<typeof goalProgressSourceSchema>;
@@ -53,33 +52,33 @@ export type UpdateGoalRequest = z.output<typeof updateGoalRequestSchema>;
 
 export const goalIdParamSchema = z.object({ id: z.uuid() });
 
-const cents = z.number().int();
-
 export const goalSchema = z.object({
   id: z.uuid(),
   name: z.string(),
-  targetCents: cents.describe("Valor nominal na data"),
+  targetCents: signedCentsSchema.describe("Valor nominal na data"),
   targetDate: z.iso.date(),
-  targetTodayCents: cents
+  targetTodayCents: signedCentsSchema
     .nullable()
     .describe("O alvo em valores de hoje, pela inflação padrão; null sem taxa de inflação"),
   simulationId: z.uuid().nullable(),
   progressSource: goalProgressSourceSchema,
-  currentAmountCents: cents.nullable().describe("Valor informado (progresso manual)"),
+  currentAmountCents: signedCentsSchema.nullable().describe("Valor informado (progresso manual)"),
   currentAmountDate: z.iso.date().nullable(),
   positionIds: z.array(z.uuid()),
   progress: z.object({
-    currentCents: cents.nullable().describe("null: sem valor informado ou posições sem valor"),
+    currentCents: signedCentsSchema
+      .nullable()
+      .describe("null: sem valor informado ou posições sem valor"),
     pct: percentSchema.nullable().describe("% do alvo"),
-    remainingCents: cents.nullable(),
+    remainingCents: signedCentsSchema.nullable(),
     achieved: z.boolean().nullable(),
     monthsLeft: z.number().int(),
     unvaluedPositions: z.number().int(),
     requiredContribution: z
       .object({
-        monthlyTodayCents: cents,
-        firstNominalCents: cents,
-        lastNominalCents: cents,
+        monthlyTodayCents: signedCentsSchema,
+        firstNominalCents: signedCentsSchema,
+        lastNominalCents: signedCentsSchema,
       })
       .nullable()
       .describe(
@@ -98,10 +97,12 @@ export const goalSchema = z.object({
     .describe("Premissas padrão (pelo prazo da meta) do alvo de hoje e do aporte estimado"),
   fromSimulation: z
     .object({
-      targetTodayCents: cents.describe("Alvo da simulação, em valores de hoje"),
+      targetTodayCents: signedCentsSchema.describe("Alvo da simulação, em valores de hoje"),
       annualInflationPct: z.string().describe("Inflação das premissas salvas na simulação"),
       months: z.number().int().describe("Meses de hoje até a data da meta, na criação"),
-      targetNominalCents: cents.describe("O alvo de hoje corrigido até a data: o targetCents"),
+      targetNominalCents: signedCentsSchema.describe(
+        "O alvo de hoje corrigido até a data: o targetCents",
+      ),
     })
     .nullable()
     .describe(

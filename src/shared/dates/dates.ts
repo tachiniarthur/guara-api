@@ -5,7 +5,7 @@
  * TS puro, sem dependência do Nest, para virar `packages/utils` no futuro.
  */
 import { TZDate } from "@date-fns/tz";
-import { endOfDay, endOfMonth, startOfDay, startOfMonth } from "date-fns";
+import { endOfMonth, startOfMonth } from "date-fns";
 
 export const APP_TIME_ZONE = "America/Sao_Paulo";
 
@@ -21,16 +21,6 @@ function inZone(date: DateInput): TZDate {
 }
 
 const toUtc = (date: TZDate): Date => new Date(date.getTime());
-
-/** 00:00:00.000 do dia em SP. */
-export function startOfDayInSaoPaulo(date: DateInput): Date {
-  return toUtc(startOfDay(inZone(date)));
-}
-
-/** 23:59:59.999 do dia em SP. */
-export function endOfDayInSaoPaulo(date: DateInput): Date {
-  return toUtc(endOfDay(inZone(date)));
-}
 
 /** 00:00:00.000 do dia 1 do mês em SP. */
 export function startOfMonthInSaoPaulo(date: DateInput): Date {

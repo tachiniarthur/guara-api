@@ -1,6 +1,6 @@
 import { z } from "zod";
+import { percentSchema, signedCentsSchema } from "./common.schema";
 import { budgetStatusSchema } from "./budgets.schema";
-import { percentSchema } from "./investor-profile.schema";
 import { billingPeriodSchema } from "./subscriptions.schema";
 
 /**
@@ -14,29 +14,31 @@ export type DashboardBlockReason = z.output<typeof dashboardBlockReasonSchema>;
 const block = <T extends z.ZodType>(data: T) =>
   z.object({ data: data.nullable(), reason: dashboardBlockReasonSchema });
 
-const cents = z.number().int();
-
 export const dashboardResponseSchema = z.object({
   generatedAt: z.iso.datetime(),
   netWorth: block(
     z.object({
-      investedCents: cents.describe("Posições com valor conhecido"),
-      belongingsNetCents: cents.describe("Bens − saldo devedor"),
-      accountsCents: cents
+      investedCents: signedCentsSchema.describe("Posições com valor conhecido"),
+      belongingsNetCents: signedCentsSchema.describe("Bens − saldo devedor"),
+      accountsCents: signedCentsSchema
         .nullable()
         .describe("Saldo das contas (corrente e poupança); null sem conta ou sem saldo informado"),
-      totalCents: cents
+      totalCents: signedCentsSchema
         .nullable()
         .describe("Investimentos + bens + contas; null se uma conta conectada está sem saldo"),
-      investmentsMonthChangeCents: cents
+      investmentsMonthChangeCents: signedCentsSchema
         .nullable()
         .describe("Variação dos investimentos no mês; null sem foto do fim do mês anterior"),
     }),
   ),
   accounts: block(
     z.object({
-      totalCents: cents.nullable().describe("Soma das contas; null se alguma está sem saldo"),
-      cardBillsCents: cents.nullable().describe("Soma das faturas abertas; null sem cartão"),
+      totalCents: signedCentsSchema
+        .nullable()
+        .describe("Soma das contas; null se alguma está sem saldo"),
+      cardBillsCents: signedCentsSchema
+        .nullable()
+        .describe("Soma das faturas abertas; null sem cartão"),
       items: z.array(
         z.object({
           id: z.uuid(),
@@ -44,7 +46,9 @@ export const dashboardResponseSchema = z.object({
           name: z.string(),
           institutionName: z.string(),
           maskedNumber: z.string().nullable(),
-          balanceCents: cents.nullable().describe("Conta: saldo; cartão: fatura aberta"),
+          balanceCents: signedCentsSchema
+            .nullable()
+            .describe("Conta: saldo; cartão: fatura aberta"),
           balanceUpdatedAt: z.iso.datetime().nullable(),
         }),
       ),
@@ -53,14 +57,14 @@ export const dashboardResponseSchema = z.object({
   monthSpending: block(
     z.object({
       month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/),
-      spentCents: cents,
+      spentCents: signedCentsSchema,
       budget: z
         .object({
           id: z.uuid(),
-          limitCents: cents,
-          remainingCents: cents.describe("Pode ser negativo depois do teto"),
+          limitCents: signedCentsSchema,
+          remainingCents: signedCentsSchema.describe("Pode ser negativo depois do teto"),
           usedPct: percentSchema,
-          projectedCents: cents.nullable(),
+          projectedCents: signedCentsSchema.nullable(),
           status: budgetStatusSchema,
         })
         .nullable()
@@ -70,13 +74,13 @@ export const dashboardResponseSchema = z.object({
   upcomingSubscriptions: block(
     z.object({
       activeCount: z.number().int(),
-      monthlyTotalCents: cents,
+      monthlyTotalCents: signedCentsSchema,
       items: z
         .array(
           z.object({
             id: z.uuid(),
             name: z.string(),
-            amountCents: cents,
+            amountCents: signedCentsSchema,
             period: billingPeriodSchema,
             nextChargeOn: z.iso.date(),
           }),
@@ -101,9 +105,9 @@ export const dashboardResponseSchema = z.object({
           z.object({
             id: z.uuid(),
             name: z.string(),
-            targetCents: cents,
+            targetCents: signedCentsSchema,
             targetDate: z.iso.date(),
-            currentCents: cents.nullable(),
+            currentCents: signedCentsSchema.nullable(),
             pct: percentSchema.nullable(),
           }),
         )
@@ -122,8 +126,8 @@ export const dashboardResponseSchema = z.object({
             currency: z.string().describe("moeda do alvo e do preço (BRL ou USD)"),
             assetName: z.string().nullable(),
             direction: z.enum(["buy", "sell"]),
-            targetPriceCents: cents,
-            currentPriceCents: cents,
+            targetPriceCents: signedCentsSchema,
+            currentPriceCents: signedCentsSchema,
             distancePct: percentSchema,
           }),
         )

@@ -54,61 +54,65 @@ const quantityText = (value: ReturnType<typeof dec>) => value.toDecimalPlaces(8)
 
 const roundCents = (value: ReturnType<typeof dec>) => value.toDecimalPlaces(0).toNumber();
 
+type FailureReason = Extract<MovementResult, { ok: false }>["reason"];
+type Balance = Pick<PositionState, "quantity" | "averagePriceCents">;
+
 export function applyMovement(position: PositionState, movement: MovementInput): MovementResult {
+  const balance =
+    movement.kind === "contribution" ? contribute(position, movement) : redeem(position, movement);
+  if (typeof balance === "string") return { ok: false, reason: balance };
+  if (position.manualValueCents === null)
+    return { ok: true, position: { ...position, ...balance } };
+
+  const signed = movement.kind === "contribution" ? movement.amountCents : -movement.amountCents;
+  const manualValueCents = position.manualValueCents + signed;
+  if (manualValueCents < 0) return { ok: false, reason: "amount_exceeds" };
+  const manualValueDate =
+    position.manualValueDate && position.manualValueDate > movement.occurredOn
+      ? position.manualValueDate
+      : movement.occurredOn;
+  return { ok: true, position: { ...position, ...balance, manualValueCents, manualValueDate } };
+}
+
+/** Aporte: soma a quantidade (se veio) e recalcula o preço médio pelo valor pago. */
+function contribute(position: PositionState, movement: MovementInput): Balance | FailureReason {
   const quantity = dec(position.quantity);
-  const average = dec(position.averagePriceCents);
-  let next: PositionState;
+  const total = quantity.plus(movement.quantity ?? 0);
+  if (total.isZero()) return "no_base";
+  const cost = quantity.times(position.averagePriceCents).plus(movement.amountCents);
+  return {
+    quantity: movement.quantity === null ? position.quantity : quantityText(total),
+    averagePriceCents: roundCents(cost.dividedBy(total)),
+  };
+}
 
+/** Resgate: tira a quantidade e mantém o preço médio; por valor, tira a mesma fração do custo. */
+function redeem(position: PositionState, movement: MovementInput): Balance | FailureReason {
+  const quantity = dec(position.quantity);
   if (movement.quantity !== null) {
-    const delta = dec(movement.quantity);
-    if (movement.kind === "contribution") {
-      const total = quantity.plus(delta);
-      next = {
-        ...position,
-        quantity: quantityText(total),
-        averagePriceCents: roundCents(
-          quantity.times(average).plus(movement.amountCents).dividedBy(total),
-        ),
-      };
-    } else {
-      if (delta.gt(quantity)) return { ok: false, reason: "quantity_exceeds" };
-      next = { ...position, quantity: quantityText(quantity.minus(delta)) };
-    }
-  } else if (movement.kind === "contribution") {
-    if (quantity.isZero()) return { ok: false, reason: "no_base" };
-    next = {
-      ...position,
-      averagePriceCents: roundCents(
-        quantity.times(average).plus(movement.amountCents).dividedBy(quantity),
-      ),
+    if (dec(movement.quantity).gt(quantity)) return "quantity_exceeds";
+    return {
+      quantity: quantityText(quantity.minus(movement.quantity)),
+      averagePriceCents: position.averagePriceCents,
     };
-  } else {
-    // Resgate por valor: a fração sai do valor atual (ou do custo, sem valor informado).
-    const cost = quantity.times(average);
-    const base = position.manualValueCents !== null ? dec(position.manualValueCents) : cost;
-    if (base.isZero()) return { ok: false, reason: "no_base" };
-    if (dec(movement.amountCents).gt(base)) return { ok: false, reason: "amount_exceeds" };
-    const remaining = dec(1).minus(dec(movement.amountCents).dividedBy(base));
-    next = { ...position, averagePriceCents: roundCents(average.times(remaining)) };
   }
-
-  if (position.manualValueCents !== null) {
-    const signed = movement.kind === "contribution" ? movement.amountCents : -movement.amountCents;
-    const value = position.manualValueCents + signed;
-    if (value < 0) return { ok: false, reason: "amount_exceeds" };
-    next.manualValueCents = value;
-    next.manualValueDate =
-      position.manualValueDate && position.manualValueDate > movement.occurredOn
-        ? position.manualValueDate
-        : movement.occurredOn;
-  }
-  return { ok: true, position: next };
+  // A fração sai do valor informado ou, sem ele, do custo.
+  const base =
+    position.manualValueCents === null
+      ? quantity.times(position.averagePriceCents)
+      : dec(position.manualValueCents);
+  if (base.isZero()) return "no_base";
+  if (dec(movement.amountCents).gt(base)) return "amount_exceeds";
+  const remaining = dec(1).minus(dec(movement.amountCents).dividedBy(base));
+  return {
+    quantity: position.quantity,
+    averagePriceCents: roundCents(dec(position.averagePriceCents).times(remaining)),
+  };
 }
 
 /**
  * Preço médio na moeda do ativo (posição dos EUA, em US$) depois do movimento, texto decimal com
- * até 10 casas: o aporte recalcula pelo valor pago; o resgate mantém. `null` se a posição
- * zerada não muda.
+ * até 10 casas: o aporte recalcula pelo valor pago; o resgate mantém.
  */
 export function applyOriginalAverage(
   before: { quantity: string; originalAveragePrice: string },

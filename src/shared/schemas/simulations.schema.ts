@@ -1,8 +1,13 @@
 import { z } from "zod";
 import { dec } from "../finance/decimal";
 import { MAX_SIMULATION_MONTHS } from "../simulations/projection";
-import { centsSchema } from "./investments.schema";
-import { percentSchema } from "./investor-profile.schema";
+import {
+  categoryIdSchema,
+  centsSchema,
+  percentSchema,
+  positiveCentsSchema,
+  signedCentsSchema,
+} from "./common.schema";
 
 export const simulationKindSchema = z.enum(["retirement", "goal", "spending_cut"]);
 
@@ -20,7 +25,6 @@ const annualPct = (min: number, max: number) =>
       message: `use um valor entre ${min}% e ${max}% ao ano`,
     });
 
-const positiveCents = centsSchema.min(1);
 const months = z.number().int().min(0).max(MAX_SIMULATION_MONTHS);
 const age = z.number().int().min(0).max(120);
 
@@ -46,7 +50,7 @@ export const retirementInputSchema = z
     monthlyContributionCents: centsSchema
       .default(0)
       .describe("Aporte mensal em reais de hoje, corrigido pela inflação"),
-    desiredMonthlyIncomeCents: positiveCents
+    desiredMonthlyIncomeCents: positiveCentsSchema
       .optional()
       .describe("Renda mensal desejada na aposentadoria, em reais de hoje"),
   })
@@ -60,7 +64,7 @@ export const retirementInputSchema = z
   });
 
 export const goalInputSchema = z.strictObject({
-  targetCents: positiveCents.describe("Valor do objetivo em reais de hoje"),
+  targetCents: positiveCentsSchema.describe("Valor do objetivo em reais de hoje"),
   months: months.describe("Prazo em meses"),
   initialCents: centsSchema.default(0).describe("Quanto já tem guardado para o objetivo"),
   monthlyContributionCents: centsSchema
@@ -72,14 +76,14 @@ export const goalInputSchema = z.strictObject({
 export const spendingCutSourceSchema = z.discriminatedUnion("type", [
   z.strictObject({
     type: z.literal("category"),
-    categoryId: z.string().regex(/^[a-z][a-z_]*$/),
+    categoryId: categoryIdSchema,
   }),
   z.strictObject({ type: z.literal("subscription"), subscriptionId: z.uuid() }),
 ]);
 export type SpendingCutSource = z.output<typeof spendingCutSourceSchema>;
 
 export const spendingCutInputSchema = z.strictObject({
-  monthlyAmountCents: positiveCents
+  monthlyAmountCents: positiveCentsSchema
     .optional()
     .describe("Quanto deixa de gastar por mês, em reais de hoje. Sem ele, envie `source`"),
   source: spendingCutSourceSchema
@@ -131,8 +135,6 @@ export const simulationIdParamSchema = z.object({ id: z.uuid() });
 // ---------------------------------------------------------------------------------------------
 // Respostas
 
-const cents = z.number().int();
-
 export const referenceRateSchema = z.object({
   pct: z.string().nullable().describe("% ao ano; null se nunca houve valor"),
   referenceDate: z.iso.date().nullable().describe("Data do dado na fonte"),
@@ -180,31 +182,33 @@ export type ResolvedAssumptionsView = z.output<typeof resolvedAssumptionsSchema>
 
 const projectionSchema = z.object({
   months: z.number().int(),
-  finalNominalCents: cents,
-  finalTodayCents: cents.describe("Em valores de hoje (descontada a inflação)"),
-  contributedNominalCents: cents,
-  contributedTodayCents: cents,
-  earningsNominalCents: cents,
-  earningsTodayCents: cents,
+  finalNominalCents: signedCentsSchema,
+  finalTodayCents: signedCentsSchema.describe("Em valores de hoje (descontada a inflação)"),
+  contributedNominalCents: signedCentsSchema,
+  contributedTodayCents: signedCentsSchema,
+  earningsNominalCents: signedCentsSchema,
+  earningsTodayCents: signedCentsSchema,
   points: z.array(
     z.object({
       month: z.number().int(),
-      nominalCents: cents,
-      todayCents: cents,
-      contributedTodayCents: cents,
+      nominalCents: signedCentsSchema,
+      todayCents: signedCentsSchema,
+      contributedTodayCents: signedCentsSchema,
     }),
   ),
 });
 
 const requiredContributionSchema = z.object({
-  monthlyTodayCents: cents,
-  firstNominalCents: cents.describe("Primeiro aporte, já corrigido pela inflação"),
-  lastNominalCents: cents.describe("Último aporte, já corrigido pela inflação"),
+  monthlyTodayCents: signedCentsSchema,
+  firstNominalCents: signedCentsSchema.describe("Primeiro aporte, já corrigido pela inflação"),
+  lastNominalCents: signedCentsSchema.describe("Último aporte, já corrigido pela inflação"),
 });
 
 const goalSuggestionSchema = z.object({
-  targetTodayCents: cents.describe("Alvo para criar uma meta, em valores de hoje"),
-  targetNominalCents: cents.describe("O mesmo alvo corrigido pela inflação até o fim do prazo"),
+  targetTodayCents: signedCentsSchema.describe("Alvo para criar uma meta, em valores de hoje"),
+  targetNominalCents: signedCentsSchema.describe(
+    "O mesmo alvo corrigido pela inflação até o fim do prazo",
+  ),
   months: z.number().int(),
 });
 
@@ -213,18 +217,18 @@ const retirementResultSchema = z.object({
   incomeMonths: z.number().int(),
   accumulation: projectionSchema,
   income: z.object({
-    sustainableMonthlyTodayCents: cents,
-    sustainableMonthlyNominalCents: cents,
-    perpetualMonthlyTodayCents: cents.nullable(),
-    perpetualMonthlyNominalCents: cents.nullable(),
+    sustainableMonthlyTodayCents: signedCentsSchema,
+    sustainableMonthlyNominalCents: signedCentsSchema,
+    perpetualMonthlyTodayCents: signedCentsSchema.nullable(),
+    perpetualMonthlyNominalCents: signedCentsSchema.nullable(),
   }),
   desired: z
     .object({
-      monthlyTodayCents: cents,
-      monthlyNominalCents: cents,
-      requiredPatrimonyTodayCents: cents,
-      requiredPatrimonyNominalCents: cents,
-      gapTodayCents: cents,
+      monthlyTodayCents: signedCentsSchema,
+      monthlyNominalCents: signedCentsSchema,
+      requiredPatrimonyTodayCents: signedCentsSchema,
+      requiredPatrimonyNominalCents: signedCentsSchema,
+      gapTodayCents: signedCentsSchema,
       reached: z.boolean(),
       requiredContribution: requiredContributionSchema.nullable(),
     })
@@ -234,13 +238,13 @@ const retirementResultSchema = z.object({
 
 const goalResultSchema = z.object({
   months: z.number().int(),
-  targetTodayCents: cents,
-  targetNominalCents: cents,
+  targetTodayCents: signedCentsSchema,
+  targetNominalCents: signedCentsSchema,
   alreadyReached: z.boolean(),
   required: requiredContributionSchema.extend({ projection: projectionSchema }).nullable(),
   withContribution: z
     .object({
-      monthlyTodayCents: cents,
+      monthlyTodayCents: signedCentsSchema,
       projection: projectionSchema,
       reachesTarget: z.boolean(),
       monthsToReach: z.number().int().nullable(),
@@ -252,8 +256,8 @@ const goalResultSchema = z.object({
 const spendingCutResultSchema = z.object({
   months: z.number().int(),
   invested: projectionSchema,
-  notInvested: z.object({ nominalCents: cents, todayCents: cents }),
-  differenceTodayCents: cents,
+  notInvested: z.object({ nominalCents: signedCentsSchema, todayCents: signedCentsSchema }),
+  differenceTodayCents: signedCentsSchema,
   goalSuggestion: goalSuggestionSchema,
 });
 
@@ -267,19 +271,19 @@ const resolvedRetirementInputSchema = z.object({
   currentAge: z.number().int(),
   retirementAge: z.number().int(),
   incomeUntilAge: z.number().int(),
-  initialCents: cents,
+  initialCents: signedCentsSchema,
   initialSource: z.enum(["user", "portfolio"]),
-  monthlyContributionCents: cents,
-  desiredMonthlyIncomeCents: cents.nullable(),
+  monthlyContributionCents: signedCentsSchema,
+  desiredMonthlyIncomeCents: signedCentsSchema.nullable(),
 });
 const resolvedGoalInputSchema = z.object({
-  targetCents: cents,
+  targetCents: signedCentsSchema,
   months: z.number().int(),
-  initialCents: cents,
-  monthlyContributionCents: cents.nullable(),
+  initialCents: signedCentsSchema,
+  monthlyContributionCents: signedCentsSchema.nullable(),
 });
 const resolvedSpendingCutInputSchema = z.object({
-  monthlyAmountCents: cents,
+  monthlyAmountCents: signedCentsSchema,
   months: z.number().int(),
   description: z.string().nullable(),
   source: z
@@ -361,7 +365,7 @@ export const simulationDefaultsResponseSchema = z.object({
     ),
   referenceRates: referenceRatesSchema,
   portfolio: z.object({
-    investedCents: cents.describe(
+    investedCents: signedCentsSchema.describe(
       "Valor investido hoje (padrão do valor inicial da aposentadoria)",
     ),
     unvaluedPositions: z.number().int(),
@@ -375,10 +379,22 @@ export type SimulationDefaultsResponse = z.output<typeof simulationDefaultsRespo
 export const spendingSuggestionsResponseSchema = z.object({
   hasAccounts: z.boolean(),
   categories: z
-    .array(z.object({ categoryId: z.string(), name: z.string(), monthlyAverageCents: cents }))
+    .array(
+      z.object({
+        categoryId: z.string(),
+        name: z.string(),
+        monthlyAverageCents: signedCentsSchema,
+      }),
+    )
     .describe("Maiores categorias pela média dos 3 meses anteriores"),
   subscriptions: z
-    .array(z.object({ subscriptionId: z.uuid(), name: z.string(), monthlyAmountCents: cents }))
+    .array(
+      z.object({
+        subscriptionId: z.uuid(),
+        name: z.string(),
+        monthlyAmountCents: signedCentsSchema,
+      }),
+    )
     .describe("Assinaturas ativas, da mais cara à mais barata (por mês)"),
 });
 export type SpendingSuggestionsResponse = z.output<typeof spendingSuggestionsResponseSchema>;

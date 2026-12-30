@@ -1,8 +1,8 @@
 import { z } from "zod";
+import { monthKeySchema } from "./common.schema";
 import { REPORT_FORMATS, REPORT_TYPES, REPORT_TYPE_FORMATS } from "../reports/labels";
 
 const day = z.iso.date();
-const month = z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/, "no formato YYYY-MM");
 
 export const reportTypeSchema = z
   .enum(REPORT_TYPES)
@@ -34,7 +34,7 @@ export const createReportExportRequestSchema = z
     format: reportFormatSchema,
     from: day.optional().describe("transactions: primeiro dia (São Paulo)"),
     to: day.optional().describe("transactions: último dia, até hoje; até 366 dias de período"),
-    month: month.optional().describe("monthly_spending: mês do relatório, até o atual"),
+    month: monthKeySchema.optional().describe("monthly_spending: mês do relatório, até o atual"),
   })
   .superRefine((body, ctx) => {
     if (!REPORT_TYPE_FORMATS[body.type].includes(body.format)) {

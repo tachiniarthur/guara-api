@@ -5,11 +5,10 @@ import {
   type InvestorProfileKind,
 } from "../investor-profile/questionnaire";
 import { ASSET_CLASSES } from "../portfolio/asset-classes";
+import { percentSchema } from "./common.schema";
 
 export const investorProfileKindSchema = z.enum(INVESTOR_PROFILES);
 export const assetClassSchema = z.enum(ASSET_CLASSES);
-/** Porcentagem como string decimal com duas casas ("40.00"). */
-export const percentSchema = z.string().regex(/^-?\d+\.\d{2}$/);
 
 export const allocationItemSchema = z.object({
   assetClass: assetClassSchema,
