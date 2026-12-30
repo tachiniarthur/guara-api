@@ -8,9 +8,9 @@ import {
   type TransactionListFilter,
   TransactionsService,
 } from "@/modules/transactions/transactions.service";
+import { UNCATEGORIZED_NAME, categoryNames } from "@/shared/categories";
 import { addDaysToDayKey, addMonthsToDayKey, dayKeyInSaoPaulo } from "@/shared/dates";
 import type {
-  Category,
   SpendingCategoryQuery,
   SpendingCategoryResponse,
   SpendingDailyResponse,
@@ -35,32 +35,6 @@ export const AVERAGE_MONTHS = 3;
 /** Janela padrão da busca de lançamentos (sem `from`). PROVISÓRIO. */
 export const SEARCH_DEFAULT_DAYS = 90;
 const UNCATEGORIZED = "uncategorized";
-const UNCATEGORIZED_NAME = "Sem categoria";
-
-interface CategoryNames {
-  nameOf: Map<string, string>;
-  parentOf: Map<string, string | null>;
-  childrenOf: Map<string, string[]>;
-}
-
-function categoryNames(tree: Category[]): CategoryNames {
-  const nameOf = new Map<string, string>();
-  const parentOf = new Map<string, string | null>();
-  const childrenOf = new Map<string, string[]>();
-  for (const category of tree) {
-    nameOf.set(category.id, category.name);
-    parentOf.set(category.id, null);
-    childrenOf.set(
-      category.id,
-      category.subcategories.map((sub) => sub.id),
-    );
-    for (const sub of category.subcategories) {
-      nameOf.set(sub.id, sub.name);
-      parentOf.set(sub.id, category.id);
-    }
-  }
-  return { nameOf, parentOf, childrenOf };
-}
 
 /** Primeiro e último dia do mês, cortado em hoje. */
 function monthRange(month: string, today: string): { from: string; to: string } {

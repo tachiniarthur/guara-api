@@ -24,3 +24,4 @@ export * from "./transactions.schema";
 export * from "./users.schema";
 export * from "./layouts.schema";
 export * from "./planned-expenses.schema";
+export * from "./screens";

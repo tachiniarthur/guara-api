@@ -12,5 +12,6 @@ import { TransactionsModule } from "./transactions.module";
   imports: [TransactionsModule, CategoriesModule],
   controllers: [TransactionsController],
   providers: [TransactionsReadService],
+  exports: [TransactionsReadService],
 })
 export class TransactionsHttpModule {}

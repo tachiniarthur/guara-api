@@ -2,7 +2,7 @@ import { Controller, Get, Param, Query } from "@nestjs/common";
 import { ApiOperation, ApiTags } from "@nestjs/swagger";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
-import { PlanFeature, PlanLimitsService } from "@/common/plans";
+import { PlanLimitsService } from "@/common/plans";
 import {
   type SpendingCategoryResponse,
   type SpendingMonthlyResponse,
@@ -77,11 +77,7 @@ export class InsightsController {
     @CurrentUser() userId: string,
     @Query() query: SpendingMonthlyQueryDto,
   ): Promise<SpendingMonthlyResponse> {
-    const { limit } = await this.plans.check(userId, PlanFeature.HISTORY);
-    return this.insights.monthly(
-      userId,
-      limit === null ? query.months : Math.min(query.months, limit),
-    );
+    return this.insights.monthly(userId, await this.plans.visibleMonths(userId, query.months));
   }
 
   @Get("categories/:id")

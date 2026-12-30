@@ -108,6 +108,12 @@ export class PlanLimitsService {
     return start === null ? null : `${start}-01`;
   }
 
+  /** Quantos dos últimos `months` meses de lançamentos o plano mostra. */
+  async visibleMonths(userId: string, months: number): Promise<number> {
+    const { limit } = await this.check(userId, PlanFeature.HISTORY);
+    return limit === null ? months : Math.min(months, limit);
+  }
+
   /**
    * Conta um uso do mês (pergunta ao chat, simulação). No limite, lança PLAN_LIMIT_REACHED sem
    * contar. Devolve o total do mês depois deste uso.

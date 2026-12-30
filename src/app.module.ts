@@ -34,6 +34,7 @@ import { PlannedExpensesModule } from "@/modules/planned-expenses/planned-expens
 import { PlansHttpModule } from "@/modules/plans/plans.module";
 import { PriceAlertsModule } from "@/modules/price-alerts/price-alerts.module";
 import { ReportsModule } from "@/modules/reports/reports.module";
+import { ScreensModule } from "@/modules/screens/screens.module";
 import { SimulationsModule } from "@/modules/simulations/simulations.module";
 import { SubscriptionsModule } from "@/modules/subscriptions/subscriptions.module";
 import { TransactionsHttpModule } from "@/modules/transactions/transactions-http.module";
@@ -73,6 +74,7 @@ import { UsersModule } from "@/modules/users/users.module";
     BudgetsModule,
     AnomaliesModule,
     DashboardModule,
+    ScreensModule,
     ReportsModule,
     AccountsHttpModule,
     TransactionsHttpModule,
