@@ -264,7 +264,7 @@ evolução, alocação e exposição, com `InvestmentsWorkerModule` no worker), 
 processor único da fila `spending`, que chama os detectores de cada etapa), `connections`, `accounts` (com as rotas da E03 no `AccountsHttpModule`) e `transactions` (rotas da E04 no `TransactionsHttpModule`; contrato C1: tabelas, leitura,
 `setCategory`, o job `transactions-synced` e o seed de desenvolvimento), `categories` (lista global, regras do usuário e
 o `categorize` do contrato C2, com `CategoriesWorkerModule` para o sync), `dashboard` (painel: blocos independentes dos outros
-módulos, com cache de 60 s), `reports` (relatórios e exportação: pedido na API, arquivo gerado
+módulos, sempre lido na hora), `reports` (relatórios e exportação: pedido na API, arquivo gerado
 pelo `ReportsWorkerModule` no bucket privado `report-exports` do Storage, download pela API e o
 contrato C3 `purgeUser`), `simulations` (simulador e
 simulações salvas; contas em `shared/simulations`), `goals`, `ai` (o assistente único, o Lobo
