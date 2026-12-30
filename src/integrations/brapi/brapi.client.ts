@@ -709,6 +709,8 @@ export class HttpBrapiClient extends BrapiClient {
     const headers: Record<string, string> = this.token
       ? { Authorization: `Bearer ${this.token}` }
       : {};
-    return this.slots.run(() => getJson<T>(this.fetchFn, SERVICE, url.toString(), { headers }));
+    return this.slots.run(() =>
+      getJson<T>(this.fetchFn, SERVICE, url.toString(), { headers, forbiddenKind: "plan" }),
+    );
   }
 }

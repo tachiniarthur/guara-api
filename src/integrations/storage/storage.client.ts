@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { AppConfig } from "@/config";
-import { type FetchFn, HTTP_FETCH, UpstreamError, kindOf } from "../http";
+import { type FetchFn, HTTP_FETCH, fetchUpstream, upstreamStatusError } from "../http";
 
 /**
  * Supabase Storage pela API REST (https://supabase.com/docs/reference/self-hosting-storage,
@@ -49,14 +49,12 @@ export class SupabaseStorageClient extends StorageClient {
   }
 
   async download(bucket: string, path: string): Promise<Buffer | null> {
-    const response = await this.request(
-      `/object/authenticated/${bucket}/${encodePath(path)}`,
-      { method: "GET" },
-      // O Storage responde 400 (com `statusCode: "404"` no corpo) para objeto que não existe.
-      [400, 404],
-    );
-    if (!response) return null;
-    return Buffer.from(await response.arrayBuffer());
+    const response = await this.send(`/object/authenticated/${bucket}/${encodePath(path)}`, {
+      method: "GET",
+    });
+    if (response.ok) return Buffer.from(await response.arrayBuffer());
+    if (await isMissingObject(response)) return null;
+    throw upstreamStatusError(SERVICE, response.status);
   }
 
   async remove(bucket: string, paths: string[]): Promise<void> {
@@ -78,44 +76,37 @@ export class SupabaseStorageClient extends StorageClient {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ prefix: folder, limit: LIST_PAGE, offset }),
       });
-      const items = (await response!.json()) as Array<{ name: string; id: string | null }>;
+      const items = (await response.json()) as Array<{ name: string; id: string | null }>;
       // `id: null` é subpasta, não objeto.
       for (const item of items) if (item.id !== null) paths.push(`${folder}/${item.name}`);
       if (items.length < LIST_PAGE) return paths;
     }
   }
 
-  /** Faz a chamada; status em `missing` devolve `null` (objeto não existe). */
-  private async request(
-    path: string,
-    init: { method: string; headers?: Record<string, string>; body?: RequestInit["body"] },
-    missing: number[] = [],
-  ): Promise<Response | null> {
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.baseUrl}${path}`, {
-        method: init.method,
-        headers: { ...this.headers, ...init.headers },
-        body: init.body,
-        signal: AbortSignal.timeout(TIMEOUT_MS),
-      });
-    } catch (error) {
-      throw new UpstreamError(
-        SERVICE,
-        "unavailable",
-        null,
-        `falha de rede (${(error as Error).name})`,
-      );
-    }
-    if (missing.includes(response.status)) return null;
-    if (!response.ok) {
-      throw new UpstreamError(
-        SERVICE,
-        kindOf(response.status),
-        response.status,
-        `HTTP ${response.status}`,
-      );
-    }
+  /** Chamada que precisa dar certo. */
+  private async request(path: string, init: RequestInit): Promise<Response> {
+    const response = await this.send(path, init);
+    if (!response.ok) throw upstreamStatusError(SERVICE, response.status);
     return response;
   }
+
+  private send(path: string, init: RequestInit): Promise<Response> {
+    return fetchUpstream(this.fetchFn, SERVICE, `${this.baseUrl}${path}`, {
+      method: init.method,
+      headers: { ...this.headers, ...(init.headers as Record<string, string> | undefined) },
+      body: init.body,
+      timeoutMs: TIMEOUT_MS,
+    });
+  }
+}
+
+/**
+ * O Storage responde 400 com `statusCode: "404"` no corpo para objeto que não existe. Os outros
+ * 400 (bucket ou chave errados) são falha de configuração e não podem parecer "sem arquivo".
+ */
+async function isMissingObject(response: Response): Promise<boolean> {
+  if (response.status === 404) return true;
+  if (response.status !== 400) return false;
+  const body = (await response.json().catch(() => null)) as { statusCode?: unknown } | null;
+  return String(body?.statusCode) === "404";
 }

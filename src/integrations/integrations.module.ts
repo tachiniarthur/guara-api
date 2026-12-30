@@ -7,8 +7,9 @@ import { type FetchFn, HTTP_FETCH, refuseFetch } from "./http";
 import { MalvoClient, NotImplementedMalvoClient } from "./malvo/malvo.client";
 import { HttpPushClient, PushClient } from "./push/push.client";
 import { StorageClient, SupabaseStorageClient } from "./storage/storage.client";
-import { HttpTwelveDataClient, TwelveDataClient } from "./twelve-data/twelve-data.client";
 import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-admin.client";
+import { AuthSignInClient, SupabaseAuthSignInClient } from "./supabase-auth/auth-sign-in.client";
+import { HttpTwelveDataClient, TwelveDataClient } from "./twelve-data/twelve-data.client";
 
 /**
  * Clients de serviços externos. A classe abstrata é o token de injeção: módulos dependem de
@@ -35,6 +36,7 @@ import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-a
     { provide: EmailClient, useClass: HttpEmailClient },
     { provide: StorageClient, useClass: SupabaseStorageClient },
     { provide: AuthAdminClient, useClass: SupabaseAuthAdminClient },
+    { provide: AuthSignInClient, useClass: SupabaseAuthSignInClient },
   ],
   exports: [
     HTTP_FETCH,
@@ -46,6 +48,7 @@ import { AuthAdminClient, SupabaseAuthAdminClient } from "./supabase-auth/auth-a
     EmailClient,
     StorageClient,
     AuthAdminClient,
+    AuthSignInClient,
   ],
 })
 export class IntegrationsModule {}

@@ -56,6 +56,13 @@ describe("SupabaseStorageClient", () => {
     expect(calls[0]!.url).toBe("http://supabase.test/storage/v1/object/authenticated/b/u1/a.csv");
   });
 
+  it("outro 400 é falha, não arquivo que não existe", async () => {
+    const { client } = setup(
+      () => new Response('{"statusCode":"403","error":"Unauthorized"}', { status: 400 }),
+    );
+    await expect(client.download("b", "u1/a.csv")).rejects.toMatchObject({ kind: "bad_request" });
+  });
+
   it("remove manda os caminhos em prefixes; list pagina e pula subpastas", async () => {
     const page = (count: number, offset: number) =>
       Array.from({ length: count }, (_, i) => ({ name: `f${offset + i}.csv`, id: `id${i}` }));

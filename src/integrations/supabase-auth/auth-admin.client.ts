@@ -1,6 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { AppConfig } from "@/config";
-import { type FetchFn, HTTP_FETCH, UpstreamError, kindOf } from "../http";
+import { type FetchFn, HTTP_FETCH, fetchUpstream, upstreamStatusError } from "../http";
 
 /**
  * Administração de usuários do Supabase Auth com a service role (só a API usa). Hoje só a
@@ -30,27 +30,12 @@ export class SupabaseAuthAdminClient extends AuthAdminClient {
   }
 
   async deleteUser(userId: string): Promise<void> {
-    let response: Response;
-    try {
-      response = await this.fetchFn(`${this.baseUrl}/admin/users/${encodeURIComponent(userId)}`, {
-        method: "DELETE",
-        headers: this.headers,
-        signal: AbortSignal.timeout(10_000),
-      });
-    } catch (error) {
-      throw new UpstreamError(
-        SERVICE,
-        "unavailable",
-        null,
-        `falha de rede (${(error as Error).name})`,
-      );
-    }
+    const url = `${this.baseUrl}/admin/users/${encodeURIComponent(userId)}`;
+    const response = await fetchUpstream(this.fetchFn, SERVICE, url, {
+      method: "DELETE",
+      headers: this.headers,
+    });
     if (response.ok || response.status === 404) return;
-    throw new UpstreamError(
-      SERVICE,
-      kindOf(response.status),
-      response.status,
-      `HTTP ${response.status}`,
-    );
+    throw upstreamStatusError(SERVICE, response.status);
   }
 }

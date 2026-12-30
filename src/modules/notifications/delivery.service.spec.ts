@@ -266,7 +266,7 @@ describe("DeliveryService", () => {
   it("erro definitivo do provedor não tenta de novo", async () => {
     const { service, email, deliveries } = setup({});
     email.send.mockRejectedValueOnce(
-      new UpstreamError("resend", "plan", 403, "HTTP 403", "validation_error"),
+      new UpstreamError("resend", "auth", 403, "HTTP 403", "validation_error"),
     );
     await service.deliver("n1", false);
     expect(deliveries.get("n1:email")).toMatchObject({

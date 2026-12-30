@@ -2,7 +2,7 @@ import { ErrorCode } from "@/common/errors";
 import { CryptoService } from "@/infra/crypto";
 import type { Database, Tx } from "@/infra/database";
 import { CPF_HASH_CONTEXT, cpfAad } from "./cpf-hash";
-import type { ProfileRow } from "./users.repository";
+import type { ProfileRow, UsersRepository } from "./users.repository";
 import { UsersService } from "./users.service";
 
 const USER_ID = "8f9b6c1e-2d3a-4b5c-9d8e-7f6a5b4c3d2e";
@@ -33,8 +33,15 @@ function setup() {
     findProfile: jest.fn<Promise<ProfileRow | null>, [Tx, string]>(),
     createProfileIfMissing: jest.fn<Promise<void>, [Tx, string]>().mockResolvedValue(undefined),
     updateProfile: jest.fn<Promise<ProfileRow | null>, [Tx, string, object]>(),
+    setCpfIfMissing: jest
+      .fn<Promise<ProfileRow | null>, [Tx, string, { cpfEncrypted: string; cpfHash: string }]>()
+      .mockResolvedValue(null),
   };
-  const service = new UsersService(database as unknown as Database, repository, crypto);
+  const service = new UsersService(
+    database as unknown as Database,
+    repository as unknown as UsersRepository,
+    crypto,
+  );
   return { service, database, repository };
 }
 
@@ -127,14 +134,11 @@ describe("UsersService", () => {
     it("grava o CPF cifrado e com o índice cego, e devolve só o miolo", async () => {
       const { service, repository } = setup();
       repository.findProfile.mockResolvedValue(profile());
-      repository.updateProfile.mockResolvedValue(stored());
+      repository.setCpfIfMissing.mockResolvedValue(stored());
 
       const me = await service.setCpf(USER_ID, { cpf: CPF });
 
-      const patch = repository.updateProfile.mock.calls[0]![2] as {
-        cpfEncrypted: string;
-        cpfHash: string;
-      };
+      const patch = repository.setCpfIfMissing.mock.calls[0]![2];
       expect(patch.cpfHash).toBe(hash);
       expect(patch.cpfEncrypted).not.toContain(CPF);
       expect(crypto.decrypt(patch.cpfEncrypted, cpfAad(USER_ID))).toBe(CPF);
@@ -148,7 +152,7 @@ describe("UsersService", () => {
       await expect(service.setCpf(USER_ID, { cpf: CPF })).resolves.toMatchObject({
         cpfMasked: "***.982.247-**",
       });
-      expect(repository.updateProfile).not.toHaveBeenCalled();
+      expect(repository.setCpfIfMissing).not.toHaveBeenCalled();
     });
 
     it("recusa trocar por outro CPF", async () => {
@@ -159,10 +163,22 @@ describe("UsersService", () => {
       });
     });
 
+    it("dois pedidos juntos: o segundo não troca o CPF do primeiro", async () => {
+      const { service, repository } = setup();
+      repository.findProfile.mockResolvedValueOnce(profile()).mockResolvedValueOnce(stored());
+      await expect(service.setCpf(USER_ID, { cpf: "11144477735" })).rejects.toMatchObject({
+        code: ErrorCode.CONFLICT,
+      });
+      repository.findProfile.mockResolvedValueOnce(profile()).mockResolvedValueOnce(stored());
+      await expect(service.setCpf(USER_ID, { cpf: CPF })).resolves.toMatchObject({
+        cpfMasked: "***.982.247-**",
+      });
+    });
+
     it("CPF de outra conta vira CPF_ALREADY_REGISTERED", async () => {
       const { service, repository } = setup();
       repository.findProfile.mockResolvedValue(profile());
-      repository.updateProfile.mockRejectedValue({
+      repository.setCpfIfMissing.mockRejectedValue({
         cause: { code: "23505", constraint_name: "profiles_cpf_hash_key" },
       });
       await expect(service.setCpf(USER_ID, { cpf: CPF })).rejects.toMatchObject({

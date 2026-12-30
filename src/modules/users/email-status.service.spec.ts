@@ -3,6 +3,7 @@ import { memoryRateLimiter } from "@/common/http/testing";
 import type { Database } from "@/infra/database";
 import { CryptoService } from "@/infra/crypto";
 import { EmailStatusService } from "./email-status.service";
+import type { UsersRepository } from "./users.repository";
 
 const crypto = new CryptoService({ get: () => Buffer.alloc(32, 7).toString("base64") } as never);
 
@@ -12,16 +13,14 @@ function service(
   hasPassword = false,
   rate = memoryRateLimiter(),
 ) {
-  const execute = jest.fn().mockImplementation((query: { queryChunks?: unknown[] }) => {
-    const text = JSON.stringify(query.queryChunks ?? query);
-    return Promise.resolve(
-      text.includes("cpf_registered") ? [{ taken }] : [{ providers, has_password: hasPassword }],
-    );
-  });
+  const users = {
+    findEmailAccount: () => Promise.resolve({ providers, hasPassword }),
+    isCpfRegistered: () => Promise.resolve(taken),
+  } as unknown as UsersRepository;
   const database = {
-    asApi: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn({ execute })),
+    asApi: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
   } as unknown as Database;
-  return new EmailStatusService(database, crypto, rate.limiter);
+  return new EmailStatusService(database, users, crypto, rate.limiter);
 }
 
 const req = (email = "a@b.com", cpf?: string) => ({ email, ...(cpf ? { cpf } : {}) });
@@ -78,8 +77,21 @@ describe("EmailStatusService", () => {
       code: ErrorCode.RATE_LIMITED,
     });
     // Outro IP e a janela seguinte passam.
-    await expect(svc.check(req(), "3.3.3.3")).resolves.toBeDefined();
+    await expect(svc.check(req("c@d.com"), "3.3.3.3")).resolves.toBeDefined();
     rate.clock.now = 61_000;
-    await expect(svc.check(req(), "2.2.2.2")).resolves.toBeDefined();
+    await expect(svc.check(req("c@d.com"), "2.2.2.2")).resolves.toBeDefined();
+  });
+
+  it("limita o mesmo e-mail e o mesmo CPF vindos de vários IPs", async () => {
+    const cpf = "52998224725";
+    const svc = service([]);
+    for (let i = 0; i < 10; i += 1) await svc.check(req(`${i}@b.com`, cpf), `1.0.0.${i}`);
+    await expect(svc.check(req("x@b.com", cpf), "1.0.1.1")).rejects.toMatchObject({
+      code: ErrorCode.RATE_LIMITED,
+    });
+    for (let i = 0; i < 10; i += 1) await svc.check(req("a@b.com"), `2.0.0.${i}`);
+    await expect(svc.check(req("A@b.com"), "2.0.1.1")).rejects.toMatchObject({
+      code: ErrorCode.RATE_LIMITED,
+    });
   });
 });

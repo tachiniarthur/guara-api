@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
 const { profiles } = schema;
@@ -8,9 +8,13 @@ export type ProfileRow = typeof profiles.$inferSelect;
 export interface ProfilePatch {
   displayName?: string | null;
   avatarUrl?: string | null;
-  cpfEncrypted?: string | null;
-  cpfHash?: string | null;
   phone?: string | null;
+}
+
+export interface EmailAccount {
+  /** Meios de entrada como o Supabase os guarda ("email", "google"...); vazio sem conta. */
+  providers: string[];
+  hasPassword: boolean;
 }
 
 /**
@@ -40,5 +44,45 @@ export class UsersRepository {
       .where(eq(profiles.userId, userId))
       .returning();
     return row ?? null;
+  }
+
+  /** Grava o CPF só se a conta ainda não tem um; `null` quando já tinha. */
+  async setCpfIfMissing(
+    db: DbExecutor,
+    userId: string,
+    cpf: { cpfEncrypted: string; cpfHash: string },
+  ): Promise<ProfileRow | null> {
+    const [row] = await db
+      .update(profiles)
+      .set(cpf)
+      .where(and(eq(profiles.userId, userId), isNull(profiles.cpfHash)))
+      .returning();
+    return row ?? null;
+  }
+
+  // As consultas abaixo olham todas as contas pelas funções do banco liberadas para a API
+  // (migrações 0027 a 0031): são das rotas públicas e rodam em `Database.asApi()`.
+
+  async findEmailAccount(db: DbExecutor, email: string): Promise<EmailAccount> {
+    const [row] = await db.execute<{ providers: string[] | null; has_password: boolean }>(
+      sql`select public.auth_email_providers(${email}) as providers,
+        public.auth_email_has_password(${email}) as has_password`,
+    );
+    return { providers: row?.providers ?? [], hasPassword: row?.has_password === true };
+  }
+
+  async isCpfRegistered(db: DbExecutor, cpfHash: string): Promise<boolean> {
+    const [row] = await db.execute<{ taken: boolean }>(
+      sql`select public.cpf_registered(${cpfHash}) as taken`,
+    );
+    return row?.taken === true;
+  }
+
+  /** E-mail da conta que tem este CPF, para o login por CPF. */
+  async findLoginEmailByCpf(db: DbExecutor, cpfHash: string): Promise<string | null> {
+    const [row] = await db.execute<{ email: string | null }>(
+      sql`select public.login_email_by_cpf(${cpfHash}) as email`,
+    );
+    return row?.email ?? null;
   }
 }

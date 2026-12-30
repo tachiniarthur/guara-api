@@ -2,125 +2,82 @@ import { ErrorCode } from "@/common/errors";
 import { memoryRateLimiter } from "@/common/http/testing";
 import { CryptoService } from "@/infra/crypto";
 import type { Database } from "@/infra/database";
-import type { AppConfig } from "@/config";
+import { type AuthSession, UpstreamError } from "@/integrations";
 import { LoginService } from "./login.service";
+import type { UsersRepository } from "./users.repository";
 
 const crypto = new CryptoService({ get: () => Buffer.alloc(32, 5).toString("base64") } as never);
-const config = {
-  get: (key: string) =>
-    ({ SUPABASE_URL: "https://x.supabase.co/", SUPABASE_SERVICE_ROLE_KEY: "service" })[key],
-} as unknown as AppConfig;
+const session: AuthSession = { accessToken: "access", refreshToken: "refresh", expiresIn: 3600 };
 
 function setup(emailForCpf: string | null = "ana@exemplo.com") {
-  const execute = jest.fn().mockResolvedValue([{ email: emailForCpf }]);
+  const users = { findLoginEmailByCpf: jest.fn().mockResolvedValue(emailForCpf) };
   const database = {
-    asApi: jest.fn((fn: (tx: unknown) => Promise<unknown>) => fn({ execute })),
+    asApi: (fn: (tx: unknown) => Promise<unknown>) => fn({}),
   } as unknown as Database;
+  const signIn = jest
+    .fn<Promise<AuthSession | null>, [string, string]>()
+    .mockResolvedValue(session);
   const { limiter, clock } = memoryRateLimiter();
-  return { service: new LoginService(config, database, crypto, limiter), execute, clock };
+  const service = new LoginService(
+    { signInWithPassword: signIn },
+    database,
+    users as unknown as UsersRepository,
+    crypto,
+    limiter,
+  );
+  return { service, users, signIn, clock };
 }
 
-const session = {
-  access_token: "access",
-  refresh_token: "refresh",
-  expires_in: 3600,
-  user: { email: "ana@exemplo.com" },
-};
-const reply = (status: number, body: unknown = {}) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
 describe("LoginService", () => {
-  const fetchMock = jest.spyOn(globalThis, "fetch");
-  afterEach(() => fetchMock.mockReset());
-  afterAll(() => fetchMock.mockRestore());
-
-  const sentEmail = () => JSON.parse(fetchMock.mock.calls[0]![1]!.body as string).email as string;
-
   it("entra com e-mail e senha e devolve a sessão", async () => {
-    fetchMock.mockResolvedValue(reply(200, session));
-    const { service, execute } = setup();
+    const { service, users, signIn } = setup();
     await expect(
       service.login({ identifier: "Ana@Exemplo.com", password: "segredo123" }, "1.1.1.1"),
-    ).resolves.toEqual({ accessToken: "access", refreshToken: "refresh", expiresIn: 3600 });
-    expect(fetchMock.mock.calls[0]![0]).toBe(
-      "https://x.supabase.co/auth/v1/token?grant_type=password",
-    );
-    expect(sentEmail()).toBe("ana@exemplo.com");
-    expect(execute).not.toHaveBeenCalled();
+    ).resolves.toEqual(session);
+    expect(signIn).toHaveBeenCalledWith("ana@exemplo.com", "segredo123");
+    expect(users.findLoginEmailByCpf).not.toHaveBeenCalled();
   });
 
   it("entra com CPF (com ou sem máscara) pelo e-mail da conta", async () => {
-    fetchMock.mockResolvedValue(reply(200, session));
-    const { service, execute } = setup();
+    const { service, users, signIn } = setup();
     await service.login({ identifier: "529.982.247-25", password: "segredo123" }, "2.2.2.2");
-    expect(execute).toHaveBeenCalledTimes(1);
-    expect(sentEmail()).toBe("ana@exemplo.com");
+    expect(users.findLoginEmailByCpf).toHaveBeenCalledTimes(1);
+    expect(signIn).toHaveBeenCalledWith("ana@exemplo.com", "segredo123");
   });
 
   it("CPF sem conta falha como senha errada, ainda chamando o Supabase (mesmo tempo)", async () => {
-    fetchMock.mockResolvedValue(reply(400, { error_code: "invalid_credentials" }));
-    const { service } = setup(null);
+    const { service, signIn } = setup(null);
+    signIn.mockResolvedValue(null);
     await expect(
       service.login({ identifier: "52998224725", password: "x" }, "3.3.3.3"),
     ).rejects.toMatchObject({ code: ErrorCode.INVALID_CREDENTIALS });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(sentEmail()).toBe("sem-conta@invalid.guara.app");
+    expect(signIn).toHaveBeenCalledWith("sem-conta@invalid.guara.app", "x");
   });
 
   it("CPF inválido nem chega ao banco nem ao Supabase", async () => {
-    const { service, execute } = setup();
+    const { service, users, signIn } = setup();
     await expect(
       service.login({ identifier: "111.111.111-11", password: "x" }, "4.4.4.4"),
     ).rejects.toMatchObject({ code: ErrorCode.INVALID_CREDENTIALS });
-    expect(execute).not.toHaveBeenCalled();
-    expect(fetchMock).not.toHaveBeenCalled();
+    expect(users.findLoginEmailByCpf).not.toHaveBeenCalled();
+    expect(signIn).not.toHaveBeenCalled();
   });
 
-  it("senha errada e e-mail não confirmado dão a mesma resposta", async () => {
-    const { service } = setup();
-    for (const status of [400, 401, 422]) {
-      fetchMock.mockResolvedValueOnce(reply(status, { error_code: "invalid_credentials" }));
-      await expect(
-        service.login({ identifier: "ana@exemplo.com", password: "x" }, `5.5.5.${status}`),
-      ).rejects.toMatchObject({ code: ErrorCode.INVALID_CREDENTIALS });
-    }
-  });
-
-  it("chave da API recusada pelo gateway vira UPSTREAM_UNAVAILABLE, não senha errada", async () => {
-    const { service } = setup();
-    fetchMock.mockResolvedValueOnce(
-      new Response(JSON.stringify({ message: "Invalid API key" }), {
-        status: 401,
-        headers: {
-          "content-type": "application/json",
-          "sb-error-code": "UNAUTHORIZED_INVALID_API_KEY",
-        },
-      }),
-    );
-    await expect(
-      service.login({ identifier: "ana@exemplo.com", password: "x" }, "7.7.7.7"),
-    ).rejects.toMatchObject({ code: ErrorCode.UPSTREAM_UNAVAILABLE });
-    fetchMock.mockResolvedValueOnce(reply(401, { message: "Invalid API key" }));
-    await expect(
-      service.login({ identifier: "ana@exemplo.com", password: "x" }, "7.7.7.8"),
-    ).rejects.toMatchObject({ code: ErrorCode.UPSTREAM_UNAVAILABLE });
-  });
-
-  it("Supabase fora do ar vira UPSTREAM_UNAVAILABLE, não credencial errada", async () => {
-    const { service } = setup();
-    fetchMock.mockResolvedValueOnce(reply(503));
+  it.each([
+    ["fora do ar", "unavailable", ErrorCode.UPSTREAM_UNAVAILABLE],
+    ["chave da API recusada", "auth", ErrorCode.UPSTREAM_UNAVAILABLE],
+    ["limite do Supabase", "rate_limited", ErrorCode.RATE_LIMITED],
+  ] as const)("%s não vira senha errada", async (_label, kind, code) => {
+    const { service, signIn } = setup();
+    signIn.mockRejectedValue(new UpstreamError("supabase-auth", kind, null, "x"));
     await expect(
       service.login({ identifier: "ana@exemplo.com", password: "x" }, "6.6.6.6"),
-    ).rejects.toMatchObject({ code: ErrorCode.UPSTREAM_UNAVAILABLE });
-    fetchMock.mockRejectedValueOnce(new Error("timeout"));
-    await expect(
-      service.login({ identifier: "ana@exemplo.com", password: "x" }, "6.6.6.7"),
-    ).rejects.toMatchObject({ code: ErrorCode.UPSTREAM_UNAVAILABLE });
+    ).rejects.toMatchObject({ code });
   });
 
   it("limita tentativas por identificador (6 em 5 minutos) e por IP", async () => {
-    fetchMock.mockResolvedValue(reply(400));
-    const { service, clock } = setup();
+    const { service, signIn, clock } = setup();
+    signIn.mockResolvedValue(null);
     const login = (identifier: string, ip: string) =>
       service.login({ identifier, password: "x" }, ip);
     for (let i = 0; i < 6; i += 1) {
@@ -143,8 +100,8 @@ describe("LoginService", () => {
   });
 
   it("limita a 20 tentativas por minuto do mesmo IP, em contas diferentes", async () => {
-    fetchMock.mockResolvedValue(reply(400));
-    const { service } = setup();
+    const { service, signIn } = setup();
+    signIn.mockResolvedValue(null);
     for (let i = 0; i < 20; i += 1) {
       await expect(
         service.login({ identifier: `conta${i}@exemplo.com`, password: "x" }, "8.8.8.8"),

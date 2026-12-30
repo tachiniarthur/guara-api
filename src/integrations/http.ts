@@ -8,7 +8,7 @@ export const HTTP_FETCH = Symbol("HTTP_FETCH");
 export type FetchFn = (input: string, init?: RequestInit) => Promise<Response>;
 
 export type UpstreamErrorKind =
-  /** O plano contratado não inclui o recurso (ex.: Brapi 403). */
+  /** O plano contratado não inclui o recurso (só onde o 403 quer dizer isso). */
   | "plan"
   | "not_found"
   | "rate_limited"
@@ -43,8 +43,7 @@ export const isRetryableUpstreamError = (error: unknown): boolean =>
   isUpstreamError(error, "unavailable", "rate_limited");
 
 export function kindOf(status: number): UpstreamErrorKind {
-  if (status === 401) return "auth";
-  if (status === 403) return "plan";
+  if (status === 401 || status === 403) return "auth";
   if (status === 404) return "not_found";
   if (status === 429) return "rate_limited";
   if (status >= 400 && status < 500) return "bad_request";
@@ -64,9 +63,41 @@ function errorCodeOf(body: unknown): string | null {
   return null;
 }
 
+/** Chamada a um serviço externo com tempo máximo; falha de rede vira `UpstreamError`. */
+export async function fetchUpstream(
+  fetchFn: FetchFn,
+  service: string,
+  url: string,
+  { timeoutMs = 10_000, ...init }: Omit<RequestInit, "signal"> & { timeoutMs?: number },
+): Promise<Response> {
+  try {
+    return await fetchFn(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+  } catch (error) {
+    const reason = `falha de rede (${(error as Error).name})`;
+    throw new UpstreamError(service, "unavailable", null, reason);
+  }
+}
+
+/** Erro de uma resposta que não é 2xx. */
+export function upstreamStatusError(
+  service: string,
+  status: number,
+  { code = null, kind = kindOf(status) }: { code?: string | null; kind?: UpstreamErrorKind } = {},
+): UpstreamError {
+  return new UpstreamError(
+    service,
+    kind,
+    status,
+    `HTTP ${status}${code ? ` (${code})` : ""}`,
+    code,
+  );
+}
+
 interface RequestOptions {
   headers?: Record<string, string>;
   timeoutMs?: number;
+  /** O que um 403 quer dizer neste serviço (padrão: credencial sem permissão). */
+  forbiddenKind?: UpstreamErrorKind;
 }
 
 /**
@@ -82,31 +113,17 @@ async function requestJson<T>(
 ): Promise<T> {
   const headers: Record<string, string> = { Accept: "application/json", ...options.headers };
   if (init.body !== undefined) headers["Content-Type"] = "application/json";
-  let response: Response;
-  try {
-    response = await fetchFn(url, {
-      method: init.method,
-      headers,
-      body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      signal: AbortSignal.timeout(options.timeoutMs ?? 10_000),
-    });
-  } catch (error) {
-    throw new UpstreamError(
-      service,
-      "unavailable",
-      null,
-      `falha de rede (${(error as Error).name})`,
-    );
-  }
+  const response = await fetchUpstream(fetchFn, service, url, {
+    method: init.method,
+    headers,
+    body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    timeoutMs: options.timeoutMs,
+  });
   if (!response.ok) {
-    const code = errorCodeOf(await response.json().catch(() => null));
-    throw new UpstreamError(
-      service,
-      kindOf(response.status),
-      response.status,
-      `HTTP ${response.status}${code ? ` (${code})` : ""}`,
-      code,
-    );
+    throw upstreamStatusError(service, response.status, {
+      code: errorCodeOf(await response.json().catch(() => null)),
+      kind: response.status === 403 ? options.forbiddenKind : undefined,
+    });
   }
   try {
     return (await response.json()) as T;
