@@ -6,9 +6,7 @@ import {
   percentLabel,
   percentValue,
   shortDayLabel,
-  signedPercentLabel,
   wholeMoneyValue,
-  withSign,
 } from "@/shared/format";
 import type {
   AllocationResponse,
@@ -16,6 +14,7 @@ import type {
   GoalListResponse,
   HomeOverview,
 } from "@/shared/schemas";
+import { monthChangeLabel } from "../investments/month-change";
 
 /** Os quatro cards da visão geral: investimentos, cobranças, metas e alertas de preço. */
 export function toOverview(
@@ -53,20 +52,6 @@ function toInvestments(
         share: percentValue(Number(item.currentPct)),
       })),
   };
-}
-
-/** "+R$ 120,00 em novembro (+1,2%)"; sem a foto do mês anterior, "—". */
-function monthChangeLabel(
-  investedCents: number,
-  changeCents: number | null,
-  monthName: string,
-): string {
-  if (changeCents === null) return EMPTY_LABEL;
-  const change = withSign(changeCents, moneyLabel(Math.abs(changeCents)));
-  const initialCents = investedCents - changeCents;
-  const percent =
-    initialCents === 0 ? "" : ` (${signedPercentLabel((changeCents / initialCents) * 100)})`;
-  return `${change} em ${monthName}${percent}`;
 }
 
 function toCharges(dashboard: DashboardResponse): HomeOverview["charges"] {

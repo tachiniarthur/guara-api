@@ -16,3 +16,20 @@ export function wholeMoneyValue(cents: Cents | null) {
 export function percentValue(value: number | null) {
   return { value, formatted: percentLabel(value) };
 }
+
+export type ChangeDirection = "up" | "down";
+
+/** Para que lado o valor foi; sem valor conhecido, `null`. */
+export function changeDirection(value: number | null): ChangeDirection | null {
+  if (value === null) return null;
+  return value < 0 ? "down" : "up";
+}
+
+/** Variação em pontos percentuais, sem sinal no texto: quem mostra o lado é a seta. */
+export function percentChange(value: number | null) {
+  return {
+    value,
+    formatted: percentLabel(value === null ? null : Math.abs(value)),
+    direction: changeDirection(value),
+  };
+}

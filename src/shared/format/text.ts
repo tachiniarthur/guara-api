@@ -6,3 +6,10 @@ export function capitalize(text: string): string {
 export function countLabel(count: number, singular: string, plural: string): string {
   return `${count} ${count === 1 ? singular : plural}`;
 }
+
+const listFormat = new Intl.ListFormat("pt-BR", { type: "conjunction" });
+
+/** Itens numa frase ("ação, FII e ETF"). */
+export function joinWithAnd(items: string[]): string {
+  return listFormat.format(items);
+}

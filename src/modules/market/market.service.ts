@@ -250,6 +250,11 @@ export class MarketService {
     };
   }
 
+  /** Rentabilidade, CDI e risco do ativo por período; sem fonte, os campos vêm `null`. */
+  async getPerformance(userId: string, symbol: string, now = new Date()): Promise<Performance[]> {
+    return this.performance(await this.getAssetOrThrow(userId, symbol), [], now);
+  }
+
   private async getAssetOrThrow(userId: string, symbol: string): Promise<AssetSummary> {
     const asset = (await this.findAssets(userId, [symbol])).get(symbol);
     if (!asset) throw AppException.notFound("Não encontramos esse ativo.");

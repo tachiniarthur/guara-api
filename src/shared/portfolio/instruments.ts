@@ -42,6 +42,13 @@ export const INSTRUMENT_LABELS: Record<InstrumentType, string> = {
   other: "Outro",
 };
 
+/** Nome curto do instrumento nas telas, onde o oficial não cabe ou confunde. */
+export const INSTRUMENT_SHORT_LABELS: Record<InstrumentType, string> = {
+  ...INSTRUMENT_LABELS,
+  crypto: "Cripto",
+  treasury: "Título público",
+};
+
 /** Instrumentos negociados com ticker: o valor vem da cotação do catálogo. */
 export const QUOTED_INSTRUMENTS: ReadonlySet<InstrumentType> = new Set([
   "stock",

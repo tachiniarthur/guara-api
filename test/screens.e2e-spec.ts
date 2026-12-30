@@ -18,7 +18,23 @@ const SCREEN_PATHS = [
   "/v1/screens/goals",
   "/v1/screens/goals/position-options",
   "/v1/screens/goals/preview?targetCents=100000&targetDate=2030-01-31",
+  "/v1/screens/investments",
+  "/v1/screens/investments/performance?period=all",
+  "/v1/screens/investments/positions",
+  "/v1/screens/investments/allocation",
+  "/v1/screens/investments/allocation/profiles",
+  "/v1/screens/investments/duplicates",
+  "/v1/screens/investments/belongings/preview?valueCents=100000",
 ];
+
+const POSITION_BODY = {
+  instrumentType: "cdb",
+  name: "CDB Banco X",
+  quantity: "1",
+  averagePriceCents: 1_000_000,
+  manualValueCents: 1_100_000,
+};
+const BELONGING_BODY = { kind: "vehicle", name: "Carro", valueCents: 5_000_000 };
 
 /** As contas e o formato têm testes de unidade; aqui, a rota, o plano e a posse dos dados. */
 describe("rotas por tela (e2e)", () => {
@@ -87,4 +103,38 @@ describe("rotas por tela (e2e)", () => {
     await basicAccount("/v1/screens/spending?month=2020-01").expect(403);
     await basicAccount("/v1/screens/spending/categories/food?month=2020-01").expect(403);
   });
+
+  it("posição e bem de outra conta são 404, e o mercado depende do plano", async () => {
+    const ownerId = await users.create();
+    const owner = await apiFor(ownerId);
+    const stranger = await apiFor(await users.create());
+    const { positionId, belongingId } = await createHoldings(ownerId);
+    const position = `/v1/screens/investments/positions/${positionId}`;
+    const belonging = `/v1/screens/investments/belongings/${belongingId}`;
+    for (const path of [position, `${position}/details`, belonging]) {
+      await owner(path).expect(200);
+      await stranger(path).expect(404);
+    }
+    const basicId = await users.create({ plan: "basic" });
+    const basic = await apiFor(basicId);
+    const { positionId: basicPositionId } = await createHoldings(basicId);
+    const basicPosition = `/v1/screens/investments/positions/${basicPositionId}`;
+    await basic(basicPosition).expect(200);
+    await basic(`${basicPosition}/details`).expect(200);
+    for (const section of ["market", "history"]) {
+      // Sem ticker não há mercado; no Básico, a recusa do plano vem antes.
+      await owner(`${position}/${section}`).expect(404);
+      await basic(`${basicPosition}/${section}`).expect(403);
+    }
+  });
+
+  /** Uma posição sem ticker e um bem, criados pelas rotas de sempre. */
+  async function createHoldings(userId: string) {
+    const authorization = `Bearer ${await auth.sign({ sub: userId })}`;
+    const post = (path: string, body: object) =>
+      request(app.getHttpServer()).post(path).set("Authorization", authorization).send(body);
+    const position = await post("/v1/investments/positions", POSITION_BODY).expect(201);
+    const belonging = await post("/v1/belongings", BELONGING_BODY).expect(201);
+    return { positionId: position.body.id, belongingId: belonging.body.id };
+  }
 });

@@ -17,7 +17,8 @@ export const ALIGNED_TOLERANCE_PP = "2.00";
 /** A prévia avisa quando a posição nova afasta a classe do alvo além deste valor. */
 export const PREVIEW_WARNING_PP = "5.00";
 
-export type AllocationStatus = "aligned" | "above" | "below";
+export const ALLOCATION_STATUSES = ["aligned", "above", "below"] as const;
+export type AllocationStatus = (typeof ALLOCATION_STATUSES)[number];
 
 export interface AllocationItem {
   assetClass: AssetClass;

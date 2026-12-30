@@ -527,6 +527,18 @@ describe("investimentos e bens (e2e)", () => {
     expect(all.body.from).toBe("2026-03-01");
     await api.get("/v1/investments/evolution?period=2y").expect(422);
 
+    // Variação do mês: contra a última foto do mês anterior; a de março é antiga demais.
+    const withoutBaseline = await api.get("/v1/investments/summary").expect(200);
+    expect(withoutBaseline.body.monthChangeCents).toBeNull();
+    await users.sql`
+      insert into public.portfolio_snapshots
+        (user_id, snapshot_date, invested_value_cents, cost_cents, unvalued_positions,
+         belongings_net_cents, total_cents)
+      values (${userId}, '2026-09-30', 1000000, 1000000, 0, 0, 1000000)
+    `;
+    const withBaseline = await api.get("/v1/investments/summary").expect(200);
+    expect(withBaseline.body.monthChangeCents).toBe(150_000);
+
     const fresh = await as(await users.create());
     expect((await fresh.get("/v1/investments/evolution").expect(200)).body).toEqual({
       period: "12m",
