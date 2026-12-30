@@ -11,5 +11,6 @@ import { PlannedExpensesService } from "./planned-expenses.service";
   imports: [CategoriesModule, SubscriptionsModule, TransactionsModule],
   controllers: [PlannedExpensesController],
   providers: [PlannedExpensesService, PlannedExpensesRepository],
+  exports: [PlannedExpensesService],
 })
 export class PlannedExpensesModule {}

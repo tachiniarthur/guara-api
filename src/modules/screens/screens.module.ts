@@ -7,6 +7,7 @@ import { HomeScreenModule } from "./home/home-screen.module";
 import { InvestmentsScreenModule } from "./investments/investments-screen.module";
 import { InvestorProfileScreenModule } from "./investor-profile/investor-profile-screen.module";
 import { NotificationsScreenModule } from "./notifications/notifications-screen.module";
+import { PlannedExpensesScreenModule } from "./planned-expenses/planned-expenses-screen.module";
 import { PlansScreenModule } from "./plans/plans-screen.module";
 import { ReportScreenModule } from "./report/report-screen.module";
 import { SimulatorScreenModule } from "./simulator/simulator-screen.module";
@@ -29,6 +30,7 @@ import { TransactionsScreenModule } from "./transactions/transactions-screen.mod
     ReportScreenModule,
     SpendingScreenModule,
     TransactionsScreenModule,
+    PlannedExpensesScreenModule,
     BudgetsScreenModule,
     AlertsScreenModule,
     GoalsScreenModule,

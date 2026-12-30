@@ -10,6 +10,7 @@ export * from "./home.schema";
 export * from "./investments.schema";
 export * from "./investor-profile.schema";
 export * from "./notifications.schema";
+export * from "./planned-expenses.schema";
 export * from "./plans.schema";
 export * from "./report.schema";
 export * from "./simulator.schema";
