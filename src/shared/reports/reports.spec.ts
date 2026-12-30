@@ -29,6 +29,21 @@ describe("toCsv", () => {
     );
   });
 
+  it("texto com vírgula ou tab vai entre aspas; valor em reais não", () => {
+    const columns = [
+      { header: "Descrição", kind: "text" as const },
+      { header: "Valor", kind: "value" as const },
+    ];
+    const csv = text(
+      toCsv(columns, [
+        ["Padaria,=1+1", "12,50"],
+        ["Loja\t=2+2", "1,00"],
+      ]),
+    );
+    expect(csv).toContain('"Padaria,=1+1";12,50');
+    expect(csv).toContain('"Loja\t=2+2";1,00');
+  });
+
   it("texto que começa como fórmula ganha apóstrofo; valor negativo não", () => {
     const csv = text(
       toCsv(

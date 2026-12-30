@@ -32,7 +32,10 @@ function cell(value: CsvCell, kind: CsvKind): string {
   if (value === null) return "";
   let text = String(value);
   if (kind === "text" && FORMULA_START.test(text)) text = `'${text}`;
-  return /[;"\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  // A vírgula e o tab também: um programa que separe as colunas por eles partiria o texto do extrato
+  // em células novas, e o começo de cada uma já não passaria pela proteção contra fórmula.
+  const needsQuotes = kind === "text" ? /[;,"\t\r\n]/ : /[;"\r\n]/;
+  return needsQuotes.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function toCsv(columns: CsvColumn[], rows: CsvCell[][]): Buffer {
