@@ -51,3 +51,9 @@ export function updatedAgoLabel(instant: string | null, now: Date): string | nul
   if (hours < 24) return `Atualizado há ${hours} h`;
   return `Atualizado em ${dateLabel(instant, "d/MM")}`;
 }
+
+/** "Hoje, 14:30" ou "5 nov, 14:30". */
+export function relativeInstantLabel(instant: string, now: Date): string {
+  const day = relativeDayLabel(dayKeyInSaoPaulo(new Date(instant)), now);
+  return `${day}, ${dateLabel(instant, "HH:mm")}`;
+}

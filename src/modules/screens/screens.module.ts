@@ -1,4 +1,5 @@
 import { Module } from "@nestjs/common";
+import { AlertsScreenModule } from "./alerts/alerts-screen.module";
 import { BudgetsScreenModule } from "./budgets/budgets-screen.module";
 import { HomeScreenModule } from "./home/home-screen.module";
 import { SpendingScreenModule } from "./spending/spending-screen.module";
@@ -10,6 +11,12 @@ import { TransactionsScreenModule } from "./transactions/transactions-screen.mod
  * módulo de domínio depende delas.
  */
 @Module({
-  imports: [HomeScreenModule, SpendingScreenModule, TransactionsScreenModule, BudgetsScreenModule],
+  imports: [
+    HomeScreenModule,
+    SpendingScreenModule,
+    TransactionsScreenModule,
+    BudgetsScreenModule,
+    AlertsScreenModule,
+  ],
 })
 export class ScreensModule {}

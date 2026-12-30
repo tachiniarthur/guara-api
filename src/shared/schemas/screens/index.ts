@@ -1,3 +1,4 @@
+export * from "./alerts.schema";
 export * from "./budgets.schema";
 export * from "./formatted.schema";
 export * from "./home.schema";
