@@ -37,7 +37,10 @@ export function toTransactionDetailScreen({
   const anomaly = pendingAnomalies.data.find((item) => item.transaction.id === transaction.id);
   const topCategoryId = toTopCategoryId(transaction.categoryId, parentOf);
   const categoryName = nameOf.get(topCategoryId ?? "") ?? UNCATEGORIZED_NAME;
-  const hasBudget = budgets.data.some((budget) => budget.categoryId === topCategoryId);
+  const hasBudget = budgets.data.some(
+    // O teto total (sem categoria) vale para toda compra.
+    ({ categoryId }) => categoryId === null || categoryId === topCategoryId,
+  );
   const date = `${weekdayLabel(transaction.occurredOn)}, ${dayLabel(transaction.occurredOn)}`;
   const moment = joinParts([date, timeLabel(transaction)]);
   return {

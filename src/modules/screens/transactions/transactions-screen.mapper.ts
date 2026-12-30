@@ -43,14 +43,15 @@ export function toTransactionsScreen({
     balanceLabel: `${leftoverLabel(summary.balanceCents)} até agora.`,
     topCategories: items,
     otherCategoriesSpent: wholeMoneyValue(other.spent.cents),
-    unusualNotice: toUnusualNotice(pendingAnomalies),
+    unusualNotice: toUnusualNotice(pendingAnomalies, summary.month),
   };
 }
 
-/** Aviso da compra fora do padrão mais recente que ainda espera resposta. */
-function toUnusualNotice({ data }: AnomalyListResponse): string | null {
-  const transaction = data[0]?.transaction;
-  if (!transaction) return null;
+/** Aviso da compra fora do padrão mais recente do mês da tela que ainda espera resposta. */
+function toUnusualNotice({ data }: AnomalyListResponse, month: string): string | null {
+  const anomaly = data.find(({ transaction }) => transaction.occurredOn.startsWith(month));
+  if (!anomaly) return null;
+  const { transaction } = anomaly;
   const time = transaction.occurredAt ? ` às ${dateLabel(transaction.occurredAt, "HH:mm")}` : "";
   return (
     `A compra de ${moneyLabel(transaction.amountCents)}${time} está fora do seu padrão. ` +
