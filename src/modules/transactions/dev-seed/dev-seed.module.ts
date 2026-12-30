@@ -7,8 +7,8 @@ import { TransactionsModule } from "../transactions.module";
 import { DevSeedService } from "./dev-seed.service";
 
 /**
- * Módulo raiz do seed de desenvolvimento (`BankingSeeder` do `pnpm db:seed` e o helper dos e2e). Não entra no
- * AppModule nem no WorkerModule: só o script e os testes o sobem.
+ * Módulo raiz dos lançamentos dos e2e (`test/utils/dev-seed.ts` e `test/utils/spending.ts`). Não
+ * entra no AppModule, no WorkerModule nem no `pnpm db:seed`: só os testes o sobem.
  */
 @Module({
   imports: [

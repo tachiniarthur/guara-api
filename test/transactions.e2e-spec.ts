@@ -182,7 +182,7 @@ describe("lançamentos (e2e)", () => {
     });
 
     // O job da fila `spending` reaplica: a escolha à mão do primeiro fica.
-    await rig.processor.applyCategoryRule({ userId, ruleId: created.body.rule.id as string });
+    await rig.detection.applyCategoryRule({ userId, ruleId: created.body.rule.id as string });
     const after = await api.all("&q=uber");
     const byId = new Map(after.map((item) => [item.id, item]));
     expect(byId.get(first!.id)).toMatchObject({ categoryId: "leisure", categorySource: "manual" });

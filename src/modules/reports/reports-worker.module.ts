@@ -6,7 +6,7 @@ import { AccountsModule } from "@/modules/accounts/accounts.module";
 import { CategoriesModule } from "@/modules/categories/categories.module";
 import { InsightsModule } from "@/modules/insights/insights.module";
 import { InvestmentsModule } from "@/modules/investments/investments.module";
-import { NotificationsWorkerModule } from "@/modules/notifications/notifications-worker.module";
+import { NotifierModule } from "@/modules/notifications/notifier.module";
 import { TransactionsModule } from "@/modules/transactions/transactions.module";
 import { UsersWorkerModule } from "@/modules/users/users-worker.module";
 import { FullExportBuilder } from "./full-export";
@@ -33,7 +33,7 @@ import { ReportsScheduler } from "./reports.scheduler";
     CategoriesModule,
     InsightsModule,
     InvestmentsModule,
-    NotificationsWorkerModule,
+    NotifierModule,
     UsersWorkerModule,
   ],
   providers: [

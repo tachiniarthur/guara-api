@@ -67,7 +67,7 @@ describe("reaplicar regra de categoria (e2e)", () => {
     expect(queued.body).toEqual({ queued: true });
 
     // O worker roda o job enfileirado (aqui chamado direto, como nos outros detectores).
-    const result = await rig.processor.applyCategoryRule({ userId, ruleId });
+    const result = await rig.detection.applyCategoryRule({ userId, ruleId });
     expect(result).toEqual({ matched: recent.length, updated: recent.length - 1 });
 
     const after = new Map((await ubersOf(userId)).map((row) => [row.id, row]));
@@ -106,7 +106,7 @@ describe("reaplicar regra de categoria (e2e)", () => {
 
     // Job de uma regra que outra conta não tem: o worker procura pelo dono e não acha.
     await rig.seed(other);
-    expect(await rig.processor.applyCategoryRule({ userId: other, ruleId })).toEqual({
+    expect(await rig.detection.applyCategoryRule({ userId: other, ruleId })).toEqual({
       matched: 0,
       updated: 0,
     });

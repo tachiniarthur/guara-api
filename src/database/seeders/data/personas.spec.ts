@@ -1,5 +1,6 @@
 import { PLANS } from "@/shared/plans";
-import { generateBanking, type SeedBanking } from "./banking";
+import { generateBanking } from "./banking/generate-banking";
+import type { SeedBanking } from "./banking/banking.types";
 import { PERSONAS, cpfFrom } from "./personas";
 import { generateDemoPortfolio } from "./portfolio";
 import { createRandom } from "./random";
@@ -30,35 +31,6 @@ describe("personas", () => {
       expect(cpfFrom(persona.cpf.slice(0, 9))).toBe(persona.cpf);
     }
   });
-
-  if (process.env.PERSONA_DEBUG) {
-    it("resumo (debug)", () => {
-      for (const persona of PERSONAS) {
-        if (!persona.banking) continue;
-        const random = createRandom(persona.seed);
-        const banking = generateBanking(today, random, persona.banking);
-        const months = summarize(banking);
-        const rows = [...months.entries()].slice(1, -1);
-        const avg = (f: (r: { income: number; spend: number }) => number) =>
-          Math.round(rows.reduce((s, [, r]) => s + f(r), 0) / Math.max(rows.length, 1) / 100);
-        console.log(
-          persona.key,
-          "meses",
-          months.size,
-          "renda/mês",
-          avg((r) => r.income),
-          "gasto/mês",
-          avg((r) => r.spend),
-          "saldos",
-          Object.fromEntries(
-            Object.entries(banking.balances).map(([k, v]) => [k, Math.round(v / 100)]),
-          ),
-          "tx",
-          banking.transactions.length,
-        );
-      }
-    });
-  }
 
   it.each(PERSONAS.filter((p) => p.banking))(
     "$key: histórico de $banking.months meses, coerente e sem lançamentos no futuro",

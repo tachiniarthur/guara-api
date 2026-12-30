@@ -1,6 +1,7 @@
 import type { INestApplicationContext } from "@nestjs/common";
 import type { Db } from "@/infra/database";
-import { generateBanking, type SeedBanking } from "./data/banking";
+import type { SeedBanking } from "./data/banking/banking.types";
+import { generateBanking } from "./data/banking/generate-banking";
 import { generateConversations, type DemoConversation } from "./data/chat";
 import { type Persona } from "./data/personas";
 import { generateDemoPortfolio, type DemoPortfolioData } from "./data/portfolio";

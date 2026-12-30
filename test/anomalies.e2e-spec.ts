@@ -64,7 +64,7 @@ describe("compras fora do padrão (e2e)", () => {
     ]);
 
     // O mesmo job de novo não marca nem avisa de novo.
-    await rig.processor.transactionsSynced({
+    await rig.detection.detectInSynced({
       userId,
       transactionIds: seed.recentIds,
       firstSync: false,

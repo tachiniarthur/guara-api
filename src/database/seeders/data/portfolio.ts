@@ -512,14 +512,22 @@ function belongingsFor(random: Random, today: string, profile: PortfolioProfile)
   return out;
 }
 
+interface SnapshotInput {
+  random: Random;
+  today: string;
+  positions: DemoPosition[];
+  belongings: DemoBelonging[];
+  months: number;
+}
+
 /** Fotos diárias até ontem: cada aporte cresce em linha reta até o valor de hoje, com oscilação. */
-function snapshotsFor(
-  random: Random,
-  today: string,
-  positions: DemoPosition[],
-  belongings: DemoBelonging[],
-  months: number,
-): DemoSnapshot[] {
+function snapshotsFor({
+  random,
+  today,
+  positions,
+  belongings,
+  months,
+}: SnapshotInput): DemoSnapshot[] {
   const belongingsNet = belongings.reduce((s, b) => s + b.valueCents - (b.debtCents ?? 0), 0);
   const debt = belongings.reduce((s, b) => s + (b.debtCents ?? 0), 0);
   const snapshots: DemoSnapshot[] = [];
@@ -587,8 +595,6 @@ export function generateDemoPortfolio(
   random: Random,
   profile: PortfolioProfile = DEFAULT_PORTFOLIO_PROFILE,
 ): DemoPortfolioData {
-  // Metas e simulações crescem e encolhem com o patrimônio da pessoa.
-  const wealth = Math.min(Math.max(profile.scale, 0.25), 3);
   const quoted = random
     .sample(QUOTED, random.int(profile.quotedCount[0], profile.quotedCount[1]))
     .map((asset) => quotedPosition(random, today, asset, profile));
@@ -596,20 +602,61 @@ export function generateDemoPortfolio(
     .sample(FIXED, random.int(profile.fixedCount[0], profile.fixedCount[1]))
     .map((kind, i) => fixedPosition(random, today, kind, i, profile));
   const positions = [...fixed, ...quoted];
+  // Metas e simulações crescem e encolhem com o patrimônio da pessoa.
+  const ctx: PlanContext = {
+    random,
+    today,
+    profile,
+    wealth: Math.min(Math.max(profile.scale, 0.25), 3),
+  };
   const belongings = belongingsFor(random, today, profile);
-  const valueOf = (keys: string[]) =>
-    positions.filter((p) => keys.includes(p.key)).reduce((s, p) => s + p.manualValueCents, 0);
+  const { goals, trip } = goalsFor(ctx, fixed);
+  return {
+    catalog: QUOTED.map((a) => ({ symbol: a.symbol, name: a.name, assetType: a.type })),
+    positions,
+    belongings,
+    goals,
+    priceAlerts: priceAlertsFor(ctx, quoted),
+    simulations: simulationsFor(ctx, trip),
+    budgets: budgetsFor(ctx),
+    ...profileAndRatesFor(ctx),
+    snapshots: snapshotsFor({ random, today, positions, belongings, months: profile.months }),
+  };
+}
 
+/** O que as metas, os alertas, as simulações e os tetos usam para sortear. */
+interface PlanContext {
+  random: Random;
+  today: string;
+  profile: PortfolioProfile;
+  /** Multiplicador dos valores, pelo tamanho da carteira. */
+  wealth: number;
+}
+
+/** A viagem aparece na meta e na simulação de mesmo nome. */
+interface PlannedTrip {
+  name: string;
+  targetCents: number;
+  savedCents: number;
+}
+
+/** Reserva de emergência, viagem, imóvel, outra e uma já atingida. */
+function goalsFor(
+  { random, today, profile, wealth }: PlanContext,
+  fixed: DemoPosition[],
+): { goals: DemoGoal[]; trip: PlannedTrip } {
   // Reserva: as posições de liquidez (Selic, Fundo DI, CDB); a meta fica um pouco acima delas.
-  const reserve = fixed
-    .filter((p) => /Selic|Fundo DI|CDB/.test(p.name))
-    .map((p) => p.key)
-    .slice(0, 2);
+  const reserve = fixed.filter((p) => /Selic|Fundo DI|CDB/.test(p.name)).slice(0, 2);
+  const reserveCents = reserve.reduce((sum, position) => sum + position.manualValueCents, 0);
   const reserveTarget =
-    Math.round((valueOf(reserve) * (1 + random.int(10, 60) / 100)) / 100_000) * 100_000;
-  const destination = random.pick(DESTINATIONS);
-  const tripTarget = Math.round(random.int(18, 45) * wealth) * 100_000;
-  const tripSaved = Math.round((tripTarget * random.int(15, 70)) / 100);
+    Math.round((reserveCents * (1 + random.int(10, 60) / 100)) / 100_000) * 100_000;
+  const name = `Viagem para ${random.pick(DESTINATIONS)}`;
+  const targetCents = Math.round(random.int(18, 45) * wealth) * 100_000;
+  const trip: PlannedTrip = {
+    name,
+    targetCents,
+    savedCents: Math.round((targetCents * random.int(15, 70)) / 100),
+  };
   const doneTarget = Math.max(1, Math.round(random.int(5, 20) * wealth)) * 100_000;
   const allGoals: DemoGoal[] = [
     reserve.length > 0
@@ -617,7 +664,7 @@ export function generateDemoPortfolio(
           name: "Reserva de emergência",
           targetCents: Math.max(reserveTarget, 100_000),
           targetDate: addMonthsToDayKey(today, random.int(6, 18)),
-          progress: { source: "positions", positions: reserve },
+          progress: { source: "positions", positions: reserve.map((p) => p.key) },
           simulation: null,
         }
       : {
@@ -628,11 +675,11 @@ export function generateDemoPortfolio(
           simulation: null,
         },
     {
-      name: `Viagem para ${destination}`,
-      targetCents: tripTarget,
+      name: trip.name,
+      targetCents: trip.targetCents,
       targetDate: addMonthsToDayKey(today, random.int(8, 30)),
-      progress: { source: "manual", currentCents: tripSaved },
-      simulation: `Viagem para ${destination}`,
+      progress: { source: "manual", currentCents: trip.savedCents },
+      simulation: trip.name,
     },
     {
       name: random.pick(["Entrada do apartamento novo", "Casa própria", "Entrada da casa"]),
@@ -670,8 +717,14 @@ export function generateDemoPortfolio(
     },
   ];
 
-  const goals = allGoals.slice(0, profile.goals);
+  return { goals: allGoals.slice(0, profile.goals), trip };
+}
 
+/** Três ativos da carteira e dois de olho; o primeiro já disparou. */
+function priceAlertsFor(
+  { random, profile }: PlanContext,
+  quoted: DemoPosition[],
+): DemoPriceAlert[] {
   const held = quoted.map((p) => p.symbol!);
   const watch = random
     .sample(
@@ -679,29 +732,31 @@ export function generateDemoPortfolio(
       2,
     )
     .map((a) => a.symbol);
-  const priceAlerts: DemoPriceAlert[] = (
-    profile.priceAlerts > 0 ? [...random.sample(held, 3), ...watch] : []
-  )
-    .slice(0, profile.priceAlerts)
-    .map((symbol, i) => {
-      const sell = random.chance(0.4);
-      const position = quoted.find((p) => p.symbol === symbol);
-      const asset = QUOTED.find((a) => a.symbol === symbol)!;
-      return {
-        symbol,
-        direction: sell ? "sell" : "buy",
-        factor: sell ? 1 + random.int(4, 18) / 100 : 1 - random.int(4, 18) / 100,
-        triggered: i === 0,
-        fallbackPriceCents: position
-          ? Math.round(position.manualValueCents / Number(position.quantity))
-          : random.reais(asset.price[0], asset.price[1]),
-      };
-    });
+  if (profile.priceAlerts === 0) return [];
+  return [...random.sample(held, 3), ...watch].slice(0, profile.priceAlerts).map((symbol, i) => {
+    const sell = random.chance(0.4);
+    const position = quoted.find((p) => p.symbol === symbol);
+    const asset = QUOTED.find((a) => a.symbol === symbol)!;
+    return {
+      symbol,
+      direction: sell ? "sell" : "buy",
+      factor: sell ? 1 + random.int(4, 18) / 100 : 1 - random.int(4, 18) / 100,
+      triggered: i === 0,
+      fallbackPriceCents: position
+        ? Math.round(position.manualValueCents / Number(position.quantity))
+        : random.reais(asset.price[0], asset.price[1]),
+    };
+  });
+}
 
+function simulationsFor(
+  { random, profile, wealth }: PlanContext,
+  trip: PlannedTrip,
+): DemoSimulation[] {
   const age = random.int(profile.age[0], profile.age[1]);
   const retireAt = Math.min(age + random.int(20, 30), 75);
   const income = (cents: number) => Math.round(cents * wealth);
-  const simulations = [
+  const simulations: DemoSimulation[] = [
     {
       kind: "retirement",
       name: `Aposentadoria aos ${retireAt}`,
@@ -714,11 +769,11 @@ export function generateDemoPortfolio(
     },
     {
       kind: "goal",
-      name: `Viagem para ${destination}`,
+      name: trip.name,
       input: {
-        targetCents: tripTarget,
+        targetCents: trip.targetCents,
         months: random.int(12, 30),
-        initialCents: tripSaved,
+        initialCents: trip.savedCents,
         monthlyContributionCents: income(random.int(3, 15) * 10_000),
       },
     },
@@ -741,8 +796,12 @@ export function generateDemoPortfolio(
         monthlyContributionCents: income(random.int(5, 30) * 10_000),
       },
     },
-  ].slice(0, profile.simulations) as DemoSimulation[];
+  ];
+  return simulations.slice(0, profile.simulations);
+}
 
+/** O teto total do mês e os de algumas categorias. */
+function budgetsFor({ random, profile }: PlanContext): DemoBudgetRule[] {
   const budgetCategories = random.sample(
     [
       "food",
@@ -763,18 +822,19 @@ export function generateDemoPortfolio(
       categoryId,
       factor: i === 0 ? random.int(75, 90) / 100 : random.int(95, 140) / 100,
     })),
-  ].slice(0, profile.budgets);
+  ];
+  return budgets.slice(0, profile.budgets);
+}
 
+/** As respostas do questionário e as taxas de referência. */
+function profileAndRatesFor({
+  random,
+  today,
+  profile,
+}: PlanContext): Pick<DemoPortfolioData, "investorProfileAnswers" | "referenceRates"> {
   const yesterday = addDaysToDayKey(today, -1);
   const cdi = random.int(1300, 1500);
   return {
-    catalog: QUOTED.map((a) => ({ symbol: a.symbol, name: a.name, assetType: a.type })),
-    positions,
-    belongings,
-    goals,
-    priceAlerts,
-    simulations,
-    budgets,
     investorProfileAnswers: profile.risk
       ? RISK_ANSWERS[profile.risk]
       : {
@@ -794,6 +854,5 @@ export function generateDemoPortfolio(
         referenceDate: `${addMonthsToDayKey(today, -2).slice(0, 7)}-01`,
       },
     ],
-    snapshots: snapshotsFor(random, today, positions, belongings, profile.months),
   };
 }

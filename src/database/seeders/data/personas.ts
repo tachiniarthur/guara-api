@@ -10,8 +10,7 @@ import { DEFAULT_BANKING_PROFILE, DEFAULT_PORTFOLIO_PROFILE } from "./profiles";
  * plano esconde (histórico além dos meses liberados) existe no banco, para ver o bloqueio.
  */
 
-export const PERSONA_PASSWORD = "guara-dev-123";
-export const PERSONA_EMAIL_DOMAIN = "guara.test";
+const PERSONA_EMAIL_DOMAIN = "guara.test";
 
 export interface Persona {
   key: string;

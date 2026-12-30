@@ -117,9 +117,11 @@ pnpm db:seed:dev                                 # Supabase local: dev@guara.loc
 ```
 
 - Grava no banco do `DATABASE_URL` (e `DATABASE_SERVICE_URL`). Precisa do Redis de pé (a
-  aplicação sobe sem HTTP e sem worker). Recusa `NODE_ENV=production`.
+  aplicação sobe sem HTTP e sem worker). Recusa `NODE_ENV=production` e, num banco que não é o
+  local, exige `--allow-remote=<ref do projeto>`.
 - Sem `--fresh`, recusa gravar tudo de novo para quem já tem os dados (duplicaria a carteira).
-  O `--fresh` só apaga o que é do banco fictício ou manual; nada do Open Finance.
+  O `--fresh` apaga o banco fictício e **tudo o que é manual na conta** (metas, tetos, bens,
+  simulações, alertas e posições, também os que a pessoa criou); nada do Open Finance.
 - Os dados são sorteados a cada execução (como o Faker do Laravel), em
   `src/database/seeders/data/*.ts`. A semente sai no log; `--seed=N` repete um sorteio.
 - Usuário local: `dev@guara.local`, senha `guara-dev-123`. Para um token:

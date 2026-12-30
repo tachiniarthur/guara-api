@@ -1,16 +1,17 @@
 import { Injectable } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
 import { AppConfig } from "@/config";
-import { ServiceDatabase, schema } from "@/infra/database";
+import { insertTransactions } from "@/database/seeders/insert-transactions";
+import { type DbExecutor, ServiceDatabase, schema } from "@/infra/database";
 import { CategorizationService } from "@/modules/categories/categorization.service";
-import { normalizeText } from "@/shared/categories";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
 import { TransactionsSyncedProducer } from "../transactions-synced.producer";
 import { type DevSeedAccountKey, generateDevSeed } from "./generator";
 
-const { bankConnections, bankAccounts, planSubscriptions, transactions } = schema;
+const { bankConnections, bankAccounts, planSubscriptions } = schema;
 
 const INSTITUTION = "Banco Dev";
+const CONSENT_DAYS = 330;
 const ACCOUNTS: Record<
   DevSeedAccountKey,
   { type: string; name: string; maskedNumber: string; creditLimitCents: number | null }
@@ -38,6 +39,14 @@ export interface DevSeedResult {
   /** Ids do histórico (`firstSync: true`) e das últimas 2 semanas (`firstSync: false`). */
   historyIds: string[];
   recentIds: string[];
+}
+
+interface NewDevAccount {
+  userId: string;
+  connectionId: string;
+  key: DevSeedAccountKey;
+  balanceCents: number;
+  now: Date;
 }
 
 /**
@@ -79,116 +88,95 @@ export class DevSeedService {
     return result;
   }
 
-  /**
-   * Só grava a conexão, as contas e os lançamentos categorizados, sem fila nem checagem de
-   * ambiente. Usado pelo `BankingSeeder` (`pnpm db:seed`), que roda a detecção na hora.
-   */
-  async insertBanking(userId: string, now = new Date()): Promise<DevSeedResult> {
+  /** Grava a conexão, as contas e os lançamentos categorizados. */
+  private async insertBanking(userId: string, now: Date): Promise<DevSeedResult> {
     const data = generateDevSeed(dayKeyInSaoPaulo(now));
-
-    const result = await this.serviceDb.db.transaction(async (tx) => {
-      // Todo plano é pago: sem plano, o usuário do seed ganha o Pro (sem vencimento). Quem já
-      // tem plano fica com ele (o e2e escolhe o plano antes de chamar o seed).
-      await tx
-        .insert(planSubscriptions)
-        .values({ userId, planId: "pro", status: "active", source: "dev" })
-        .onConflictDoNothing();
-      await tx
-        .delete(bankConnections)
-        .where(and(eq(bankConnections.userId, userId), eq(bankConnections.provider, "dev_seed")));
-      const [connection] = await tx
-        .insert(bankConnections)
-        .values({
-          userId,
-          provider: "dev_seed",
-          providerItemId: `dev-seed-${userId}`,
-          institutionName: INSTITUTION,
-          status: "active",
-          consentExpiresAt: new Date(now.getTime() + 330 * 24 * 60 * 60 * 1000),
-          lastSyncedAt: now,
-        })
-        .returning({ id: bankConnections.id });
-
-      const accountIds = {} as Record<DevSeedAccountKey, string>;
-      for (const key of ["checking", "card"] as const) {
-        const account = ACCOUNTS[key];
-        const [row] = await tx
-          .insert(bankAccounts)
-          .values({
+    const { connectionId, accountIds, inserted } = await this.serviceDb.db.transaction(
+      async (tx) => {
+        await this.ensurePlan(tx, userId);
+        const connectionId = await this.replaceConnection(tx, userId, now);
+        const accountIds = {
+          checking: await this.insertAccount(tx, {
             userId,
-            connectionId: connection!.id,
-            providerAccountId: `dev-seed-${key}`,
-            type: account.type,
-            name: account.name,
-            institutionName: INSTITUTION,
-            maskedNumber: account.maskedNumber,
-            balanceCents: data.balances[key],
-            creditLimitCents: account.creditLimitCents,
-            balanceUpdatedAt: now,
-          })
-          .returning({ id: bankAccounts.id });
-        accountIds[key] = row!.id;
-      }
-
-      const categorized = await this.categorization.categorize(
-        tx,
-        userId,
-        data.transactions.map((item) => ({
-          key: item.providerTransactionId,
-          description: item.description,
-          merchantKey: item.merchantName ? normalizeText(item.merchantName) : null,
-          providerCategory: item.providerCategory,
-          accountId: accountIds[item.account],
-          amountCents: item.amountCents,
-          direction: item.direction,
-        })),
-      );
-      const categoryOf = new Map(categorized.map((item) => [item.key, item]));
-
-      const rows = data.transactions.map((item) => {
-        const decision = categoryOf.get(item.providerTransactionId);
-        return {
-          userId,
-          accountId: accountIds[item.account],
-          providerTransactionId: item.providerTransactionId,
-          occurredOn: item.occurredOn,
-          occurredAt: item.occurredAt,
-          amountCents: item.amountCents,
-          direction: item.direction,
-          kind: item.kind,
-          description: item.description,
-          merchantName: item.merchantName,
-          merchantKey: item.merchantName ? normalizeText(item.merchantName) : null,
-          categoryId: decision?.categoryId ?? null,
-          categorySource: decision?.categoryId ? decision.source : null,
-          providerCategory: item.providerCategory,
+            connectionId,
+            key: "checking",
+            balanceCents: data.balances.checking,
+            now,
+          }),
+          card: await this.insertAccount(tx, {
+            userId,
+            connectionId,
+            key: "card",
+            balanceCents: data.balances.card,
+            now,
+          }),
         };
-      });
-      const inserted: Array<{ id: string; occurredOn: string }> = [];
-      for (let start = 0; start < rows.length; start += 500) {
-        inserted.push(
-          ...(await tx
-            .insert(transactions)
-            .values(rows.slice(start, start + 500))
-            .returning({ id: transactions.id, occurredOn: transactions.occurredOn })),
-        );
-      }
-      return { connectionId: connection!.id, accountIds, inserted };
-    });
-
-    const historyIds = result.inserted
-      .filter((row) => row.occurredOn < data.recentFrom)
-      .map((row) => row.id);
-    const recentIds = result.inserted
-      .filter((row) => row.occurredOn >= data.recentFrom)
-      .map((row) => row.id);
+        const inserted = await insertTransactions(tx, this.categorization, {
+          userId,
+          accountIds: new Map(Object.entries(accountIds)),
+          items: data.transactions,
+        });
+        return { connectionId, accountIds, inserted };
+      },
+    );
+    const idsWhere = (isIncluded: (day: string) => boolean) =>
+      inserted.filter((row) => isIncluded(row.occurredOn)).map((row) => row.id);
     return {
       userId,
-      connectionId: result.connectionId,
-      accountIds: result.accountIds,
-      transactions: result.inserted.length,
-      historyIds,
-      recentIds,
+      connectionId,
+      accountIds,
+      transactions: inserted.length,
+      historyIds: idsWhere((day) => day < data.recentFrom),
+      recentIds: idsWhere((day) => day >= data.recentFrom),
     };
+  }
+
+  /**
+   * Todo plano é pago: sem plano, o usuário do seed ganha o Pro (sem vencimento). Quem já tem
+   * plano fica com ele (o e2e escolhe o plano antes de chamar o seed).
+   */
+  private async ensurePlan(tx: DbExecutor, userId: string): Promise<void> {
+    await tx
+      .insert(planSubscriptions)
+      .values({ userId, planId: "pro", status: "active", source: "dev" })
+      .onConflictDoNothing();
+  }
+
+  private async replaceConnection(tx: DbExecutor, userId: string, now: Date): Promise<string> {
+    await tx
+      .delete(bankConnections)
+      .where(and(eq(bankConnections.userId, userId), eq(bankConnections.provider, "dev_seed")));
+    const [connection] = await tx
+      .insert(bankConnections)
+      .values({
+        userId,
+        provider: "dev_seed",
+        providerItemId: `dev-seed-${userId}`,
+        institutionName: INSTITUTION,
+        status: "active",
+        consentExpiresAt: new Date(now.getTime() + CONSENT_DAYS * 86_400_000),
+        lastSyncedAt: now,
+      })
+      .returning({ id: bankConnections.id });
+    return connection!.id;
+  }
+
+  private async insertAccount(
+    tx: DbExecutor,
+    { userId, connectionId, key, balanceCents, now }: NewDevAccount,
+  ): Promise<string> {
+    const [row] = await tx
+      .insert(bankAccounts)
+      .values({
+        ...ACCOUNTS[key],
+        userId,
+        connectionId,
+        providerAccountId: `dev-seed-${key}`,
+        institutionName: INSTITUTION,
+        balanceCents,
+        balanceUpdatedAt: now,
+      })
+      .returning({ id: bankAccounts.id });
+    return row!.id;
   }
 }

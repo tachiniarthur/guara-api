@@ -1,10 +1,12 @@
 import { Module } from "@nestjs/common";
 import { AppModule } from "@/app.module";
-import { DevSeedModule } from "@/modules/transactions/dev-seed/dev-seed.module";
+import { ServiceDatabaseModule } from "@/infra/database";
+import { SpendingDetectionModule } from "@/modules/spending/spending-detection.module";
 
 /**
- * O que o `pnpm db:seed` sobe: a aplicação inteira (sem HTTP, sem worker) e o gravador de
- * lançamentos do seed. Os seeders usam os serviços dela (categorização, simulador, cotações).
+ * O que o `pnpm db:seed` sobe: a aplicação inteira (sem HTTP, sem worker), a conexão de serviço
+ * (sem RLS) e a detecção de gastos. Os seeders usam os serviços dela (categorização, simulador,
+ * cotações).
  */
-@Module({ imports: [AppModule, DevSeedModule] })
+@Module({ imports: [AppModule, ServiceDatabaseModule, SpendingDetectionModule] })
 export class SeedModule {}

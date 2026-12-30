@@ -1,24 +1,11 @@
 import { Module } from "@nestjs/common";
 import { DeliveryRepository } from "./delivery.repository";
 import { DeliveryService } from "./delivery.service";
-import { InboxRepository } from "./inbox.repository";
 import { NotificationsProcessor } from "./notifications.processor";
 import { NotificationsRepository } from "./notifications.repository";
-import { Notifier } from "./notifier.service";
 
-/**
- * Notificações no worker: entrega por push e e-mail e recibos do Expo. Exporta o `Notifier`
- * para quem dispara aviso a partir de um job (ex.: alertas de preço).
- */
+/** Entrega no worker: push, e-mail e recibos do Expo. Quem dispara aviso usa o `NotifierModule`. */
 @Module({
-  providers: [
-    NotificationsProcessor,
-    DeliveryService,
-    DeliveryRepository,
-    NotificationsRepository,
-    InboxRepository,
-    Notifier,
-  ],
-  exports: [Notifier],
+  providers: [NotificationsProcessor, DeliveryService, DeliveryRepository, NotificationsRepository],
 })
 export class NotificationsWorkerModule {}

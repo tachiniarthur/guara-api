@@ -1,4 +1,4 @@
-import { generateBanking } from "./banking";
+import { generateBanking } from "./banking/generate-banking";
 import { generateDemoPortfolio } from "./portfolio";
 import { createRandom } from "./random";
 
@@ -90,7 +90,7 @@ describe("dados dos seeders (sorteados)", () => {
       expect(byPurchase.get(`${t.description}|${t.purchasedOn}`)).toBe(t.purchaseTotalCents);
     }
     // Variedade: entradas, saídas de várias categorias, estornos, pendentes e recentes.
-    const kinds = new Set(transactions.map((t) => t.kind));
+    const kinds = new Set<string>(transactions.map((t) => t.kind));
     for (const kind of [
       "income",
       "purchase",
@@ -99,7 +99,7 @@ describe("dados dos seeders (sorteados)", () => {
       "transfer_own",
       "card_bill_payment",
     ]) {
-      expect(kinds.has(kind as never)).toBe(true);
+      expect(kinds.has(kind)).toBe(true);
     }
     expect(new Set(transactions.map((t) => t.providerCategory)).size).toBeGreaterThanOrEqual(15);
     expect(transactions.some((t) => t.status === "pending")).toBe(true);

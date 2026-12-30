@@ -3,9 +3,9 @@ import { DevSeedModule } from "@/modules/transactions/dev-seed/dev-seed.module";
 import { DevSeedService } from "@/modules/transactions/dev-seed/dev-seed.service";
 
 /**
- * Helper dos e2e (contrato C1): grava para um usuário do teste o mesmo conjunto do
- * `BankingSeeder` (conta corrente, cartão e uns 6 meses de lançamentos categorizados),
- * enfileirando os dois `transactions-synced`. Feche com `close()` no `afterAll`.
+ * Helper dos e2e (contrato C1): grava para um usuário do teste os lançamentos do
+ * `generateDevSeed` (conta corrente, cartão e uns 6 meses, já categorizados), enfileirando os
+ * dois `transactions-synced`. Feche com `close()` no `afterAll`.
  */
 export async function createDevSeeder() {
   const moduleRef = await Test.createTestingModule({ imports: [DevSeedModule] }).compile();

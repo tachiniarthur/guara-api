@@ -1,6 +1,3 @@
-import { NestFactory } from "@nestjs/core";
-import { validateEnvOrExit } from "@/bootstrap/validate-env";
-import { AppConfig } from "@/config";
 import {
   createAuthUser,
   deleteAllAuthUsers,
@@ -8,15 +5,17 @@ import {
   findAuthUserId,
   listAuthUsers,
 } from "@/database/seeders/auth-users";
-import {
-  PERSONAS,
-  PERSONA_PASSWORD,
-  type Persona,
-  findPersona,
-} from "@/database/seeders/data/personas";
+import { PERSONAS, type Persona, findPersona } from "@/database/seeders/data/personas";
 import { runSeeders } from "@/database/seeders/run-seeders";
-import { SeedModule } from "@/database/seeders/seed.module";
-import { ServiceDatabase } from "@/infra/database";
+import { type Db, ServiceDatabase } from "@/infra/database";
+import {
+  exitWithError,
+  hasFlag,
+  runSeedScript,
+  SEED_PASSWORD,
+  type SeedScriptContext,
+  textOption,
+} from "./seed-common";
 
 /**
  * `pnpm db:seed:personas`: cria usuários fictícios, cada um com a sua renda, gastos, carteira,
@@ -34,24 +33,8 @@ import { ServiceDatabase } from "@/infra/database";
  * Recusa rodar com NODE_ENV=production.
  */
 
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
-
-function option(name: string): string | true | undefined {
-  const prefix = `--${name}`;
-  for (const arg of process.argv.slice(2)) {
-    if (arg === prefix) return true;
-    if (arg.startsWith(`${prefix}=`)) return arg.slice(prefix.length + 1);
-  }
-  return undefined;
-}
-
-const text = (name: string): string | undefined => {
-  const value = option(name);
-  return typeof value === "string" ? value : undefined;
-};
-
 function pickPersonas(): Persona[] {
-  const only = text("only");
+  const only = textOption("only");
   if (!only) return [...PERSONAS];
   return only.split(",").map((key) => {
     const persona = findPersona(key.trim());
@@ -60,78 +43,58 @@ function pickPersonas(): Persona[] {
   });
 }
 
-async function main(): Promise<void> {
-  if (option("list")) {
-    for (const p of PERSONAS) {
-      const months = p.banking ? `${p.banking.months} meses` : "sem bancos";
-      console.log(
-        `${p.key.padEnd(8)} ${p.email.padEnd(28)} ${p.plan.padEnd(6)} ${months.padEnd(11)} ${p.name}`,
-      );
-      console.log(`         ${p.story}`);
-    }
-    return;
-  }
-  validateEnvOrExit();
-  const app = await NestFactory.createApplicationContext(SeedModule, {
-    logger: ["error", "warn"],
-  });
-  try {
-    const config = app.get(AppConfig);
-    if (config.get("NODE_ENV") === "production") {
-      throw new Error("seed recusado: NODE_ENV=production");
-    }
-    const databaseUrl = new URL(config.get("DATABASE_URL"));
-    const local = LOCAL_HOSTS.has(databaseUrl.hostname);
-    if (!local) {
-      const ref = decodeURIComponent(databaseUrl.username).split(".")[1] ?? "";
-      if (!ref || text("allow-remote") !== ref) {
-        throw new Error(
-          `o banco é remoto (${databaseUrl.hostname}): confirme com --allow-remote=${ref || "<ref do projeto>"}`,
-        );
-      }
-    }
-    const db = app.get(ServiceDatabase).db;
-    const password = text("password") ?? PERSONA_PASSWORD;
-    const personas = pickPersonas();
-
-    if (option("wipe-all-users")) {
-      const existing = await listAuthUsers(db);
-      console.log(`apagando TODAS as ${existing.length} contas do banco:`);
-      for (const user of existing) console.log(`  - ${user.email ?? user.id} (${user.createdAt})`);
-      const removed = await deleteAllAuthUsers(db);
-      console.log(`${removed} contas apagadas (com os dados delas, em cascata)`);
-    }
-
-    for (const persona of personas) {
-      const existing = await findAuthUserId(db, persona.email);
-      if (existing) {
-        if (!option("reset") && !option("wipe-all-users")) {
-          throw new Error(`${persona.email} já existe; use --reset para apagar e recriar`);
-        }
-        await deleteAuthUser(db, persona.email);
-      }
-      const userId = await createAuthUser(db, {
-        email: persona.email,
-        password,
-        name: persona.name,
-      });
-      console.log(`${persona.name} <${persona.email}> (${userId})`);
-      await runSeeders(app, {
-        userId,
-        seed: persona.seed,
-        persona,
-        // O CPF é cifrado com a ENCRYPTION_KEY daqui: só serve para a API que usa a mesma chave.
-        withCpf: local && option("no-cpf") !== true,
-        log: (message) => console.log(`  ${message}`),
-      });
-    }
-    console.log(`pronto: ${personas.length} personas, senha ${password}`);
-  } finally {
-    await app.close();
+function listPersonas(): void {
+  for (const { key, email, plan, banking, name, story } of PERSONAS) {
+    const months = banking ? `${banking.months} meses` : "sem bancos";
+    console.log(
+      `${key.padEnd(8)} ${email.padEnd(28)} ${plan.padEnd(6)} ${months.padEnd(11)} ${name}`,
+    );
+    console.log(`         ${story}`);
   }
 }
 
-void main().catch((error: unknown) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+async function wipeAllUsers(db: Db): Promise<void> {
+  const existing = await listAuthUsers(db);
+  console.log(`apagando TODAS as ${existing.length} contas do banco:`);
+  for (const user of existing) console.log(`  - ${user.email ?? user.id} (${user.createdAt})`);
+  const removed = await deleteAllAuthUsers(db);
+  console.log(`${removed} contas apagadas (com os dados delas, em cascata)`);
+}
+
+/** Cria a conta da persona (com `--reset`, apagando antes a que existir) e grava os dados dela. */
+async function seedPersona(
+  { app, isLocal }: SeedScriptContext,
+  persona: Persona,
+  password: string,
+): Promise<void> {
+  const db = app.get(ServiceDatabase).db;
+  if (await findAuthUserId(db, persona.email)) {
+    if (!hasFlag("reset") && !hasFlag("wipe-all-users")) {
+      throw new Error(`${persona.email} já existe; use --reset para apagar e recriar`);
+    }
+    await deleteAuthUser(db, persona.email);
+  }
+  const userId = await createAuthUser(db, { email: persona.email, password, name: persona.name });
+  console.log(`${persona.name} <${persona.email}> (${userId})`);
+  await runSeeders(app, {
+    userId,
+    seed: persona.seed,
+    persona,
+    // O CPF é cifrado com a ENCRYPTION_KEY daqui: só serve para a API que usa a mesma chave.
+    withCpf: isLocal && !hasFlag("no-cpf"),
+    log: (message) => console.log(`  ${message}`),
+  });
+}
+
+async function main(): Promise<void> {
+  if (hasFlag("list")) return listPersonas();
+  await runSeedScript(async (context) => {
+    const password = textOption("password") ?? SEED_PASSWORD;
+    const personas = pickPersonas();
+    if (hasFlag("wipe-all-users")) await wipeAllUsers(context.app.get(ServiceDatabase).db);
+    for (const persona of personas) await seedPersona(context, persona, password);
+    console.log(`pronto: ${personas.length} personas`);
+  });
+}
+
+void main().catch(exitWithError);

@@ -1,20 +1,10 @@
 import { Module } from "@nestjs/common";
-import { AnomaliesWorkerModule } from "@/modules/anomalies/anomalies-worker.module";
-import { BudgetsWorkerModule } from "@/modules/budgets/budgets-worker.module";
-import { CategoriesWorkerModule } from "@/modules/categories/categories-worker.module";
-import { SubscriptionsWorkerModule } from "@/modules/subscriptions/subscriptions-worker.module";
-import { TransactionsModule } from "@/modules/transactions/transactions.module";
+import { SpendingDetectionModule } from "./spending-detection.module";
 import { SpendingProcessor } from "./spending.processor";
 
-/** Gastos no worker: o processor da fila `spending` e os detectores de cada etapa. */
+/** Gastos no worker: o processor da fila `spending`. */
 @Module({
-  imports: [
-    TransactionsModule,
-    SubscriptionsWorkerModule,
-    BudgetsWorkerModule,
-    AnomaliesWorkerModule,
-    CategoriesWorkerModule,
-  ],
+  imports: [SpendingDetectionModule],
   providers: [SpendingProcessor],
 })
 export class SpendingWorkerModule {}
