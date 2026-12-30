@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { AppConfig } from "@/config";
+import { chunk } from "@/shared/collections";
 import { type FetchFn, HTTP_FETCH, postJson } from "../http";
 
 /**
@@ -41,12 +42,6 @@ export abstract class PushClient {
 const SERVICE = "expo-push";
 const MAX_MESSAGES_PER_REQUEST = 100;
 const MAX_RECEIPTS_PER_REQUEST = 1000;
-
-function chunk<T>(items: T[], size: number): T[][] {
-  const chunks: T[][] = [];
-  for (let i = 0; i < items.length; i += size) chunks.push(items.slice(i, i + size));
-  return chunks;
-}
 
 @Injectable()
 export class HttpPushClient extends PushClient {

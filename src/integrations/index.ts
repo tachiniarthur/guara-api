@@ -1,5 +1,6 @@
 export * from "./anthropic/anthropic.client";
 export * from "./brapi/brapi.client";
+export * from "./brapi/brapi.types";
 export * from "./email/email.client";
 export * from "./http";
 export { IntegrationsModule } from "./integrations.module";

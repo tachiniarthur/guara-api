@@ -78,6 +78,9 @@ export function connectionStatus(item: MalvoItemRaw, now = new Date()): Connecti
       return "error";
     case "UPDATED":
       return consent;
+    default:
+      // Status que o provedor criar depois: a coluna é obrigatória e a pessoa pode reconectar.
+      return "error";
   }
 }
 

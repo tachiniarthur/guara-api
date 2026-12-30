@@ -57,14 +57,26 @@ describe("QuotesService", () => {
     expect(brapi.getQuotes).toHaveBeenCalledTimes(1);
   });
 
+  it("a falha de um lote não descarta as cotações dos outros", async () => {
+    const { service, brapi } = setup();
+    brapi.getQuotes.mockRejectedValueOnce(new UpstreamError("brapi", "unavailable", 503, "x"));
+    const quotes = await service.getQuotes(
+      [
+        { symbol: "PETR4", assetType: "stock" },
+        { symbol: "VALE3", assetType: "stock" },
+      ],
+      OPEN,
+    );
+    expect(quotes.get("PETR4")).toBeNull();
+    expect(quotes.get("VALE3")).toMatchObject({ priceCents: 1234 });
+  });
+
   it("se a Brapi falha, serve a última cotação conhecida ou null, sem gravar", async () => {
     const { service, brapi, store } = setup();
     await service.getQuotes([{ symbol: "PETR4", assetType: "stock" }], OPEN);
     store.delete("market:quote:PETR4"); // expirou
 
-    brapi.getQuotes.mockRejectedValueOnce(
-      new UpstreamError("brapi", "rate_limited", 429, "HTTP 429"),
-    );
+    brapi.getQuotes.mockRejectedValue(new UpstreamError("brapi", "rate_limited", 429, "HTTP 429"));
     const quotes = await service.getQuotes(
       [
         { symbol: "PETR4", assetType: "stock" },

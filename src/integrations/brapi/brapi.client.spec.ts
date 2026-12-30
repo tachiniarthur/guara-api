@@ -1,7 +1,8 @@
 import { AppConfig, type Env } from "@/config";
 import { fixture, jsonResponse } from "../../../test/fixtures";
 import { type FetchFn, UpstreamError } from "../http";
-import { type BrapiPlan, HttpBrapiClient, Semaphore } from "./brapi.client";
+import { HttpBrapiClient } from "./brapi.client";
+import type { BrapiPlan } from "./brapi.types";
 
 type Route = (url: URL) => Response | undefined;
 
@@ -53,6 +54,19 @@ describe("HttpBrapiClient", () => {
       });
       expect(calls[0]!.url.searchParams.get("symbols")).toBe("PETR4");
       expect(calls[0]!.headers.Authorization).toBe("Bearer tok");
+    });
+
+    it("preço abaixo de meio centavo fica sem cotação, não valendo zero", async () => {
+      const { client } = setup("startup", [
+        on("/v2/crypto", { coins: [{ coin: "SHIB", regularMarketPrice: 0.00004 }] }),
+      ]);
+      const [quote] = await client.getCryptoQuotes(["SHIB"]);
+      expect(quote).toMatchObject({ symbol: "SHIB", priceCents: null });
+    });
+
+    it("criptomoeda que a fonte não conhece vira lista vazia, como nas ações", async () => {
+      const { client } = setup("startup", []);
+      await expect(client.getCryptoQuotes(["XYZ"])).resolves.toEqual([]);
     });
 
     it("sem token não manda Authorization", async () => {
@@ -187,6 +201,13 @@ describe("HttpBrapiClient", () => {
       expect(calls.some((call) => call.url.pathname.includes("crypto"))).toBe(false);
     });
 
+    it("para se a fonte nunca disser que acabou", async () => {
+      const endless = on("/v2/tickers", { results: [], pagination: { hasNextPage: true } });
+      const { client, calls } = setup("free", [endless]);
+      await expect(client.listCatalog()).rejects.toMatchObject({ kind: "unavailable" });
+      expect(calls).toHaveLength(100);
+    });
+
     it("nos planos pagos inclui as criptomoedas", async () => {
       const { client } = setup("startup", pages);
       const catalog = await client.listCatalog();
@@ -310,33 +331,5 @@ describe("HttpBrapiClient", () => {
       expect(query.get("startDate")).toBe("2026-10-29");
       expect(query.get("endDate")).toBe("2026-11-05");
     });
-  });
-});
-
-describe("Semaphore", () => {
-  it("nunca passa do limite e atende na ordem de chegada", async () => {
-    const semaphore = new Semaphore(2);
-    let active = 0;
-    let peak = 0;
-    const order: number[] = [];
-    const task = (id: number) =>
-      semaphore.run(async () => {
-        active += 1;
-        peak = Math.max(peak, active);
-        await new Promise((resolve) => setTimeout(resolve, 5));
-        order.push(id);
-        active -= 1;
-        return id;
-      });
-
-    await expect(Promise.all([1, 2, 3, 4, 5].map(task))).resolves.toEqual([1, 2, 3, 4, 5]);
-    expect(peak).toBe(2);
-    expect(order).toEqual([1, 2, 3, 4, 5]);
-  });
-
-  it("libera a vaga quando a tarefa falha", async () => {
-    const semaphore = new Semaphore(1);
-    await expect(semaphore.run(() => Promise.reject(new Error("x")))).rejects.toThrow("x");
-    await expect(semaphore.run(() => Promise.resolve("ok"))).resolves.toBe("ok");
   });
 });

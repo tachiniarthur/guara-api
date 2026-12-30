@@ -1,5 +1,6 @@
 import { Injectable, Logger } from "@nestjs/common";
 import { type BrapiQuote, BrapiClient, isUpstreamError } from "@/integrations";
+import { chunk } from "@/shared/collections";
 import type { AssetType } from "@/shared/schemas";
 import { MarketCache } from "./market-cache";
 import { marketDataTtlSeconds } from "./market-ttl";
@@ -68,12 +69,15 @@ export class QuotesService {
   ): Promise<Map<string, QuoteSnapshot | null>> {
     const result = new Map<string, QuoteSnapshot | null>();
     const misses: QuoteTarget[] = [];
-    for (const target of targets) {
-      if (result.has(target.symbol)) continue;
-      const hit = await this.cache.read<QuoteSnapshot | null>(quoteKey(target.symbol));
+    const unique = [...new Map(targets.map((target) => [target.symbol, target])).values()];
+    const hits = await Promise.all(
+      unique.map((target) => this.cache.read<QuoteSnapshot | null>(quoteKey(target.symbol))),
+    );
+    unique.forEach((target, index) => {
+      const hit = hits[index];
       if (hit) result.set(target.symbol, hit.value);
       else misses.push(target);
-    }
+    });
     for (const [symbol, quote] of await this.refresh(misses, now)) result.set(symbol, quote);
     return result;
   }
@@ -97,15 +101,26 @@ export class QuotesService {
     return new Map([...fromStocks, ...fromCoins]);
   }
 
+  /** Cada lote da fonte por sua conta: a falha de um não descarta as cotações dos outros. */
   private async load(
     symbols: string[],
     fetch: (symbols: string[]) => Promise<BrapiQuote[]>,
     ttlSeconds: number,
     now: Date,
   ): Promise<Map<string, QuoteSnapshot | null>> {
-    const result = new Map<string, QuoteSnapshot | null>();
-    if (symbols.length === 0) return result;
+    const batches = chunk([...new Set(symbols)], this.brapi.capabilities.maxSymbolsPerRequest);
+    const results = await Promise.all(
+      batches.map((batch) => this.loadBatch(batch, fetch, ttlSeconds, now)),
+    );
+    return new Map(results.flat());
+  }
 
+  private async loadBatch(
+    symbols: string[],
+    fetch: (symbols: string[]) => Promise<BrapiQuote[]>,
+    ttlSeconds: number,
+    now: Date,
+  ): Promise<Array<[string, QuoteSnapshot | null]>> {
     let quotes: BrapiQuote[];
     try {
       quotes = await fetch(symbols);
@@ -115,24 +130,23 @@ export class QuotesService {
         { service: error.service, kind: error.kind, status: error.status, symbols: symbols.length },
         "cotações indisponíveis; servindo a última conhecida",
       );
-      for (const symbol of symbols) {
-        const stale = await this.cache.readStale<QuoteSnapshot | null>(quoteKey(symbol));
-        result.set(symbol, stale?.value ?? null);
-      }
-      return result;
+      return Promise.all(symbols.map((symbol) => this.lastKnown(symbol)));
     }
 
     const byRequested = new Map(quotes.map((quote) => [quote.requestedSymbol, quote]));
-    for (const symbol of symbols) {
-      const quote = byRequested.get(symbol);
-      const snapshot = quote ? toSnapshot(symbol, quote, now) : null;
-      await this.cache.write(
-        quoteKey(symbol),
-        snapshot,
-        snapshot ? ttlSeconds : Math.min(ttlSeconds, MISSING_TTL_SECONDS),
-      );
-      result.set(symbol, snapshot);
-    }
-    return result;
+    return Promise.all(
+      symbols.map(async (symbol): Promise<[string, QuoteSnapshot | null]> => {
+        const quote = byRequested.get(symbol);
+        const snapshot = quote ? toSnapshot(symbol, quote, now) : null;
+        const ttl = snapshot ? ttlSeconds : Math.min(ttlSeconds, MISSING_TTL_SECONDS);
+        await this.cache.write(quoteKey(symbol), snapshot, ttl);
+        return [symbol, snapshot];
+      }),
+    );
+  }
+
+  private async lastKnown(symbol: string): Promise<[string, QuoteSnapshot | null]> {
+    const stale = await this.cache.readStale<QuoteSnapshot | null>(quoteKey(symbol));
+    return [symbol, stale?.value ?? null];
   }
 }

@@ -1,5 +1,6 @@
 import { Inject, Injectable } from "@nestjs/common";
 import { AppConfig } from "@/config";
+import { chunk } from "@/shared/collections";
 import { type FetchFn, HTTP_FETCH, fetchUpstream, upstreamStatusError } from "../http";
 
 /**
@@ -58,11 +59,11 @@ export class SupabaseStorageClient extends StorageClient {
   }
 
   async remove(bucket: string, paths: string[]): Promise<void> {
-    for (let i = 0; i < paths.length; i += REMOVE_CHUNK) {
+    for (const prefixes of chunk(paths, REMOVE_CHUNK)) {
       await this.request(`/object/${bucket}`, {
         method: "DELETE",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prefixes: paths.slice(i, i + REMOVE_CHUNK) }),
+        body: JSON.stringify({ prefixes }),
       });
     }
   }
