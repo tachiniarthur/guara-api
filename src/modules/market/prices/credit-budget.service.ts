@@ -62,24 +62,30 @@ export class CreditBudgetService {
 
   /**
    * Reserva `credits` no minuto e no dia, juntos (se um dos dois não tiver espaço, nenhum muda).
-   * `false` = acima do teto: não chame o provedor.
+   * `false` = acima do teto: não chame o provedor. Busca de fundo (`background`) usa até metade do
+   * minuto, para sobrar crédito a quem está com a tela aberta.
    */
-  async reserve(provider: CreditedProvider, credits: number, now = new Date()): Promise<boolean> {
-    const limits = this.limits(provider);
+  async reserve(
+    provider: CreditedProvider,
+    credits: number,
+    now = new Date(),
+    { background = false }: { background?: boolean } = {},
+  ): Promise<boolean> {
+    const { perMinute, perDay } = this.limits(provider);
     try {
       await this.serviceDb.db.transaction(async (tx) => {
         const minute = await this.repository.reserveCredits(
           tx,
           { provider, period: "minute", periodStart: periodStart("minute", now) },
           credits,
-          limits.perMinute,
+          background ? Math.ceil(perMinute / 2) : perMinute,
         );
         if (!minute) throw new OverBudget();
         const day = await this.repository.reserveCredits(
           tx,
           { provider, period: "day", periodStart: periodStart("day", now) },
           credits,
-          limits.perDay,
+          perDay,
         );
         if (!day) throw new OverBudget();
       });

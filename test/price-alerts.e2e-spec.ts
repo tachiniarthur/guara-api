@@ -1,6 +1,5 @@
 import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import Redis from "ioredis";
 import type { App } from "supertest/types";
 import { HTTP_FETCH } from "@/integrations";
 import { MarketJobsService } from "@/modules/market/market-jobs.service";
@@ -9,6 +8,7 @@ import { PriceAlertsChecker } from "@/modules/price-alerts/price-alerts.checker"
 import { WorkerModule } from "@/worker.module";
 import { useCatalog } from "./utils/catalog";
 import { fixtureFetch } from "./utils/fixture-fetch";
+import { clearMarketCache, freezeClock } from "./utils/market";
 import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Terça, 11h em São Paulo: pregão aberto. PETR4 na fonte falsa: R$ 58,00. */
@@ -19,39 +19,6 @@ const CATALOG = [
   // No catálogo, mas a fonte falsa não tem cotação dele.
   { symbol: "KNRI11", name: "KINEA RENDA IMOBILIARIA", assetType: "fii" },
 ];
-
-function freezeClock(now: Date) {
-  jest.useFakeTimers({
-    now,
-    advanceTimers: true,
-    doNotFake: [
-      "hrtime",
-      "nextTick",
-      "performance",
-      "queueMicrotask",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "requestIdleCallback",
-      "cancelIdleCallback",
-      "setImmediate",
-      "clearImmediate",
-      "setInterval",
-      "clearInterval",
-      "setTimeout",
-      "clearTimeout",
-    ],
-  });
-}
-
-async function clearMarketCache() {
-  const redis = new Redis(process.env.REDIS_URL!);
-  try {
-    const keys = await redis.keys("guara:market:*");
-    if (keys.length > 0) await redis.del(...keys);
-  } finally {
-    await redis.quit();
-  }
-}
 
 describe("alertas de preço (e2e)", () => {
   const users = createUserFactory();

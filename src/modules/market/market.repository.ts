@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { and, asc, eq, ilike, inArray, lt, or, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 import type { BrapiCatalogEntry } from "@/integrations";
+import { chunk } from "@/shared/collections";
 import type { AssetType } from "@/shared/schemas";
 import type { ReferenceRate, ReferenceRateSeries } from "@/shared/simulations";
 
@@ -65,14 +66,10 @@ export class MarketRepository {
   }
 
   async upsertCatalog(db: DbExecutor, entries: BrapiCatalogEntry[], syncedAt: Date): Promise<void> {
-    for (let i = 0; i < entries.length; i += UPSERT_CHUNK) {
-      const rows = entries.slice(i, i + UPSERT_CHUNK).map((entry) => ({
-        ...entry,
-        lastSyncedAt: syncedAt,
-      }));
+    for (const batch of chunk(entries, UPSERT_CHUNK)) {
       await db
         .insert(assetCatalog)
-        .values(rows)
+        .values(batch.map((entry) => ({ ...entry, lastSyncedAt: syncedAt })))
         .onConflictDoUpdate({
           target: assetCatalog.symbol,
           set: {

@@ -5,10 +5,12 @@ import type { LayoutBlock, LayoutScreen } from "@/shared/schemas";
 
 const { uiLayouts } = schema;
 
+export type LayoutRow = typeof uiLayouts.$inferSelect;
+
 /** SQL dos layouts. Executor do `withUser()`: o RLS já limita ao usuário; filtra mesmo assim. */
 @Injectable()
 export class LayoutsRepository {
-  async find(db: DbExecutor, userId: string, screen: LayoutScreen) {
+  async find(db: DbExecutor, userId: string, screen: LayoutScreen): Promise<LayoutRow | null> {
     const [row] = await db
       .select()
       .from(uiLayouts)
@@ -21,7 +23,7 @@ export class LayoutsRepository {
     userId: string,
     screen: LayoutScreen,
     layout: { version: number; blocks: LayoutBlock[] },
-  ) {
+  ): Promise<LayoutRow> {
     const [row] = await db
       .insert(uiLayouts)
       .values({ userId, screen, version: layout.version, blocks: layout.blocks })

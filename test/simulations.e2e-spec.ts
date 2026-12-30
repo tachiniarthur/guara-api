@@ -1,6 +1,5 @@
 import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import Redis from "ioredis";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { Database, schema } from "@/infra/database";
@@ -9,45 +8,12 @@ import { MarketJobsService } from "@/modules/market/market-jobs.service";
 import type { SimulationRun } from "@/shared/schemas";
 import { WorkerModule } from "@/worker.module";
 import { fixtureFetch } from "./utils/fixture-fetch";
+import { clearMarketCache, freezeClock } from "./utils/market";
 import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Quinta, 10h em São Paulo. Nas fixtures da Brapi: CDI 13,65% ao ano (19/10), Selic 13,75%, IPCA 4,58%. */
 const NOW = new Date("2026-10-22T13:00:00Z");
 const THREE_DAYS = 3 * 24 * 60 * 60 * 1000;
-
-/** Só o relógio (Date) é falso, e anda a partir de `now`; timers continuam reais. */
-function freezeClock(now: Date) {
-  jest.useFakeTimers({
-    now,
-    advanceTimers: true,
-    doNotFake: [
-      "hrtime",
-      "nextTick",
-      "performance",
-      "queueMicrotask",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "requestIdleCallback",
-      "cancelIdleCallback",
-      "setImmediate",
-      "clearImmediate",
-      "setInterval",
-      "clearInterval",
-      "setTimeout",
-      "clearTimeout",
-    ],
-  });
-}
-
-async function clearMarketCache() {
-  const redis = new Redis(process.env.REDIS_URL!);
-  try {
-    const keys = await redis.keys("guara:market:*");
-    if (keys.length > 0) await redis.del(...keys);
-  } finally {
-    await redis.quit();
-  }
-}
 
 type Run<K extends SimulationRun["kind"]> = Extract<SimulationRun, { kind: K }>;
 

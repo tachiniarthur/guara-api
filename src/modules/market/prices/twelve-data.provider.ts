@@ -17,8 +17,9 @@ import { priceKey } from "./price-provider";
 import { type PriceCacheRow, PricesRepository } from "./prices.repository";
 import { isUsQuoteFresh } from "./us-quote-freshness";
 
-/** Esperas antes de repetir depois de um 429 (o worker repete; a API serve o cache). */
-export const RATE_LIMIT_BACKOFF_MS = [2_000, 4_000, 8_000];
+const MINUTE_MS = 60_000;
+/** Quanto uma busca de fundo espera por novos minutos de cota; menos que o intervalo do job. */
+const MAX_BACKGROUND_WAIT_MS = 10 * MINUTE_MS;
 
 export type Sleep = (ms: number) => Promise<void>;
 const realSleep: Sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -45,6 +46,24 @@ export function fromCache(row: PriceCacheRow): PriceQuote | null {
 type FetchResult =
   { kind: "quote"; quote: TwelveDataQuote | null } | { kind: "over_budget" } | { kind: "failed" };
 
+/** Uma chamada a `getQuotes`: o relógio dela e se pode esperar pela cota. */
+interface FetchRun {
+  isBackground: boolean;
+  /** `now` mais o tempo que já passou: a cota é da janela do momento, não a do início da busca. */
+  clock: () => Date;
+  /** Depois disso, o que faltar fica para a próxima rodada. */
+  deadline: Date;
+}
+
+function startRun(now: Date, isBackground: boolean): FetchRun {
+  const startedAt = Date.now();
+  return {
+    isBackground,
+    clock: () => new Date(now.getTime() + Date.now() - startedAt),
+    deadline: new Date(now.getTime() + MAX_BACKGROUND_WAIT_MS),
+  };
+}
+
 /**
  * Ações e ETFs dos EUA pela Twelve Data, com o preço guardado em `asset_price_cache`. Cada busca
  * reserva crédito antes (`CreditBudgetService`); sem crédito, sem chave ou com a fonte fora do
@@ -64,7 +83,7 @@ export class TwelveDataPriceProvider extends UsPriceProvider {
     super();
   }
 
-  /** Só para os testes: troca a espera entre as tentativas. */
+  /** Só para os testes: troca a espera pelo próximo minuto. */
   useSleep(sleep: Sleep): void {
     this.sleep = sleep;
   }
@@ -89,6 +108,7 @@ export class TwelveDataPriceProvider extends UsPriceProvider {
         (row) => [priceKey(row.symbol, row.micCode), row],
       ),
     );
+    const run = startRun(now, options.background ?? false);
     let budgetLeft = this.client.configured;
     for (const [key, target] of wanted) {
       const row = cached.get(key);
@@ -97,10 +117,10 @@ export class TwelveDataPriceProvider extends UsPriceProvider {
         continue;
       }
       const fetched = budgetLeft
-        ? await this.fetch(target, now, options)
+        ? await this.fetch(target, run)
         : ({ kind: "over_budget" } as const);
       if (fetched.kind === "quote") {
-        result.set(key, await this.save(target, fetched.quote, now));
+        result.set(key, await this.save(target, fetched.quote, run.clock()));
         continue;
       }
       if (fetched.kind === "over_budget") budgetLeft = false;
@@ -128,14 +148,15 @@ export class TwelveDataPriceProvider extends UsPriceProvider {
 
   private async fetch(
     target: { symbol: string; micCode: UsMicCode },
-    now: Date,
-    options: PriceFetchOptions,
+    run: FetchRun,
   ): Promise<FetchResult> {
-    const retries = options.retryOnRateLimit ? RATE_LIMIT_BACKOFF_MS : [];
-    for (let attempt = 0; ; attempt += 1) {
-      // Depois de esperar, a janela é a do relógio, não a do início da busca.
-      const at = attempt === 0 ? now : new Date();
-      if (!(await this.budget.reserve("twelve_data", TWELVE_DATA_CREDITS.quote, at))) {
+    for (;;) {
+      const at = run.clock();
+      const reserved = await this.budget.reserve("twelve_data", TWELVE_DATA_CREDITS.quote, at, {
+        background: run.isBackground,
+      });
+      if (!reserved) {
+        if (await this.waitNextMinute(run)) continue;
         return { kind: "over_budget" };
       }
       try {
@@ -144,12 +165,7 @@ export class TwelveDataPriceProvider extends UsPriceProvider {
         if (!isUpstreamError(error)) throw error;
         if (error.kind === "rate_limited") {
           await this.budget.exhaustMinute("twelve_data", at);
-          const wait = retries[attempt];
-          if (wait !== undefined) {
-            // A janela do minuto ficou cheia: espera o próximo minuto (e a folga da tentativa).
-            await this.sleep(Math.max(wait, 60_000 - (Date.now() % 60_000)));
-            continue;
-          }
+          if (await this.waitNextMinute(run)) continue;
           return { kind: "over_budget" };
         }
         this.logger.warn(
@@ -159,6 +175,22 @@ export class TwelveDataPriceProvider extends UsPriceProvider {
         return { kind: "failed" };
       }
     }
+  }
+
+  /**
+   * A cota do minuto acabou: a busca de fundo espera o próximo. `false` = não adianta ou não pode
+   * esperar (tela esperando, cota do dia gasta ou prazo da rodada no fim).
+   */
+  private async waitNextMinute(run: FetchRun): Promise<boolean> {
+    if (!run.isBackground) return false;
+    const at = run.clock();
+    const wait = MINUTE_MS - (at.getTime() % MINUTE_MS);
+    if (at.getTime() + wait > run.deadline.getTime()) return false;
+    if ((await this.budget.remainingToday("twelve_data", at)) < TWELVE_DATA_CREDITS.quote) {
+      return false;
+    }
+    await this.sleep(wait);
+    return true;
   }
 
   private async save(

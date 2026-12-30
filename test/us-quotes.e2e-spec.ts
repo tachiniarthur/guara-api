@@ -10,6 +10,7 @@ import {
 } from "@/modules/market/prices";
 import { WorkerModule } from "@/worker.module";
 import { fixtureFetch } from "./utils/fixture-fetch";
+import { clearMarketCache } from "./utils/market";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
 /**
@@ -32,6 +33,7 @@ describe("cotações dos EUA (e2e)", () => {
     await users.sql`delete from public.fx_rates where pair = 'USD-BRL'`;
     await users.sql`delete from public.provider_credit_usage where provider = 'twelve_data'`;
     await users.sql`delete from public.foreign_assets where symbol in ('AAPL', 'SPY')`;
+    await clearMarketCache();
   };
 
   beforeAll(async () => {

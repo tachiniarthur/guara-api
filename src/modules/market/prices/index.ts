@@ -10,6 +10,7 @@ import { CreditBudgetService } from "./credit-budget.service";
 import { FetchPricesJob } from "./fetch-prices.job";
 import { ForeignAssetsService } from "./foreign-assets.service";
 import { ForeignListingsRegistry } from "./foreign-listings.registry";
+import { ForeignSearchMemory } from "./foreign-search.memory";
 import { FxRatesService } from "./fx-rates.service";
 import { PriceFetchRequester } from "./price-fetch.requester";
 import { PriceRouter } from "./price-router";
@@ -38,7 +39,14 @@ export * from "./refresh-foreign-quotes.job";
 export * from "./us-quotes-license";
 export { BrapiPriceProvider, QueuedFxSource, QueuedUsPriceProvider, TwelveDataPriceProvider };
 
-const SHARED = [PricesRepository, UsQuotesLicense, BrapiPriceProvider, PriceRouter, PricesService];
+const SHARED = [
+  PricesRepository,
+  UsQuotesLicense,
+  BrapiPriceProvider,
+  PriceRouter,
+  PricesService,
+  ForeignSearchMemory,
+];
 
 /**
  * Preços no processo HTTP: só lê as tabelas globais (papel `guara_api`) e pede ao worker o que

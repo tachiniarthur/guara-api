@@ -148,8 +148,7 @@ describe("PriceAlertsChecker", () => {
       ).resolves.toEqual({ checkedSymbols: 1, triggered: 1 });
       expect(repository.listTriggerable).toHaveBeenCalledWith(
         {},
-        { symbol: "AAPL", micCode: "XNAS" },
-        29950,
+        [{ symbol: "AAPL", micCode: "XNAS", priceCents: 29950 }],
         ["u1"],
       );
       expect(notifier.notify).toHaveBeenCalledWith({}, "u1", {

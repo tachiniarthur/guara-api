@@ -42,10 +42,6 @@ interface AlertQuote {
   quotedAt: string | null;
 }
 
-function invalid(path: string, message: string): AppException {
-  return AppException.validation(message, [{ path, code: "custom", message }]);
-}
-
 function alreadyMet(
   symbol: string,
   direction: AlertDirection,
@@ -218,20 +214,24 @@ export class PriceAlertsService {
   ): Promise<{ name: string; currency: string }> {
     if (listing.micCode === null) {
       const asset = (await this.market.findAssets(userId, [listing.symbol])).get(listing.symbol);
-      if (!asset) throw invalid("symbol", "Não encontramos esse ativo.");
+      if (!asset) throw AppException.invalidField("symbol", "Não encontramos esse ativo.");
       return { name: asset.name, currency: "BRL" };
     }
     if (!isUsMicCode(listing.micCode)) {
-      throw invalid(
+      throw AppException.invalidField(
         "micCode",
         "Por enquanto cotamos só as bolsas dos EUA (XNAS, XNYS, ARCX, BATS, XASE).",
       );
     }
     if (!this.license.allows(userId)) {
-      throw invalid("micCode", "Ativos dos EUA ainda não estão liberados para a sua conta.");
+      throw AppException.invalidField(
+        "micCode",
+        "Ativos dos EUA ainda não estão liberados para a sua conta.",
+      );
     }
     const asset = await this.foreignAssets.find(listing.symbol, listing.micCode);
-    if (!asset) throw invalid("symbol", "Não encontramos esse ativo nessa bolsa dos EUA.");
+    if (!asset)
+      throw AppException.invalidField("symbol", "Não encontramos esse ativo nessa bolsa dos EUA.");
     return { name: asset.name, currency: asset.currency };
   }
 
@@ -258,15 +258,15 @@ export class PriceAlertsService {
     );
     const [b3, us] = await Promise.all([
       domestic.length > 0 ? this.market.getQuotes(userId, domestic, now) : null,
-      abroad.length > 0 ? this.prices.quotesInBrl(userId, abroad, now) : null,
+      abroad.length > 0 ? this.prices.quotes(userId, abroad, now) : null,
     ]);
     for (const quote of b3?.data ?? []) {
       result.set(quote.symbol, { priceCents: quote.priceCents, quotedAt: quote.quotedAt });
     }
-    for (const [key, found] of us ?? []) {
+    for (const [key, quote] of us ?? []) {
       result.set(key, {
-        priceCents: toMinorUnits(found?.quote.price ?? null),
-        quotedAt: found?.quote.asOf?.toISOString() ?? null,
+        priceCents: toMinorUnits(quote?.price ?? null),
+        quotedAt: quote?.asOf?.toISOString() ?? null,
       });
     }
     return result;
@@ -275,37 +275,18 @@ export class PriceAlertsService {
   private async views(userId: string, rows: PriceAlertRow[]): Promise<PriceAlert[]> {
     if (rows.length === 0) return [];
     const domestic = [...new Set(rows.filter((row) => !row.micCode).map((row) => row.symbol))];
-    const abroad = [
-      ...new Map(
-        rows.flatMap((row) =>
-          row.micCode
-            ? [
-                [
-                  priceKey(row.symbol, row.micCode),
-                  { symbol: row.symbol, micCode: row.micCode },
-                ] as const,
-              ]
-            : [],
-        ),
-      ).values(),
-    ];
+    const abroad = rows.flatMap(({ symbol, micCode }) => (micCode ? [{ symbol, micCode }] : []));
     const [assets, foreignNames, quotes] = await Promise.all([
       domestic.length > 0
         ? this.market.findAssets(userId, domestic)
         : new Map<string, { name: string }>(),
-      Promise.all(
-        abroad.map(async (listing) => {
-          const asset = await this.foreignAssets.find(listing.symbol, listing.micCode);
-          return [priceKey(listing.symbol, listing.micCode), asset?.name ?? null] as const;
-        }),
-      ),
+      this.foreignAssets.namesOf(abroad),
       this.quotesOf(userId, rows),
     ]);
-    const names = new Map<string, string | null>(foreignNames);
     return rows.map((row) => {
       const key = priceKey(row.symbol, row.micCode);
-      const name = row.micCode ? (names.get(key) ?? null) : (assets.get(row.symbol)?.name ?? null);
-      return toAlert(row, quotes.get(key), name);
+      const name = row.micCode ? foreignNames.get(key) : assets.get(row.symbol)?.name;
+      return toAlert(row, quotes.get(key), name ?? null);
     });
   }
 }

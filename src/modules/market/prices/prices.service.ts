@@ -26,6 +26,15 @@ export class PricesService {
     private readonly fx: FxSource,
   ) {}
 
+  /** Só as cotações, na moeda de cada ativo: não busca câmbio. */
+  quotes(
+    viewer: PriceViewer,
+    targets: PriceTarget[],
+    now = new Date(),
+  ): Promise<Map<string, PriceQuote | null>> {
+    return this.router.getQuotes(viewer, targets, now);
+  }
+
   async quotesInBrl(
     viewer: PriceViewer,
     targets: PriceTarget[],

@@ -14,7 +14,7 @@ export type ForeignQuotesListener = (quotes: Map<string, PriceQuote | null>) => 
 
 /**
  * Ponto de extensão das cotações de fora no worker, como o `QuotedSymbolsRegistry` da B3:
- * módulos registram de onde vêm os pares (além das posições) e o que fazer com as cotações
+ * módulos registram de onde vêm os pares (posições, alertas) e o que fazer com as cotações
  * novas, sem o mercado conhecer alertas.
  */
 @Injectable()
@@ -52,7 +52,7 @@ export class ForeignListingsRegistry {
   }
 }
 
-export function dedupeListings(listings: ForeignListing[]): ForeignListing[] {
+function dedupeListings(listings: ForeignListing[]): ForeignListing[] {
   const unique = new Map<string, ForeignListing>();
   for (const listing of listings) {
     const normalized = {

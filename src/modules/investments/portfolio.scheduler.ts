@@ -4,6 +4,7 @@ import type { Queue } from "bullmq";
 import { AppConfig } from "@/config";
 import { ServiceDatabase } from "@/infra/database";
 import { PortfolioJob, QueueName } from "@/infra/queue";
+import { ForeignListingsRegistry, UsQuotesLicense } from "@/modules/market/prices";
 import { QuotedSymbolsRegistry } from "@/modules/market/quoted-symbols.registry";
 import { APP_TIME_ZONE } from "@/shared/dates";
 import { InvestmentsRepository } from "./investments.repository";
@@ -23,11 +24,18 @@ export class PortfolioScheduler implements OnModuleInit, OnApplicationBootstrap 
     private readonly serviceDb: ServiceDatabase,
     private readonly repository: InvestmentsRepository,
     private readonly registry: QuotedSymbolsRegistry,
+    private readonly foreignRegistry: ForeignListingsRegistry,
+    private readonly license: UsQuotesLicense,
   ) {}
 
   onModuleInit(): void {
     this.registry.registerSource("investments", () =>
       this.serviceDb.db.transaction((tx) => this.repository.listTrackedSymbols(tx)),
+    );
+    this.foreignRegistry.registerSource("investments", () =>
+      this.serviceDb.db.transaction((tx) =>
+        this.repository.listHeldForeignListings(tx, this.license.allowlist),
+      ),
     );
   }
 

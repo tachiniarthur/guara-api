@@ -149,8 +149,14 @@ export class MarketService {
 
   /** Cotação de cada ticker pedido, na mesma ordem. Fora do catálogo ou sem cotação: `null`s. */
   async getQuotes(userId: string, symbols: string[], now = new Date()): Promise<QuotesResponse> {
-    const assets = await this.findAssets(userId, symbols);
-    const snapshots = await this.quotes.getQuotes([...assets.values()], now);
+    const rows = await this.database.withUser(userId, (tx) =>
+      this.repository.findBySymbols(tx, symbols),
+    );
+    // Ativo que saiu da fonte (`isActive` falso) nunca tem preço: não gasta pedido.
+    const snapshots = await this.quotes.getQuotes(
+      rows.filter((row) => row.isActive).map(toSummary),
+      now,
+    );
     return {
       marketOpen: isB3SessionOpen(now),
       data: symbols.map((symbol) => toQuote(symbol, snapshots.get(symbol))),

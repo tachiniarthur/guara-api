@@ -2,6 +2,7 @@ import { Injectable } from "@nestjs/common";
 import { ServiceDatabase } from "@/infra/database";
 import type { FetchPricesJobData } from "@/infra/queue";
 import { ForeignListingsRegistry } from "./foreign-listings.registry";
+import { ForeignSearchMemory } from "./foreign-search.memory";
 import { FxRatesService } from "./fx-rates.service";
 import { PricesRepository } from "./prices.repository";
 import { TwelveDataPriceProvider } from "./twelve-data.provider";
@@ -26,6 +27,7 @@ export class FetchPricesJob {
     private readonly serviceDb: ServiceDatabase,
     private readonly repository: PricesRepository,
     private readonly registry: ForeignListingsRegistry,
+    private readonly searches: ForeignSearchMemory,
   ) {}
 
   async run(data: FetchPricesJobData, now = new Date()): Promise<FetchPricesResult> {
@@ -42,7 +44,9 @@ export class FetchPricesJob {
     }
     for (const symbol of data.searchSymbols ?? []) {
       const found = await this.twelveData.search(symbol, now);
-      if (!found || found.length === 0) continue;
+      // `null` é "a fonte não respondeu": só a resposta (mesmo vazia) fica anotada.
+      if (!found) continue;
+      await this.searches.remember(symbol);
       await this.repository.upsertForeignAssets(
         this.serviceDb.db,
         found.map((asset) => ({

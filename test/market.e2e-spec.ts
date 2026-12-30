@@ -1,7 +1,6 @@
 import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
 import { QueueEvents, Queue } from "bullmq";
-import Redis from "ioredis";
 import request from "supertest";
 import type { App } from "supertest/types";
 import { AppConfig } from "@/config";
@@ -13,47 +12,13 @@ import type { QuoteSnapshot } from "@/modules/market/quotes.service";
 import { WorkerModule } from "@/worker.module";
 import { snapshotCatalog } from "./utils/catalog";
 import { FIXTURE_CATALOG_SYMBOLS, fixtureFetch } from "./utils/fixture-fetch";
+import { clearMarketCache, freezeClock } from "./utils/market";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
 /** Terça, 11h em São Paulo: pregão aberto. */
 const SESSION = new Date("2026-10-20T14:00:00Z");
 /** Terça, 21h em São Paulo. */
 const NIGHT = new Date("2026-10-21T00:00:00Z");
-
-/** Só o relógio (Date) é falso, e anda a partir de `now`; timers continuam reais. */
-function freezeClock(now: Date) {
-  jest.useFakeTimers({
-    now,
-    advanceTimers: true,
-    doNotFake: [
-      "hrtime",
-      "nextTick",
-      "performance",
-      "queueMicrotask",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "requestIdleCallback",
-      "cancelIdleCallback",
-      "setImmediate",
-      "clearImmediate",
-      "setInterval",
-      "clearInterval",
-      "setTimeout",
-      "clearTimeout",
-    ],
-  });
-}
-
-/** Apaga chaves do cache de mercado (padrão do `KEYS`, ex.: "guara:market:*"). */
-async function clearMarketCache(pattern = "guara:market:*") {
-  const redis = new Redis(process.env.REDIS_URL!);
-  try {
-    const keys = await redis.keys(pattern);
-    if (keys.length > 0) await redis.del(...keys);
-  } finally {
-    await redis.quit();
-  }
-}
 
 describe("mercado (e2e)", () => {
   const users = createUserFactory();

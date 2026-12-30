@@ -48,6 +48,10 @@ const AAPL = { symbol: "AAPL", micCode: "XNAS" };
 const SPY = { symbol: "SPY", micCode: "ARCX" };
 
 describe("TwelveDataPriceProvider", () => {
+  // O relógio da busca anda com o do sistema: parado, as datas do teste são exatas.
+  beforeEach(() => void jest.spyOn(Date, "now").mockReturnValue(OPEN.getTime()));
+  afterEach(() => jest.restoreAllMocks());
+
   it("busca, grava no cache e devolve preço em US$ com asOf", async () => {
     const { provider, state } = setup();
     const result = await provider.getQuotes([AAPL, SPY], OPEN);
@@ -119,21 +123,47 @@ describe("TwelveDataPriceProvider", () => {
     expect(sleeps).toEqual([]);
   });
 
-  it("429 no worker: espera e repete", async () => {
-    const { provider, client, sleeps } = setup();
-    client.getQuote.mockRejectedValueOnce(
-      new UpstreamError("twelve-data", "rate_limited", 429, "x"),
-    );
-    // O minuto real muda durante a espera: o teste só confere que a espera aconteceu.
-    jest.spyOn(Date, "now").mockReturnValue(OPEN.getTime());
-    const budget = (provider as unknown as { budget: CreditBudgetService }).budget;
-    const reserve = jest.spyOn(budget, "reserve");
-    reserve.mockResolvedValueOnce(true).mockResolvedValueOnce(true);
-    const result = await provider.getQuotes([AAPL], OPEN, { retryOnRateLimit: true });
-    expect(result.get("AAPL@XNAS")?.price).toBe("350.79");
-    expect(client.getQuote).toHaveBeenCalledTimes(2);
-    expect(sleeps).toEqual([60_000]);
-    jest.restoreAllMocks();
+  describe("busca de fundo (worker)", () => {
+    /** Relógio do sistema que só anda quando a busca espera. */
+    function withClock(perMinute: number, perDay: number) {
+      const context = setup(perMinute, perDay);
+      let time = OPEN.getTime();
+      jest.spyOn(Date, "now").mockImplementation(() => time);
+      context.provider.useSleep((ms) => {
+        context.sleeps.push(ms);
+        time += ms;
+        return Promise.resolve();
+      });
+      return context;
+    }
+
+    it("429: espera o próximo minuto, repete e segue com os outros", async () => {
+      const { provider, client, sleeps } = withClock(8, 800);
+      client.getQuote.mockRejectedValueOnce(
+        new UpstreamError("twelve-data", "rate_limited", 429, "x"),
+      );
+      const result = await provider.getQuotes([AAPL, SPY], OPEN, { background: true });
+      expect(result.get("AAPL@XNAS")?.price).toBe("350.79");
+      expect(result.get("SPY@ARCX")?.price).toBe("715.33");
+      expect(client.getQuote).toHaveBeenCalledTimes(3);
+      expect(sleeps).toEqual([60_000]);
+    });
+
+    it("cota do minuto cheia: usa metade dela, espera e continua", async () => {
+      // 80% de 3 = 2 por minuto; de fundo, 1.
+      const { provider, client, sleeps } = withClock(3, 800);
+      const result = await provider.getQuotes([AAPL, SPY], OPEN, { background: true });
+      expect(result.get("SPY@ARCX")?.price).toBe("715.33");
+      expect(client.getQuote).toHaveBeenCalledTimes(2);
+      expect(sleeps).toEqual([60_000]);
+    });
+
+    it("cota do dia gasta: não espera", async () => {
+      const { provider, sleeps } = withClock(100, 1);
+      const result = await provider.getQuotes([AAPL, SPY], OPEN, { background: true });
+      expect(result.get("SPY@ARCX")).toBeNull();
+      expect(sleeps).toEqual([]);
+    });
   });
 
   it("fonte fora do ar: último preço salvo", async () => {

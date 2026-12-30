@@ -1,5 +1,5 @@
 import { Injectable } from "@nestjs/common";
-import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, sql } from "drizzle-orm";
 import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { investmentPositions, investmentMovements, portfolioSnapshots } = schema;
@@ -214,6 +214,30 @@ export class InvestmentsRepository {
       .orderBy(asc(investmentPositions.userId))
       .limit(limit);
     return rows.map((row) => row.userId);
+  }
+
+  /**
+   * Worker: pares (ticker, bolsa) distintos das posições de fora do Brasil (fonte do `refresh-foreign-quotes`).
+   * `userIds` limita aos usuários liberados (licença `dev`); `null` = todos.
+   */
+  async listHeldForeignListings(
+    db: DbExecutor,
+    userIds: string[] | null,
+  ): Promise<Array<{ symbol: string; micCode: string }>> {
+    if (userIds !== null && userIds.length === 0) return [];
+    const rows = await db
+      .selectDistinct({ symbol: investmentPositions.symbol, micCode: investmentPositions.micCode })
+      .from(investmentPositions)
+      .where(
+        and(
+          isNotNull(investmentPositions.micCode),
+          isNotNull(investmentPositions.symbol),
+          userIds === null ? undefined : inArray(investmentPositions.userId, userIds),
+        ),
+      );
+    return rows.flatMap((row) =>
+      row.symbol && row.micCode ? [{ symbol: row.symbol, micCode: row.micCode }] : [],
+    );
   }
 
   /** Worker: tickers da B3 de todas as posições (para o `refresh-quotes`). */

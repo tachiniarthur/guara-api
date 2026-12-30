@@ -11,6 +11,11 @@ export function memoryMarketCache() {
       store.set(key, { value: JSON.parse(JSON.stringify(value)) as unknown, ttl });
       return Promise.resolve();
     },
+    setIfAbsent: (key: string, value: unknown, ttl: number) => {
+      if (store.has(key)) return Promise.resolve(false);
+      store.set(key, { value, ttl });
+      return Promise.resolve(true);
+    },
   };
   return { store, marketCache: new MarketCache(cache as unknown as CacheService) };
 }

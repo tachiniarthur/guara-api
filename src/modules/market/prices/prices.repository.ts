@@ -1,9 +1,8 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq, gte, inArray, isNotNull, lt, lte, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
-const { assetPriceCache, foreignAssets, fxRates, investmentPositions, providerCreditUsage } =
-  schema;
+const { assetPriceCache, foreignAssets, fxRates, providerCreditUsage } = schema;
 
 export type ForeignAssetRow = typeof foreignAssets.$inferSelect;
 export type NewForeignAsset = Omit<typeof foreignAssets.$inferInsert, "createdAt" | "updatedAt">;
@@ -49,28 +48,23 @@ export class PricesRepository {
       });
   }
 
-  /**
-   * Pares (ticker, bolsa) distintos das posições de fora do Brasil (worker, conexão de serviço).
-   * `userIds` limita aos usuários liberados (licença `dev`); `null` = todos.
-   */
-  async listHeldForeignListings(
+  /** Os ativos dos pares (ticker, bolsa) pedidos que já estão salvos. */
+  async findForeignAssets(
     db: DbExecutor,
-    userIds: string[] | null,
-  ): Promise<Array<{ symbol: string; micCode: string }>> {
-    if (userIds !== null && userIds.length === 0) return [];
+    keys: Array<{ symbol: string; micCode: string }>,
+  ): Promise<ForeignAssetRow[]> {
+    if (keys.length === 0) return [];
     const rows = await db
-      .selectDistinct({ symbol: investmentPositions.symbol, micCode: investmentPositions.micCode })
-      .from(investmentPositions)
+      .select()
+      .from(foreignAssets)
       .where(
-        and(
-          isNotNull(investmentPositions.micCode),
-          isNotNull(investmentPositions.symbol),
-          userIds === null ? undefined : inArray(investmentPositions.userId, userIds),
+        inArray(
+          foreignAssets.symbol,
+          keys.map((key) => key.symbol),
         ),
       );
-    return rows.flatMap((row) =>
-      row.symbol && row.micCode ? [{ symbol: row.symbol, micCode: row.micCode }] : [],
-    );
+    const wanted = new Set(keys.map((key) => `${key.symbol}@${key.micCode}`));
+    return rows.filter((row) => wanted.has(`${row.symbol}@${row.micCode}`));
   }
 
   /** Preços em cache dos pares (símbolo, MIC) pedidos. */

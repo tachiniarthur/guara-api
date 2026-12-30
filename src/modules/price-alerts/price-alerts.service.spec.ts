@@ -79,24 +79,19 @@ function setup(
   };
   const usPrice = options.usPrice === undefined ? "350.79" : options.usPrice;
   const prices = {
-    quotesInBrl: jest.fn((_u: string, listings: Array<{ symbol: string; micCode: string }>) =>
+    quotes: jest.fn((_u: string, listings: Array<{ symbol: string; micCode: string }>) =>
       Promise.resolve(
         new Map(
           listings.map((l) => [
             `${l.symbol}@${l.micCode}`,
-            usPrice === null
-              ? null
-              : {
-                  quote: { price: usPrice, asOf: new Date("2026-10-20T13:57:00Z") },
-                  priceBrlCents: 188971,
-                  fx: null,
-                },
+            usPrice === null ? null : { price: usPrice, asOf: new Date("2026-10-20T13:57:00Z") },
           ]),
         ),
       ),
     ),
   };
   const foreignAssets = {
+    namesOf: jest.fn(() => Promise.resolve(new Map([["AAPL@XNAS", "Apple Inc."]]))),
     find: jest.fn((symbol: string) =>
       Promise.resolve(
         symbol === "ZZZQ"

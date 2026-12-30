@@ -40,8 +40,8 @@ export interface PriceQuote {
 }
 
 export interface PriceFetchOptions {
-  /** Só o worker repete depois de 429 (esperar o próximo minuto não cabe numa requisição). */
-  retryOnRateLimit?: boolean;
+  /** Atualização periódica do worker: pode esperar a cota do próximo minuto e cede a vez às telas. */
+  background?: boolean;
 }
 
 export interface PriceProvider {

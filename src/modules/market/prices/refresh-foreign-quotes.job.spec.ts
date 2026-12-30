@@ -2,22 +2,19 @@ import { AppConfig, type Env } from "@/config";
 import { BRAPI_CAPABILITIES, type BrapiClient, type TwelveDataClient } from "@/integrations";
 import { CreditBudgetService } from "./credit-budget.service";
 import { FxRatesService } from "./fx-rates.service";
-import { ForeignListingsRegistry } from "./foreign-listings.registry";
+import { type ForeignListing, ForeignListingsRegistry } from "./foreign-listings.registry";
 import { RefreshForeignQuotesJob } from "./refresh-foreign-quotes.job";
 import { memoryPrices } from "./testing";
 import { TwelveDataPriceProvider } from "./twelve-data.provider";
-import { UsQuotesLicense } from "./us-quotes-license";
 
 const OPEN = new Date("2026-11-09T16:00:00Z"); // segunda, 11h em NY
 
-function setup({ perDay = 800, license = "commercial" } = {}) {
+function setup({ perDay = 800 } = {}) {
   const prices = memoryPrices();
   const config = new AppConfig({
     TWELVE_DATA_CREDITS_PER_MINUTE: 100,
     TWELVE_DATA_CREDITS_PER_DAY: perDay,
     TWELVE_DATA_BUDGET_RATIO: 0.8,
-    TWELVE_DATA_LICENSE: license,
-    TWELVE_DATA_ALLOWED_USER_IDS: [],
   } as unknown as Env);
   const budget = new CreditBudgetService(prices.serviceDb, prices.repository, config);
   const client = {
@@ -52,19 +49,17 @@ function setup({ perDay = 800, license = "commercial" } = {}) {
     twelveData,
     budget,
     new FxRatesService(prices.serviceDb, prices.repository, brapi),
-    new UsQuotesLicense(config),
     registry,
   );
-  return { ...prices, client, job, registry };
+  const hold = (...listings: ForeignListing[]) =>
+    registry.registerSource("investments", () => Promise.resolve(listings));
+  return { ...prices, client, job, registry, hold };
 }
 
 describe("RefreshForeignQuotesJob", () => {
   it("busca só os pares das posições que venceram no cache", async () => {
-    const { job, state, client } = setup();
-    state.held = [
-      { symbol: "AAPL", micCode: "XNAS" },
-      { symbol: "SPY", micCode: "ARCX" },
-    ];
+    const { job, hold, client } = setup();
+    hold({ symbol: "AAPL", micCode: "XNAS" }, { symbol: "SPY", micCode: "ARCX" });
     await expect(job.run(OPEN)).resolves.toMatchObject({ held: 2, due: 2, fetched: 2 });
     // 10 minutos depois, ainda valem: nada a buscar.
     await expect(job.run(new Date(OPEN.getTime() + 10 * 60_000))).resolves.toMatchObject({
@@ -76,12 +71,12 @@ describe("RefreshForeignQuotesJob", () => {
 
   it("respeita a cota diária: para no teto e deixa o resto para depois", async () => {
     // 80% de 3 = 2 créditos no dia.
-    const { job, state, client } = setup({ perDay: 3 });
-    state.held = [
+    const { job, hold, client } = setup({ perDay: 3 });
+    hold(
       { symbol: "AAPL", micCode: "XNAS" },
       { symbol: "SPY", micCode: "ARCX" },
       { symbol: "VOO", micCode: "ARCX" },
-    ];
+    );
     await expect(job.run(OPEN)).resolves.toMatchObject({
       held: 3,
       due: 3,
@@ -94,8 +89,8 @@ describe("RefreshForeignQuotesJob", () => {
   });
 
   it("junta os pares das outras fontes (alertas) e avisa os ouvintes", async () => {
-    const { job, state, registry } = setup();
-    state.held = [{ symbol: "AAPL", micCode: "XNAS" }];
+    const { job, hold, registry } = setup();
+    hold({ symbol: "AAPL", micCode: "XNAS" });
     registry.registerSource("e2e", () =>
       Promise.resolve([
         { symbol: "aapl", micCode: "xnas" },
@@ -111,8 +106,8 @@ describe("RefreshForeignQuotesJob", () => {
     expect(heard).toEqual([["AAPL@XNAS", "SPY@ARCX"]]);
   });
 
-  it("licença dev sem ninguém liberado: não busca nada", async () => {
-    const { job, client } = setup({ license: "dev" });
+  it("nada acompanhado: não busca", async () => {
+    const { job, client } = setup();
     await expect(job.run(OPEN)).resolves.toMatchObject({ held: 0, fetched: 0 });
     expect(client.getQuote).not.toHaveBeenCalled();
   });

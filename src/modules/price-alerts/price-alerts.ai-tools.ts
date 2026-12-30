@@ -5,6 +5,9 @@ import { money, pct } from "@/shared/ai";
 import { alertStatusSchema } from "@/shared/schemas";
 import { PriceAlertsService } from "./price-alerts.service";
 
+/** Alertas mandados ao modelo; o total vai junto. */
+const MAX_ALERTS = 50;
+
 /** Tools de alertas de preço para o Lobo Guará (só leitura). */
 @Injectable()
 export class PriceAlertsAiTools implements OnModuleInit {
@@ -21,12 +24,14 @@ export class PriceAlertsAiTools implements OnModuleInit {
         description:
           "Alertas de preço do usuário (B3 em reais; EUA em dólares): ticker, bolsa, preço alvo, quando avisa (when: falls_to_target " +
           "= quando cair até o alvo; rises_to_target = quando subir até ele), status (active ou " +
-          "triggered), preço atual e distância até o alvo. Filtro opcional por status.",
+          "triggered), preço atual e distância até o alvo. Traz os 50 mais recentes e o total. " +
+          "Filtro opcional por status.",
         inputSchema: z.object({ status: alertStatusSchema.optional() }),
         execute: async ({ userId }, { status }) => {
           const { data } = await this.alerts.list(userId, { status });
           return {
-            alerts: data.map((alert) => ({
+            total: data.length,
+            alerts: data.slice(0, MAX_ALERTS).map((alert) => ({
               symbol: alert.symbol,
               exchange: alert.micCode ?? "B3",
               assetName: alert.assetName,

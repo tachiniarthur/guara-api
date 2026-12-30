@@ -1,6 +1,5 @@
 import type { INestApplication, INestApplicationContext } from "@nestjs/common";
 import { Test } from "@nestjs/testing";
-import Redis from "ioredis";
 import type { App } from "supertest/types";
 import { HTTP_FETCH } from "@/integrations";
 import { PortfolioSnapshotService } from "@/modules/investments/portfolio-snapshot.service";
@@ -9,6 +8,7 @@ import { INVESTOR_QUESTIONNAIRE as Q } from "@/shared/investor-profile";
 import { WorkerModule } from "@/worker.module";
 import { useCatalog } from "./utils/catalog";
 import { fixtureFetch } from "./utils/fixture-fetch";
+import { clearMarketCache, freezeClock } from "./utils/market";
 import { type TestAuth, createTestApp, createUserFactory, apiAs } from "./utils/test-app";
 
 /** Terça, 11h em São Paulo: pregão aberto. */
@@ -19,39 +19,6 @@ const CATALOG = [
   { symbol: "KNRI11", name: "KINEA RENDA IMOBILIARIA", assetType: "fii" },
   { symbol: "^BVSP", name: "IBOVESPA", assetType: "index" },
 ];
-
-function freezeClock(now: Date) {
-  jest.useFakeTimers({
-    now,
-    advanceTimers: true,
-    doNotFake: [
-      "hrtime",
-      "nextTick",
-      "performance",
-      "queueMicrotask",
-      "requestAnimationFrame",
-      "cancelAnimationFrame",
-      "requestIdleCallback",
-      "cancelIdleCallback",
-      "setImmediate",
-      "clearImmediate",
-      "setInterval",
-      "clearInterval",
-      "setTimeout",
-      "clearTimeout",
-    ],
-  });
-}
-
-async function clearMarketCache() {
-  const redis = new Redis(process.env.REDIS_URL!);
-  try {
-    const keys = await redis.keys("guara:market:*");
-    if (keys.length > 0) await redis.del(...keys);
-  } finally {
-    await redis.quit();
-  }
-}
 
 interface PositionBody {
   id: string;

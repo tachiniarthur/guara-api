@@ -15,8 +15,14 @@ import {
   type ReferenceRatesSyncResult,
 } from "./market-jobs.service";
 
+/**
+ * Jobs em paralelo: a tela espera alguns segundos pelo `fetch-prices`, que não pode ficar atrás do
+ * catálogo nem das atualizações periódicas. As cotas das fontes são controladas fora da fila.
+ */
+const CONCURRENCY = 5;
+
 /** Consumidor da fila `market`. Registrado só no worker. */
-@Processor(QueueName.MARKET)
+@Processor(QueueName.MARKET, { concurrency: CONCURRENCY })
 export class MarketProcessor extends WorkerHost {
   private readonly logger = new Logger(MarketProcessor.name);
 

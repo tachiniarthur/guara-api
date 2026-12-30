@@ -1,10 +1,17 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { type DbExecutor, lockUserResource, schema } from "@/infra/database";
 
 const { priceAlerts } = schema;
 
 export type PriceAlertRow = typeof priceAlerts.$inferSelect;
+/** Preço atual de um ativo, em centavos da moeda dele (`micCode` nulo = B3). */
+export interface ListingPrice {
+  symbol: string;
+  micCode: string | null;
+  priceCents: number;
+}
+
 export interface NewPriceAlert {
   symbol: string;
   /** Bolsa de fora (ex.: XNAS); `null` = B3. */
@@ -134,29 +141,31 @@ export class PriceAlertsRepository {
   }
 
   /**
-   * Worker: alertas ativos cuja condição o preço satisfaz (em centavos da moeda do ativo). Sem
-   * `micCode`, a B3. `userIds` limita aos liberados pela licença; `null` = todos.
+   * Worker: alertas ativos cuja condição algum dos preços satisfaz (em centavos da moeda do
+   * ativo). `userIds` limita aos liberados pela licença; `null` = todos.
    */
   listTriggerable(
     db: DbExecutor,
-    listing: { symbol: string; micCode: string | null },
-    priceCents: number,
-    userIds: string[] | null = null,
+    prices: ListingPrice[],
+    userIds: string[] | null,
   ): Promise<PriceAlertRow[]> {
-    if (userIds !== null && userIds.length === 0) return Promise.resolve([]);
+    if (prices.length === 0 || userIds?.length === 0) return Promise.resolve([]);
+    const current = sql`jsonb_to_recordset(${JSON.stringify(prices)}::jsonb)
+      as current("symbol" text, "micCode" text, "priceCents" bigint)`;
     return db
-      .select()
+      .select(getTableColumns(priceAlerts))
       .from(priceAlerts)
+      .innerJoin(
+        current,
+        sql`current."symbol" = ${priceAlerts.symbol}
+          and current."micCode" is not distinct from ${priceAlerts.micCode}`,
+      )
       .where(
         and(
-          eq(priceAlerts.symbol, listing.symbol),
-          listing.micCode === null
-            ? isNull(priceAlerts.micCode)
-            : eq(priceAlerts.micCode, listing.micCode),
           eq(priceAlerts.status, "active"),
           userIds === null ? undefined : inArray(priceAlerts.userId, userIds),
-          sql`((${priceAlerts.direction} = 'buy' and ${priceAlerts.targetPriceCents} >= ${priceCents})
-            or (${priceAlerts.direction} = 'sell' and ${priceAlerts.targetPriceCents} <= ${priceCents}))`,
+          sql`((${priceAlerts.direction} = 'buy' and ${priceAlerts.targetPriceCents} >= current."priceCents")
+            or (${priceAlerts.direction} = 'sell' and ${priceAlerts.targetPriceCents} <= current."priceCents"))`,
         ),
       );
   }
