@@ -17,6 +17,7 @@ export class AnomaliesAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "list_unusual_transactions",
+        label: "as compras fora do padrão",
         description:
           "Compras fora do padrão que o Guará marcou: dia, estabelecimento, descrição do " +
           "extrato, valor, motivos do mais forte ao mais fraco (amount = valor muito acima do " +

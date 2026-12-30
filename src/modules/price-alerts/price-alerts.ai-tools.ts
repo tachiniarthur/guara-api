@@ -17,6 +17,7 @@ export class PriceAlertsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "list_price_alerts",
+        label: "seus alertas de preço",
         description:
           "Alertas de preço do usuário (B3 em reais; EUA em dólares): ticker, bolsa, preço alvo, quando avisa (when: falls_to_target " +
           "= quando cair até o alvo; rises_to_target = quando subir até ele), status (active ou " +

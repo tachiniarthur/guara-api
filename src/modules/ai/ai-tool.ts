@@ -15,6 +15,8 @@ export interface AiToolContext {
 export interface AiTool<TInput extends z.ZodType = z.ZodType, TOutput = unknown> {
   /** Nome estável, em snake_case (ex.: `list_transactions`). */
   readonly name: string;
+  /** O que ela consulta, para a pessoa ler depois de "Consultando" (ex.: "suas metas"). */
+  readonly label: string;
   /** Descrição para o modelo: o que faz e quando usar. */
   readonly description: string;
   readonly inputSchema: TInput;

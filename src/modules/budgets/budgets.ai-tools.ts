@@ -16,6 +16,7 @@ export class BudgetsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "list_budgets",
+        label: "seus tetos de gasto",
         description:
           "Tetos de gasto do usuário num mês (padrão: o atual): categoria (null = teto total), " +
           "limite, gasto, quanto resta (negativo depois do teto), % usado, projeção linear até o " +

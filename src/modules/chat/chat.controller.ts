@@ -4,7 +4,6 @@ import {
   Delete,
   Get,
   HttpCode,
-  Logger,
   Param,
   Patch,
   Post,
@@ -15,7 +14,7 @@ import { ApiOperation, ApiProduces, ApiResponse, ApiTags } from "@nestjs/swagger
 import type { Response } from "express";
 import { ZodResponse, createZodDto } from "nestjs-zod";
 import { CurrentUser } from "@/common/auth";
-import { DEFAULT_MESSAGES, ErrorCode } from "@/common/errors";
+import { SkipIdempotency } from "@/common/http";
 import { PlanFeature, RequiresFeature } from "@/common/plans";
 import {
   type ChatMessageListResponse,
@@ -36,7 +35,7 @@ import {
   sendChatMessageRequestSchema,
   updateConversationRequestSchema,
 } from "@/shared/schemas";
-import type { ChatEvent, ChatSink } from "./chat-runner";
+import { openChatStream } from "./chat-stream";
 import { ChatService } from "./chat.service";
 
 class ConversationDto extends createZodDto(conversationSchema) {}
@@ -56,7 +55,7 @@ const STREAM_DESCRIPTION = `Resposta em Server-Sent Events (\`event:\` + \`data:
 
 - \`message\` \`{ message }\`: a mensagem do usuário, já gravada;
 - \`delta\` \`{ text }\`: pedaço do texto;
-- \`tool\` \`{ name }\`: o Guará está consultando dados (ex.: \`list_goals\`);
+- \`tool\` \`{ name, label }\`: o Guará está consultando dados (ex.: \`list_goals\`, "suas metas");
 - \`reply\` \`{ message }\`: a resposta gravada, com \`status\` e avisos em blocos \`notice\`;
 - \`done\` \`{ usage: { usedTokens, limitTokens, questionsUsed, questionsLimit } }\`: fim (perguntas do mês já contando esta);
 - \`error\` \`{ code, message }\`: só para falha inesperada; limites e falhas do modelo terminam numa \`reply\`.
@@ -68,8 +67,6 @@ Fechar a conexão cancela a chamada ao modelo; o que já tinha sido gerado fica 
 @Controller("chat")
 @RequiresFeature(PlanFeature.AI_ASSISTANT)
 export class ChatController {
-  private readonly logger = new Logger(ChatController.name);
-
   constructor(private readonly chat: ChatService) {}
 
   @Get("usage")
@@ -110,6 +107,7 @@ export class ChatController {
   }
 
   @Get("conversations/:id")
+  @ApiOperation({ summary: "Uma conversa" })
   @ZodResponse({ type: ConversationDto })
   get(
     @CurrentUser() userId: string,
@@ -154,49 +152,26 @@ export class ChatController {
   })
   @ApiProduces("text/event-stream")
   @ApiResponse({ status: 200, description: "text/event-stream (veja a descrição)" })
+  @SkipIdempotency()
   async send(
     @CurrentUser() userId: string,
     @Param() params: ConversationIdParamDto,
     @Body() body: SendChatMessageDto,
     @Res() res: Response,
   ): Promise<void> {
-    // Erros daqui (conversa, lock, teto diário) saem em JSON pelo filtro global, antes do
-    // streaming.
-    const prepared = await this.chat.prepareMessage(userId, params.id, body);
-
-    // Cliente que fecha a conexão cancela a chamada ao modelo (não paga resposta sem leitor).
+    // Cliente que fecha a conexão cancela a chamada ao modelo (não paga resposta sem leitor),
+    // mesmo que feche antes de a resposta começar.
     const controller = new AbortController();
-    const sink: ChatSink = {
-      send: (event: ChatEvent, data: unknown) => {
-        if (res.writableEnded || res.destroyed) return;
-        res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
-      },
-    };
-    // Tudo depois do `prepareMessage` fica no try: o lock da mensagem sai no finally.
-    try {
-      res.status(200);
-      res.setHeader("Content-Type", "text/event-stream; charset=utf-8");
-      res.setHeader("Cache-Control", "no-cache, no-transform");
-      res.setHeader("Connection", "keep-alive");
-      res.setHeader("X-Accel-Buffering", "no");
-      res.flushHeaders();
-      res.on("close", () => {
-        if (!res.writableEnded) controller.abort();
-      });
-      await this.chat.respond(prepared, sink, controller.signal);
-    } catch (error) {
-      this.logger.error({ err: error, conversationId: params.id }, "falha no chat");
-      sink.send("error", {
-        code: ErrorCode.INTERNAL_ERROR,
-        message: DEFAULT_MESSAGES[ErrorCode.INTERNAL_ERROR],
-      });
-    } finally {
-      await this.chat
-        .release(prepared)
-        .catch((error: unknown) =>
-          this.logger.error({ err: error }, "falha ao soltar o lock do chat"),
-        );
-      if (!res.writableEnded) res.end();
-    }
+    res.on("close", () => {
+      if (!res.writableEnded) controller.abort();
+    });
+    await this.chat.ask({
+      userId,
+      conversationId: params.id,
+      content: body.content,
+      signal: controller.signal,
+      openStream: () => openChatStream(res),
+    });
+    res.end();
   }
 }

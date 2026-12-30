@@ -108,6 +108,7 @@ export class SimulationsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "list_simulations",
+        label: "suas simulações",
         description:
           "Simulações salvas pelo usuário (aposentadoria, objetivo, cortar um gasto), com o " +
           "resumo de cada uma, recalculado com as premissas salvas.",
@@ -127,6 +128,7 @@ export class SimulationsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "run_simulation",
+        label: "uma simulação",
         description:
           "Roda uma simulação sem salvar. Valores em reais. Aposentadoria: currentAge e " +
           "retirementAge. Objetivo: targetReais e months. Cortar um gasto: monthlyAmountReais e " +

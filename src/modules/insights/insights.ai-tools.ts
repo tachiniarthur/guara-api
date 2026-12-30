@@ -25,6 +25,7 @@ export class InsightsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "get_spending_summary",
+        label: "seus gastos",
         description:
           "Gastos de um mês: total gasto, receita e saldo; gasto por categoria (subcategorias " +
           "somadas na de cima, com o detalhe), parte do total, média dos 3 meses anteriores e " +
@@ -67,6 +68,7 @@ export class InsightsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "search_transactions",
+        label: "seus lançamentos",
         description:
           "Busca lançamentos das contas e cartões, do mais recente ao mais antigo. Filtros " +
           "opcionais: período (padrão: últimos 90 dias), categoria (o categoryId de " +

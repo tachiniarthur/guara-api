@@ -3,6 +3,8 @@ import { z } from "zod";
 import type { LlmTool } from "@/integrations";
 import type { AiTool, AiToolContext } from "./ai-tool";
 
+/** Consulta gravada por uma tool que não existe mais. */
+const UNKNOWN_TOOL_LABEL = "seus dados";
 const TOOL_NAME = /^[a-z][a-z0-9_]{0,63}$/;
 
 export class ToolRegistryError extends Error {
@@ -32,6 +34,11 @@ export class ToolRegistry {
 
   get(name: string): AiTool | undefined {
     return this.tools.get(name);
+  }
+
+  /** O que a tool consulta, em português ("suas metas"). */
+  labelOf(name: string): string {
+    return this.tools.get(name)?.label ?? UNKNOWN_TOOL_LABEL;
   }
 
   list(): AiTool[] {

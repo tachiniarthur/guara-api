@@ -29,6 +29,7 @@ import {
   SdkAnthropicClient,
   llmErrorKind,
 } from "@/integrations";
+import { parseSse } from "../utils/sse";
 import { createTestApp, createUserFactory, type TestAuth } from "../utils/test-app";
 
 const MAX_CALLS = 5;
@@ -147,13 +148,7 @@ class BudgetedClient extends AnthropicClient {
           response.on("end", () => callback(null, data));
         })
         .expect(200);
-      const events = (res.body as string)
-        .split("\n\n")
-        .filter(Boolean)
-        .map((block) => ({
-          event: block.split("\n")[0]!.slice(7),
-          data: JSON.parse(block.split("\n")[1]!.slice(6)) as Record<string, unknown>,
-        }));
+      const events = parseSse(res.body as string);
       return events.filter((e) => e.event === "reply").map((e) => e.data.message);
     };
 

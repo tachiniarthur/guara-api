@@ -16,6 +16,7 @@ export class MarketAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "get_quotes",
+        label: "as cotações",
         description:
           "Cotação atual de até 10 tickers da B3 (ex.: PETR4, BOVA11): preço, variação do dia e " +
           "horário. Ticker fora do catálogo ou sem cotação volta com preço null.",

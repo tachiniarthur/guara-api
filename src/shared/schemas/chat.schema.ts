@@ -24,6 +24,7 @@ export const chatBlockSchema = z.discriminatedUnion("type", [
   z.object({
     type: z.literal("tool_call"),
     name: z.string().describe("Consulta feita pelo Guará (ex.: list_goals)"),
+    label: z.string().describe('O que ele consultou, em português ("suas metas")'),
   }),
   z.object({
     type: z.literal("notice"),
@@ -46,6 +47,14 @@ export type ChatMessage = z.output<typeof chatMessageSchema>;
 export const conversationSchema = z.object({
   id: z.uuid(),
   title: z.string(),
+  group: z
+    .object({
+      key: z.string().describe('"today", "yesterday", "week" ou o mês ("2026-10")'),
+      label: z.string().describe('"Hoje", "Esta semana", "Outubro", "Outubro de 2025"'),
+    })
+    .describe("Período da última mensagem, para agrupar o histórico"),
+  lastMessageLabel: z.string().describe('"14:32", "ontem", "terça" ou "3 out"'),
+  startedLabel: z.string().describe('Quando começou: "Hoje, 14:32"'),
   lastMessageAt: z.iso.datetime(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -96,6 +105,7 @@ export const chatSearchResponseSchema = z.object({
       role: z.enum(["user", "assistant"]),
       snippet: z.string().describe("Trecho com os termos entre « e »"),
       createdAt: z.iso.datetime(),
+      createdLabel: z.string().describe('"14:32", "ontem", "terça" ou "3 out"'),
     }),
   ),
 });

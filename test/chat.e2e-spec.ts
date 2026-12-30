@@ -10,27 +10,11 @@ import { ChatRunner, CHAT_NOTICES } from "@/modules/chat/chat-runner";
 import { ChatService } from "@/modules/chat/chat.service";
 import type { ChatMessage } from "@/shared/schemas";
 import { createSpendingRig } from "./utils/spending";
+import { type SseEvent, parseSse } from "./utils/sse";
 import { type TestAuth, createTestApp, createUserFactory } from "./utils/test-app";
 
 /** Travas pequenas para os testes de prazo e de histórico. */
 const ENV = { AI_TIMEOUT_MS: "1500", AI_HISTORY_MAX_TOKENS: "600" };
-
-interface SseEvent {
-  event: string;
-  data: Record<string, unknown>;
-}
-
-function parseSse(text: string): SseEvent[] {
-  return text
-    .split("\n\n")
-    .filter((block) => block.trim())
-    .map((block) => {
-      const lines = block.split("\n");
-      const event = lines.find((line) => line.startsWith("event: "))!.slice(7);
-      const data = lines.find((line) => line.startsWith("data: "))!.slice(6);
-      return { event, data: JSON.parse(data) as Record<string, unknown> };
-    });
-}
 
 const textOf = (events: SseEvent[]) =>
   events
@@ -190,7 +174,12 @@ describe("chat do Lobo Guará (e2e)", () => {
       nextCursor: string;
     };
     expect(firstPage.data.map((c) => c.id)).toEqual([second]);
-    expect(firstPage.data[0]!.title).toBe("Nova conversa");
+    expect(firstPage.data[0]).toMatchObject({
+      title: "Nova conversa",
+      group: { key: "today", label: "Hoje" },
+      lastMessageLabel: expect.stringMatching(/^\d\d:\d\d$/),
+      startedLabel: expect.stringMatching(/^Hoje, \d\d:\d\d$/),
+    });
     const next = await owner
       .get(`/v1/chat/conversations?limit=1&cursor=${firstPage.nextCursor}`)
       .expect(200);
@@ -291,8 +280,8 @@ describe("chat do Lobo Guará (e2e)", () => {
 
     const { events } = await api.send(conversationId, { content: "Quanto tenho investido?" });
     expect(events.filter((e) => e.event === "tool").map((e) => e.data)).toEqual([
-      { name: "get_portfolio_summary" },
-      { name: "run_simulation" },
+      { name: "get_portfolio_summary", label: "sua carteira" },
+      { name: "run_simulation", label: "uma simulação" },
     ]);
     const saved = replies(events);
     expect(saved).toHaveLength(1);
@@ -300,8 +289,8 @@ describe("chat do Lobo Guará (e2e)", () => {
       status: "complete",
       text: "Sua carteira está vazia por enquanto: R$ 0,00 investidos.",
       blocks: [
-        { type: "tool_call", name: "get_portfolio_summary" },
-        { type: "tool_call", name: "run_simulation" },
+        { type: "tool_call", name: "get_portfolio_summary", label: "sua carteira" },
+        { type: "tool_call", name: "run_simulation", label: "uma simulação" },
         { type: "text", text: "Sua carteira está vazia por enquanto: R$ 0,00 investidos." },
       ],
     });
@@ -634,6 +623,40 @@ describe("chat do Lobo Guará (e2e)", () => {
     expect(usage).toMatchObject({ estimated: true, input_tokens: 100, output_tokens: 4096 });
   });
 
+  it("conversa apagada no meio da resposta: nada é gravado nela, mas os tokens contam", async () => {
+    const userId = await users.create();
+    const api = await as(userId);
+    const conversationId = await api.conversation();
+    anthropic.reply({ ...text("Resposta sem conversa"), delayMs: 50 });
+
+    const sent = api.send(conversationId, { content: "oi" });
+    for (let attempt = 0; attempt < 100 && anthropic.calls.length === 0; attempt += 1) {
+      await new Promise((resolve) => setTimeout(resolve, 10));
+    }
+    await api.delete(`/v1/chat/conversations/${conversationId}`).expect(204);
+    const { events } = await sent;
+
+    expect(events.at(-1)!.event).toBe("done");
+    expect(replies(events)).toEqual([]);
+    expect(await usageRows(userId)).toEqual([
+      expect.objectContaining({ conversation_id: null, message_id: null }),
+    ]);
+  });
+
+  it("Idempotency-Key não vale no streaming: a repetição é uma pergunta nova", async () => {
+    const api = await as(await users.create());
+    const conversationId = await api.conversation();
+    const ask = () =>
+      api
+        .post(`/v1/chat/conversations/${conversationId}/messages`, { content: "oi" })
+        .set("Idempotency-Key", "mesma-chave")
+        .expect(200);
+    anthropic.reply(text("Primeira"), text("Segunda"));
+    await ask();
+    await ask();
+    expect(anthropic.calls).toHaveLength(2);
+  });
+
   it("uma mensagem por vez por usuário: a segunda, simultânea, recebe 409 e não é gravada", async () => {
     const api = await as(await users.create());
     const conversationId = await api.conversation();
@@ -675,7 +698,7 @@ describe("chat do Lobo Guará (e2e)", () => {
     expect(replies(events)[0]).toMatchObject({
       status: "limit_reached",
       blocks: [
-        { type: "tool_call", name: "list_goals" },
+        { type: "tool_call", name: "list_goals", label: "suas metas" },
         { type: "notice", text: CHAT_NOTICES.daily },
       ],
     });

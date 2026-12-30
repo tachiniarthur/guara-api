@@ -16,6 +16,7 @@ export class GoalsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "list_goals",
+        label: "suas metas",
         description:
           "Metas do usuário: nome, alvo nominal na data e em valores de hoje, quanto já tem, % " +
           "do alvo, quanto falta, meses restantes e aporte mensal estimado (em valores de hoje), " +

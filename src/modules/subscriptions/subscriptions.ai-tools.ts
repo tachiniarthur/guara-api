@@ -17,6 +17,7 @@ export class SubscriptionsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "list_subscriptions",
+        label: "suas assinaturas",
         description:
           "Assinaturas e cobranças recorrentes do usuário (detectadas nos lançamentos ou " +
           "cadastradas à mão): nome, valor, período (monthly/yearly), valor por mês, última e " +

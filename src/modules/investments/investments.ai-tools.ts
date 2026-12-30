@@ -20,6 +20,7 @@ export class InvestmentsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "get_portfolio_summary",
+        label: "sua carteira",
         description:
           "Resumo da carteira do usuário: valor investido, custo, ganho, rentabilidade, " +
           "patrimônio total (com bens) e a alocação por classe comparada ao alvo do perfil de " +
@@ -53,6 +54,7 @@ export class InvestmentsAiTools implements OnModuleInit {
     this.registry.register(
       defineTool({
         name: "list_positions",
+        label: "seus investimentos",
         description:
           `Posições da carteira, da maior para a menor (até ${MAX_POSITIONS}): nome, ticker, ` +
           "classe, valor atual, % da carteira e rentabilidade. Filtro opcional por classe.",

@@ -19,9 +19,9 @@ import {
 import { GUARA, ToolRegistry } from "@/modules/ai";
 import { type TokenUsage, costUsd, countedTokens, estimateTokens, findPricing } from "@/shared/ai";
 import { dayKeyInSaoPaulo } from "@/shared/dates";
-import type { ChatBlock, ChatMessageStatus } from "@/shared/schemas";
+import type { ChatMessageStatus } from "@/shared/schemas";
 import { ChatRepository, type NewAiUsage } from "./chat.repository";
-import { toChatMessage } from "./chat.views";
+import { type StoredChatBlock, toChatMessage } from "./chat.views";
 
 /** Eventos do SSE da rota de mensagens (veja a descrição da rota no controller). */
 export type ChatEvent = "message" | "delta" | "tool" | "reply" | "done" | "error";
@@ -67,7 +67,7 @@ interface Run {
 
 interface Outcome {
   texts: string[];
-  blocks: ChatBlock[];
+  blocks: StoredChatBlock[];
   status: ChatMessageStatus;
   usage: Omit<NewAiUsage, "conversationId" | "messageId">[];
 }
@@ -209,7 +209,8 @@ export class ChatRunner {
           event.type === "content_block_start" &&
           event.content_block.type === "tool_use"
         ) {
-          run.sink.send("tool", { name: event.content_block.name });
+          const { name } = event.content_block;
+          run.sink.send("tool", { name, label: this.registry.labelOf(name) });
         } else if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
           streamed += event.delta.text;
           run.sink.send("delta", { text: event.delta.text });
@@ -331,11 +332,25 @@ export class ChatRunner {
     }
   }
 
-  /** Grava a resposta e o uso numa transação e manda a mensagem gravada (`reply`). */
+  /**
+   * Grava a resposta e o uso numa transação e manda a mensagem gravada (`reply`). Se a pessoa
+   * apagou a conversa no meio da resposta, fica só o uso: os tokens continuam no teto do dia.
+   */
   private async save(run: Run, outcome: Outcome): Promise<void> {
     const { userId, conversationId } = run.input;
     const text = outcome.texts.join("\n\n").trim();
     const message = await this.database.withUser(userId, async (tx) => {
+      const conversation = await this.repository.updateConversation(tx, userId, conversationId, {
+        lastMessageAt: new Date(),
+      });
+      if (!conversation) {
+        await this.repository.insertUsage(
+          tx,
+          userId,
+          outcome.usage.map((usage) => ({ ...usage, conversationId: null, messageId: null })),
+        );
+        return null;
+      }
       const row = await this.repository.insertMessage(tx, userId, conversationId, {
         role: "assistant",
         blocks: outcome.blocks.length > 0 ? outcome.blocks : [{ type: "text", text: "" }],
@@ -347,12 +362,12 @@ export class ChatRunner {
         userId,
         outcome.usage.map((usage) => ({ ...usage, conversationId, messageId: row.id })),
       );
-      await this.repository.updateConversation(tx, userId, conversationId, {
-        lastMessageAt: new Date(),
-      });
       return row;
     });
-    run.sink.send("reply", { message: toChatMessage(message) });
+    if (!message) return;
+    run.sink.send("reply", {
+      message: toChatMessage(message, (name) => this.registry.labelOf(name)),
+    });
   }
 }
 

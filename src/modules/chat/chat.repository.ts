@@ -1,11 +1,12 @@
 import { Injectable } from "@nestjs/common";
-import { and, desc, eq, sql } from "drizzle-orm";
+import { and, desc, eq, getTableColumns, sql } from "drizzle-orm";
 import { type DbExecutor, schema } from "@/infra/database";
 
 const { conversations, chatMessages, aiUsage } = schema;
 
 export type ConversationRow = typeof conversations.$inferSelect;
-export type ChatMessageRow = typeof chatMessages.$inferSelect;
+/** Sem a coluna `search` (o índice da busca), que ninguém lê e é do tamanho do texto. */
+export type ChatMessageRow = Omit<typeof chatMessages.$inferSelect, "search">;
 export type NewChatMessage = Omit<
   typeof chatMessages.$inferInsert,
   "id" | "userId" | "conversationId" | "createdAt" | "search"
@@ -15,6 +16,8 @@ export type NewAiUsage = Omit<typeof aiUsage.$inferInsert, "id" | "userId" | "cr
 /** Timestamps truncados em ms para paginar (veja o comentário de `toCursorPage`). */
 const lastMessageAtMs = sql`date_trunc('milliseconds', ${conversations.lastMessageAt})`;
 const messageCreatedAtMs = sql`date_trunc('milliseconds', ${chatMessages.createdAt})`;
+
+const { search: _search, ...messageColumns } = getTableColumns(chatMessages);
 
 export interface SearchHit {
   conversationId: string;
@@ -101,7 +104,7 @@ export class ChatRepository {
     const [row] = await db
       .insert(chatMessages)
       .values({ ...values, userId, conversationId })
-      .returning();
+      .returning(messageColumns);
     return row!;
   }
 
@@ -113,7 +116,7 @@ export class ChatRepository {
     options: { limit: number; before?: { createdAt: Date; id: string } },
   ): Promise<ChatMessageRow[]> {
     return db
-      .select()
+      .select(messageColumns)
       .from(chatMessages)
       .where(
         and(
