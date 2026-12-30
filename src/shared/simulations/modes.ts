@@ -125,28 +125,7 @@ export function simulateRetirement(input: RetirementInput, rates: MonthlyRates):
   const sustainable = patrimonyToday.dividedBy(annuityPresentFactor(rates.real, incomeMonths));
   const perpetual = rates.real.gt(0) ? patrimonyToday.times(rates.real) : null;
 
-  let desired: RetirementResult["desired"] = null;
-  if (input.desiredMonthlyIncomeCents !== null) {
-    const requiredPatrimony = dec(input.desiredMonthlyIncomeCents).times(
-      annuityPresentFactor(rates.real, incomeMonths),
-    );
-    const gap = Decimal.max(requiredPatrimony.minus(patrimonyToday), 0);
-    const required = requiredMonthlyContribution({
-      targetTodayCents: requiredPatrimony,
-      initialCents: input.initialCents,
-      months,
-      rates,
-    });
-    desired = {
-      monthlyTodayCents: input.desiredMonthlyIncomeCents,
-      monthlyNominalCents: toCents(toNominal(input.desiredMonthlyIncomeCents, rates, months)),
-      requiredPatrimonyTodayCents: toCents(requiredPatrimony),
-      requiredPatrimonyNominalCents: toCents(toNominal(requiredPatrimony, rates, months)),
-      gapTodayCents: toCents(gap),
-      reached: gap.isZero(),
-      requiredContribution: required && requiredContribution(required, rates, months),
-    };
-  }
+  const desired = desiredIncome(input, accumulation, rates);
 
   return {
     months,
@@ -170,6 +149,36 @@ export function simulateRetirement(input: RetirementInput, rates: MonthlyRates):
           targetNominalCents: accumulation.finalNominalCents,
           months,
         },
+  };
+}
+
+/** O patrimônio e o aporte que a renda desejada pede, e o quanto falta para chegar lá. */
+function desiredIncome(
+  input: RetirementInput,
+  accumulation: Projection,
+  rates: MonthlyRates,
+): RetirementResult["desired"] {
+  if (input.desiredMonthlyIncomeCents === null) return null;
+  const months = (input.retirementAge - input.currentAge) * 12;
+  const incomeMonths = (input.incomeUntilAge - input.retirementAge) * 12;
+  const requiredPatrimony = dec(input.desiredMonthlyIncomeCents).times(
+    annuityPresentFactor(rates.real, incomeMonths),
+  );
+  const gap = Decimal.max(requiredPatrimony.minus(accumulation.finalTodayCents), 0);
+  const required = requiredMonthlyContribution({
+    targetTodayCents: requiredPatrimony,
+    initialCents: input.initialCents,
+    months,
+    rates,
+  });
+  return {
+    monthlyTodayCents: input.desiredMonthlyIncomeCents,
+    monthlyNominalCents: toCents(toNominal(input.desiredMonthlyIncomeCents, rates, months)),
+    requiredPatrimonyTodayCents: toCents(requiredPatrimony),
+    requiredPatrimonyNominalCents: toCents(toNominal(requiredPatrimony, rates, months)),
+    gapTodayCents: toCents(gap),
+    reached: gap.isZero(),
+    requiredContribution: required && requiredContribution(required, rates, months),
   };
 }
 
@@ -215,49 +224,52 @@ export function simulateGoal(input: GoalInput, rates: MonthlyRates): GoalResult 
     rates,
   });
 
-  let requiredResult: GoalResult["required"] = null;
-  if (required) {
-    const contribution = requiredContribution(required, rates, months);
-    requiredResult = {
-      ...contribution,
-      projection: project({
-        initialCents: input.initialCents,
-        monthlyContributionCents: contribution.monthlyTodayCents,
-        months,
-        rates,
-      }),
-    };
-  }
-
-  let withContribution: GoalResult["withContribution"] = null;
-  if (input.monthlyContributionCents !== null) {
-    const projection = project({
-      initialCents: input.initialCents,
-      monthlyContributionCents: input.monthlyContributionCents,
-      months,
-      rates,
-    });
-    withContribution = {
-      monthlyTodayCents: input.monthlyContributionCents,
-      projection,
-      reachesTarget: projection.finalTodayCents >= input.targetCents,
-      monthsToReach: monthsToReach({
-        targetTodayCents: input.targetCents,
-        initialCents: input.initialCents,
-        monthlyContributionCents: input.monthlyContributionCents,
-        rates,
-      }),
-    };
-  }
-
   return {
     months,
     targetTodayCents: input.targetCents,
     targetNominalCents,
     alreadyReached: required !== null && required.isZero(),
-    required: requiredResult,
-    withContribution,
+    required: required && projectRequired(input, required, rates),
+    withContribution: projectInformed(input, rates),
     goalSuggestion: { targetTodayCents: input.targetCents, targetNominalCents, months },
+  };
+}
+
+/** O aporte que falta para chegar ao objetivo e a projeção com ele. */
+function projectRequired(
+  { initialCents, months }: GoalInput,
+  required: Decimal,
+  rates: MonthlyRates,
+): NonNullable<GoalResult["required"]> {
+  const contribution = requiredContribution(required, rates, months);
+  return {
+    ...contribution,
+    projection: project({
+      initialCents,
+      monthlyContributionCents: contribution.monthlyTodayCents,
+      months,
+      rates,
+    }),
+  };
+}
+
+/** Onde o aporte que a pessoa informou chega. */
+function projectInformed(
+  { targetCents, initialCents, monthlyContributionCents, months }: GoalInput,
+  rates: MonthlyRates,
+): GoalResult["withContribution"] {
+  if (monthlyContributionCents === null) return null;
+  const projection = project({ initialCents, monthlyContributionCents, months, rates });
+  return {
+    monthlyTodayCents: monthlyContributionCents,
+    projection,
+    reachesTarget: projection.finalTodayCents >= targetCents,
+    monthsToReach: monthsToReach({
+      targetTodayCents: targetCents,
+      initialCents,
+      monthlyContributionCents,
+      rates,
+    }),
   };
 }
 
