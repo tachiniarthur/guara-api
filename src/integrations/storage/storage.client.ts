@@ -17,6 +17,8 @@ export abstract class StorageClient {
   abstract remove(bucket: string, paths: string[]): Promise<void>;
   /** Caminhos completos dos objetos dentro da "pasta" `prefix` (um nível). */
   abstract list(bucket: string, prefix: string): Promise<string[]>;
+  /** Nomes das "pastas" da raiz do bucket (só existem enquanto têm algum objeto). */
+  abstract listFolders(bucket: string): Promise<string[]>;
 }
 
 const SERVICE = "supabase-storage";
@@ -70,17 +72,30 @@ export class SupabaseStorageClient extends StorageClient {
 
   async list(bucket: string, prefix: string): Promise<string[]> {
     const folder = prefix.replace(/\/$/, "");
-    const paths: string[] = [];
+    const entries = await this.entries(bucket, folder);
+    return entries.filter((entry) => entry.id !== null).map(({ name }) => `${folder}/${name}`);
+  }
+
+  async listFolders(bucket: string): Promise<string[]> {
+    const entries = await this.entries(bucket, "");
+    return entries.filter((entry) => entry.id === null).map(({ name }) => name);
+  }
+
+  /** Um nível do bucket, página por página. `id: null` é subpasta, não objeto. */
+  private async entries(
+    bucket: string,
+    prefix: string,
+  ): Promise<Array<{ name: string; id: string | null }>> {
+    const entries: Array<{ name: string; id: string | null }> = [];
     for (let offset = 0; ; offset += LIST_PAGE) {
       const response = await this.request(`/object/list/${bucket}`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ prefix: folder, limit: LIST_PAGE, offset }),
+        body: JSON.stringify({ prefix, limit: LIST_PAGE, offset }),
       });
-      const items = (await response.json()) as Array<{ name: string; id: string | null }>;
-      // `id: null` é subpasta, não objeto.
-      for (const item of items) if (item.id !== null) paths.push(`${folder}/${item.name}`);
-      if (items.length < LIST_PAGE) return paths;
+      const page = (await response.json()) as typeof entries;
+      entries.push(...page);
+      if (page.length < LIST_PAGE) return entries;
     }
   }
 

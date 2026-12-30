@@ -27,6 +27,11 @@ export class InMemoryStorageClient extends StorageClient {
     );
   }
 
+  listFolders(bucket: string): Promise<string[]> {
+    const nested = this.paths(bucket).filter((path) => path.includes("/"));
+    return Promise.resolve([...new Set(nested.map((path) => path.split("/")[0]!))]);
+  }
+
   /** Caminhos guardados no bucket (para conferir no teste). */
   paths(bucket: string): string[] {
     return [...this.objects.keys()]

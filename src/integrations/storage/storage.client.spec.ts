@@ -86,6 +86,14 @@ describe("SupabaseStorageClient", () => {
     expect(JSON.parse(calls[1]!.body as string)).toEqual({ prefix: "u1", limit: 1_000, offset: 0 });
   });
 
+  it("listFolders devolve só as pastas da raiz", async () => {
+    const { client, calls } = setup(
+      () => new Response('[{"name":"u1","id":null},{"name":"solto.csv","id":"1"}]'),
+    );
+    expect(await client.listFolders("b")).toEqual(["u1"]);
+    expect(JSON.parse(calls[0]!.body as string)).toMatchObject({ prefix: "" });
+  });
+
   it("erro do Storage vira UpstreamError classificado", async () => {
     const { client } = setup(() => new Response("{}", { status: 503 }));
     const error: unknown = await client
@@ -102,6 +110,7 @@ describe("InMemoryStorageClient", () => {
     await storage.upload("b", "u1/sub/x.csv", Buffer.from("x"), "text/csv");
     await storage.upload("b", "u2/b.csv", Buffer.from("b"), "text/csv");
     expect(await storage.list("b", "u1")).toEqual(["u1/a.csv"]);
+    expect(await storage.listFolders("b")).toEqual(["u1", "u2"]);
     await storage.remove("b", ["u1/a.csv", "nao/existe"]);
     expect(await storage.download("b", "u1/a.csv")).toBeNull();
     expect(storage.paths("b").sort()).toEqual(["u1/sub/x.csv", "u2/b.csv"]);

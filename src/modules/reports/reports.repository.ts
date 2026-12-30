@@ -139,6 +139,20 @@ export class ReportsRepository {
       .limit(limit);
   }
 
+  /** Pedidos do usuário que têm, ou ainda vão ter, um arquivo no Storage. */
+  async idsWithFile(db: DbExecutor, userId: string): Promise<Set<string>> {
+    const rows = await db
+      .select({ id: reportExports.id })
+      .from(reportExports)
+      .where(
+        and(
+          eq(reportExports.userId, userId),
+          inArray(reportExports.status, ["queued", "processing", "ready"]),
+        ),
+      );
+    return new Set(rows.map((row) => row.id));
+  }
+
   async markExpired(db: DbExecutor, ids: string[]): Promise<void> {
     if (ids.length === 0) return;
     await db

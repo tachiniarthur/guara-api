@@ -7,6 +7,10 @@ export const REPORTS_BUCKET = "report-exports";
 export const reportPath = (userId: string, exportId: string, format: ReportFormat) =>
   `${userId}/${exportId}.${format}`;
 
+/** O pedido dono de um arquivo (o inverso de `reportPath`). */
+export const exportIdOfPath = (path: string): string =>
+  path.slice(path.lastIndexOf("/") + 1).replace(/\.[^.]*$/, "");
+
 const SLUGS: Record<ReportType, string> = {
   transactions: "extrato",
   monthly_spending: "gastos",

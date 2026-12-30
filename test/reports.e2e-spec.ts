@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import type { INestApplication } from "@nestjs/common";
 import request from "supertest";
 import type { App } from "supertest/types";
@@ -288,6 +289,27 @@ describe("relatórios e exportação (e2e)", () => {
     await api.delete(`/v1/reports/exports/${pending.id}`).expect(204);
     expect(await reports.generate(userId, pending.id)).toBe("skipped");
     expect(storage.paths(REPORTS_BUCKET).filter((p) => p.startsWith(userId))).toEqual([]);
+  });
+
+  it("a limpeza diária apaga arquivo sem pedido e mantém o dos pedidos prontos", async () => {
+    const userId = await users.create();
+    const api = await as(userId);
+    const done = (await api.post({ type: "portfolio", format: "csv" }).expect(202))
+      .body as ExportBody;
+    expect(await reports.generate(userId, done.id)).toBe("ready");
+    const kept = (await statusOf(done.id))!.storage_path!;
+    const orphans = [
+      `${userId}/${randomUUID()}.csv`,
+      // Conta que já não existe.
+      `${randomUUID()}/${randomUUID()}.json`,
+    ];
+    for (const path of [...orphans, "outra-coisa/arquivo.txt"]) {
+      await storage.upload(REPORTS_BUCKET, path, Buffer.from("x"), "text/csv");
+    }
+    await reports.purger.purgeOrphans();
+    const paths = storage.paths(REPORTS_BUCKET);
+    expect(paths).toEqual(expect.arrayContaining([kept, "outra-coisa/arquivo.txt"]));
+    for (const path of orphans) expect(paths).not.toContain(path);
   });
 
   it("falha: tenta de novo enquanto há tentativas; na última, failed com o motivo", async () => {

@@ -17,7 +17,7 @@ export class ReportsProcessor extends WorkerHost {
     super();
   }
 
-  async process(job: Job): Promise<GenerateOutcome | { expired: number }> {
+  async process(job: Job): Promise<GenerateOutcome | { expired: number; orphans: number }> {
     switch (job.name) {
       case ReportsJob.GENERATE: {
         const { userId, exportId } = job.data as GenerateReportJobData;
@@ -25,7 +25,9 @@ export class ReportsProcessor extends WorkerHost {
         return this.generator.generate(userId, exportId, { finalAttempt });
       }
       case ReportsJob.PURGE_EXPIRED: {
-        const result = await this.purger.purgeExpired();
+        const { expired } = await this.purger.purgeExpired();
+        const { orphans } = await this.purger.purgeOrphans();
+        const result = { expired, orphans };
         this.logger.log({ jobId: job.id, ...result }, "relatórios vencidos apagados");
         return result;
       }

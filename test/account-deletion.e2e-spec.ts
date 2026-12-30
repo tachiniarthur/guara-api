@@ -98,6 +98,17 @@ describe("exclusão de conta (e2e)", () => {
     expect(storage.paths(REPORTS_BUCKET)).toContain(`${other}/r.csv`);
   });
 
+  it("arquivo gravado pelo worker durante a exclusão também some", async () => {
+    const userId = await populated();
+    const path = `${userId}/atrasado.csv`;
+    authAdmin.deleteUser.mockImplementationOnce(async (id) => {
+      await storage.upload(REPORTS_BUCKET, path, Buffer.from("b"), "text/csv");
+      await users.sql`delete from auth.users where id = ${id}`;
+    });
+    expect((await deleteMe(userId, { confirm: true })).status).toBe(204);
+    expect(storage.paths(REPORTS_BUCKET)).not.toContain(path);
+  });
+
   it("Malvo fora do ar: 503 e nada é apagado", async () => {
     const userId = await populated();
     malvo.deleteItem.mockRejectedValueOnce(new Error("malvo fora"));

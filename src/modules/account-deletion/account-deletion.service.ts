@@ -9,7 +9,8 @@ import { ReportsService } from "@/modules/reports/reports.service";
  * Exclusão de conta (E17, LGPD), na ordem em que nada fica para trás:
  * 1. revoga as conexões na Malvo (o consentimento não pode continuar valendo);
  * 2. apaga os arquivos de relatório do Storage (contrato C3);
- * 3. apaga o usuário no Supabase Auth, o que apaga em cascata todas as tabelas dele.
+ * 3. apaga o usuário no Supabase Auth, o que apaga em cascata todas as tabelas dele;
+ * 4. repete o passo 2, para o arquivo que o worker gravou nesse meio-tempo.
  * Se um passo de fora falha, para antes de apagar o usuário e responde 503: o usuário tenta de
  * novo e os passos já feitos são idempotentes.
  */
@@ -48,6 +49,11 @@ export class AccountDeletionService {
         "Não conseguimos terminar a exclusão agora. Tente de novo em alguns minutos.",
       );
     }
+    // Um relatório que terminava de ser gerado pode ter gravado o arquivo depois da limpeza. A
+    // conta já não existe: se falhar aqui, a limpeza diária do Storage apaga.
+    await this.reports.purgeUser(userId).catch((error: unknown) => {
+      this.logger.warn({ userId, err: error }, "segunda limpeza dos relatórios falhou");
+    });
     this.logger.log(
       { userId, revokedConnections: malvoItems.length },
       "conta excluída a pedido do usuário",
