@@ -33,8 +33,8 @@ export class PriceFetchRequester implements OnApplicationShutdown {
   async request(data: FetchPricesJobData): Promise<boolean> {
     const digest = createHash("sha1").update(JSON.stringify(data)).digest("hex").slice(0, 16);
     const askedKey = `market:price-fetch:${digest}`;
+    if (await this.wasJustAsked(askedKey)) return false;
     try {
-      if ((await this.cache.get<true>(askedKey)) !== null) return false;
       const job = await this.queue.add(MarketJob.FETCH_PRICES, data, {
         jobId: `${MarketJob.FETCH_PRICES}-${digest}`,
         attempts: 1,
@@ -48,6 +48,15 @@ export class PriceFetchRequester implements OnApplicationShutdown {
       return false;
     } finally {
       await this.rememberRequest(askedKey);
+    }
+  }
+
+  private async wasJustAsked(key: string): Promise<boolean> {
+    try {
+      return (await this.cache.get<true>(key)) !== null;
+    } catch (error) {
+      this.logger.warn({ err: error }, "cache fora: o pedido de preços vai ao worker");
+      return false;
     }
   }
 

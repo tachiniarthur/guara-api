@@ -118,11 +118,12 @@ export class CategoryRulesService {
   async apply(userId: string, id: string): Promise<{ queued: true }> {
     const row = await this.database.withUser(userId, (tx) => this.repository.find(tx, userId, id));
     if (!row) throw AppException.notFound("Não encontramos essa regra.");
-    // Pedidos repetidos enquanto a regra espera ou roda viram um só.
+    // Pedidos repetidos enquanto a regra espera ou roda viram um só; editada nesse meio-tempo,
+    // ela é reaplicada com o que mudou.
     await this.queue.add(
       SpendingJob.APPLY_CATEGORY_RULE,
       { userId, ruleId: id } satisfies ApplyCategoryRuleJobData,
-      { deduplication: { id: `apply-rule-${id}` } },
+      { deduplication: { id: `apply-rule-${id}-${row.updatedAt.getTime()}` } },
     );
     return { queued: true };
   }

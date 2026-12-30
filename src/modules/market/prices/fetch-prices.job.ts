@@ -46,7 +46,6 @@ export class FetchPricesJob {
       const found = await this.twelveData.search(symbol, now);
       // `null` é "a fonte não respondeu": só a resposta (mesmo vazia) fica anotada.
       if (!found) continue;
-      await this.searches.remember(symbol);
       await this.repository.upsertForeignAssets(
         this.serviceDb.db,
         found.map((asset) => ({
@@ -59,6 +58,8 @@ export class FetchPricesJob {
           lastSyncedAt: now,
         })),
       );
+      // Só depois de gravar: se a gravação falhar, o próximo pedido busca de novo.
+      await this.searches.remember(symbol);
       result.found += found.length;
     }
     return result;

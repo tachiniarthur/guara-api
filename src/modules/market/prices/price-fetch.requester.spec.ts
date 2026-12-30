@@ -22,7 +22,7 @@ function setup(finish: () => Promise<unknown>) {
     { get: () => "redis://localhost" } as unknown as AppConfig,
     cache as unknown as CacheService,
   );
-  return { requester, queue };
+  return { requester, queue, cache };
 }
 
 describe("PriceFetchRequester", () => {
@@ -36,6 +36,20 @@ describe("PriceFetchRequester", () => {
     // Outro pedido sai normalmente.
     await requester.request({ fxDays: ["2026-11-04"] });
     expect(queue.add).toHaveBeenCalledTimes(2);
+  });
+
+  it("o pedido recusado não renova o prazo do primeiro", async () => {
+    const { requester, cache } = setup(() => Promise.resolve());
+    await requester.request({ fxCurrent: true });
+    await requester.request({ fxCurrent: true });
+    expect(cache.set).toHaveBeenCalledTimes(1);
+  });
+
+  it("com o cache fora, o pedido ainda vai ao worker", async () => {
+    const { requester, cache, queue } = setup(() => Promise.resolve());
+    cache.get.mockRejectedValueOnce(new Error("redis fora"));
+    await expect(requester.request({ fxCurrent: true })).resolves.toBe(true);
+    expect(queue.add).toHaveBeenCalledTimes(1);
   });
 
   it("conexão de eventos que falhou não fica guardada", async () => {
