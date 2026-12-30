@@ -3,7 +3,7 @@
 
 FROM node:24-alpine AS base
 # Mesma versão do campo packageManager do package.json.
-RUN npm install -g pnpm@12.8.1
+RUN npm install -g pnpm@12.10.0
 WORKDIR /app
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 
