@@ -15,6 +15,9 @@ const SCREEN_PATHS = [
   "/v1/screens/price-alerts",
   "/v1/screens/subscriptions",
   "/v1/screens/subscriptions/calendar",
+  "/v1/screens/goals",
+  "/v1/screens/goals/position-options",
+  "/v1/screens/goals/preview?targetCents=100000&targetDate=2030-01-31",
 ];
 
 /** As contas e o formato têm testes de unidade; aqui, a rota, o plano e a posse dos dados. */

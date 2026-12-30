@@ -55,6 +55,27 @@ export function goalTargetFromSimulation(input: {
   return { ...input, targetNominalCents: toCents(nominal) };
 }
 
+export interface SimpleGoalPace {
+  remainingCents: number;
+  /** Meses do calendário até a data; no mínimo 1. */
+  months: number;
+  monthlyCents: number;
+}
+
+/** A conta simples de uma meta, sem rendimento nem inflação: o que falta dividido pelos meses. */
+export function simpleGoalPace(input: {
+  targetCents: number;
+  currentCents: number;
+  targetDate: string;
+  today: string;
+}): SimpleGoalPace {
+  const [todayYear, todayMonth] = parseDay(input.today);
+  const [targetYear, targetMonth] = parseDay(input.targetDate);
+  const months = Math.max(1, (targetYear - todayYear) * 12 + (targetMonth - todayMonth));
+  const remainingCents = Math.max(0, input.targetCents - input.currentCents);
+  return { remainingCents, months, monthlyCents: Math.ceil(remainingCents / months) };
+}
+
 export interface GoalProgressInput {
   /** Alvo nominal na data. */
   targetCents: number;

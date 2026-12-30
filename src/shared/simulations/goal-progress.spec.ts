@@ -1,4 +1,9 @@
-import { goalProgress, goalTargetFromSimulation, wholeMonthsBetween } from "./goal-progress";
+import {
+  goalProgress,
+  goalTargetFromSimulation,
+  simpleGoalPace,
+  wholeMonthsBetween,
+} from "./goal-progress";
 import { monthlyRates, project } from "./projection";
 
 const current = monthlyRates({ annualReturnPct: "13.65", annualInflationPct: "4.58" });
@@ -130,5 +135,21 @@ describe("goalProgress", () => {
       targetTodayCents: 10_000_000,
       requiredContribution: null,
     });
+  });
+});
+
+describe("simpleGoalPace", () => {
+  const today = "2026-11-10";
+
+  it("divide o que falta pelos meses do calendário, arredondando para cima", () => {
+    expect(
+      simpleGoalPace({ targetCents: 100_000, currentCents: 0, targetDate: "2027-02-01", today }),
+    ).toEqual({ remainingCents: 100_000, months: 3, monthlyCents: 33_334 });
+  });
+
+  it("conta ao menos um mês e nunca falta menos que zero", () => {
+    expect(
+      simpleGoalPace({ targetCents: 100, currentCents: 500, targetDate: "2026-11-30", today }),
+    ).toEqual({ remainingCents: 0, months: 1, monthlyCents: 0 });
   });
 });

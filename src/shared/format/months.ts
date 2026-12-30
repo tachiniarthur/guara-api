@@ -27,6 +27,11 @@ export function shortMonthName(key: string): string {
   return monthName(key).slice(0, 3);
 }
 
+/** "nov/2026". */
+export function monthYearLabel(key: string): string {
+  return `${shortMonthName(key)}/${key.slice(0, 4)}`;
+}
+
 /** O mês nos três tamanhos que as telas usam: "novembro", "Nov 2026" e "Novembro 2026". */
 export function monthLabels(key: string): { name: string; short: string; long: string } {
   const year = key.slice(0, 4);
