@@ -149,7 +149,8 @@ pnpm db:seed:personas --wipe-all-users --reset   # APAGA TODAS AS CONTAS do banc
 - Semente fixa por persona: roda de novo e sai igual (as datas acompanham o dia de hoje).
 - **Banco remoto**: exige `--password=` (a padrão está no repositório) e
   `--allow-remote=<ref do projeto>` (o trecho depois de `postgres.` no
-  usuário da `DATABASE_URL`). Apagar contas exige `--wipe-all-users`; faça uma cópia antes
+  usuário da `DATABASE_URL`). Apagar contas exige `--wipe-all-users` e
+  `--confirm-wipe=<número de contas>`; faça uma cópia antes
   (`pg_dump`). O CPF das personas só é gravado no banco local, porque ele é cifrado com a
   `ENCRYPTION_KEY` do ambiente e a API remota usa outra chave.
 - Recusa `NODE_ENV=production`. Num remoto, passe a URL do Session pooler (porta 5432) na

@@ -7,7 +7,7 @@ import {
 } from "@/database/seeders/auth-users";
 import { PERSONAS, type Persona, findPersona } from "@/database/seeders/data/personas";
 import { runSeeders } from "@/database/seeders/run-seeders";
-import { type Db, ServiceDatabase } from "@/infra/database";
+import { ServiceDatabase } from "@/infra/database";
 import {
   exitWithError,
   hasFlag,
@@ -29,7 +29,8 @@ import {
  *   pnpm db:seed:personas --wipe-all-users --reset      APAGA TODAS AS CONTAS do banco antes
  *
  * Num banco que não é o local, exige `--password=` e `--allow-remote=<ref do projeto>` (o trecho
- * depois de `postgres.` no usuário da `DATABASE_URL`) e, para apagar contas, `--wipe-all-users`.
+ * depois de `postgres.` no usuário da `DATABASE_URL`) e, para apagar contas, `--wipe-all-users`
+ * com `--confirm-wipe=<número de contas>`.
  * Recusa rodar com NODE_ENV=production.
  */
 
@@ -60,8 +61,15 @@ function listPersonas(): void {
   }
 }
 
-async function wipeAllUsers(db: Db): Promise<void> {
+async function wipeAllUsers({ app, isLocal }: SeedScriptContext): Promise<void> {
+  const { db } = app.get(ServiceDatabase);
   const existing = await listAuthUsers(db);
+  // Num comando recuperado do histórico, o número de contas já não é o mesmo.
+  if (!isLocal && textOption("confirm-wipe") !== String(existing.length)) {
+    throw new Error(
+      `o banco remoto tem ${existing.length} contas; para apagar todas, use --confirm-wipe=${existing.length}`,
+    );
+  }
   console.log(`apagando TODAS as ${existing.length} contas do banco:`);
   for (const user of existing) console.log(`  - ${user.email ?? user.id} (${user.createdAt})`);
   const removed = await deleteAllAuthUsers(db);
@@ -98,7 +106,7 @@ async function main(): Promise<void> {
   await runSeedScript(async (context) => {
     const password = passwordFor(context);
     const personas = pickPersonas();
-    if (hasFlag("wipe-all-users")) await wipeAllUsers(context.app.get(ServiceDatabase).db);
+    if (hasFlag("wipe-all-users")) await wipeAllUsers(context);
     for (const persona of personas) await seedPersona(context, persona, password);
     console.log(`pronto: ${personas.length} personas`);
   });

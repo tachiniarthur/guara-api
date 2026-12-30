@@ -1,12 +1,10 @@
 import type { INestApplicationContext } from "@nestjs/common";
 import { NestFactory } from "@nestjs/core";
 import { validateEnvOrExit } from "@/bootstrap/validate-env";
-import { AppConfig } from "@/config";
+import { AppConfig, isLocalUrl } from "@/config";
 import { SeedModule } from "@/database/seeders/seed.module";
 
 /* O que os dois scripts de seed (`seed.ts` e `seed-personas.ts`) têm em comum. */
-
-export const LOCAL_HOSTS: ReadonlySet<string> = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 /** Senha das contas fictícias (local); `--password=` troca. */
 export const SEED_PASSWORD = "guara-dev-123";
@@ -47,14 +45,13 @@ export function assertSeedAllowed({ nodeEnv, databaseUrls, allowRemote }: SeedTa
   isLocal: boolean;
 } {
   if (nodeEnv === "production") throw new Error("seed recusado: NODE_ENV=production");
-  const remote = databaseUrls
-    .map((url) => new URL(url))
-    .filter((url) => !LOCAL_HOSTS.has(url.hostname));
+  const remote = databaseUrls.filter((url) => !isLocalUrl(url)).map((url) => new URL(url));
   for (const url of remote) {
     const ref = projectRefOf(url);
     if (!ref || allowRemote !== ref) {
       throw new Error(
-        `o banco é remoto (${url.hostname}): confirme com --allow-remote=${ref ?? "<ref do projeto>"}`,
+        // Sem a ref pronta para copiar: quem confirma precisa conferir qual é o projeto.
+        `o banco é remoto (${url.hostname}): confirme com --allow-remote=<ref do projeto>`,
       );
     }
   }

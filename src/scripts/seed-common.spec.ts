@@ -17,8 +17,8 @@ describe("trava dos seeds", () => {
 
   it.each([POOLER, DIRECT])("banco remoto (%s): exige a ref do projeto", (url) => {
     const remote = { ...target, databaseUrls: [url] };
-    expect(() => assertSeedAllowed(remote)).toThrow("--allow-remote=abcref");
-    expect(() => assertSeedAllowed({ ...remote, allowRemote: "outra" })).toThrow("abcref");
+    expect(() => assertSeedAllowed(remote)).toThrow("--allow-remote=<ref do projeto>");
+    expect(() => assertSeedAllowed({ ...remote, allowRemote: "outra" })).toThrow("remoto");
     expect(assertSeedAllowed({ ...remote, allowRemote: "abcref" })).toEqual({ isLocal: false });
   });
 

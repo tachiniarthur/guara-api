@@ -10,7 +10,10 @@
  * - toda policy do `public` vale só para `guara_api` (ele herda de `authenticated` para usar o
  *   `auth.uid()`, então uma policy para `authenticated` também valeria para a API);
  * - toda tabela do `public` tem RLS;
- * - tabela com `user_id` tem as 4 policies de dono (`ownerPolicies()`);
+ * - tabela com `user_id` tem as 4 policies de dono (`ownerPolicies()`) e nenhuma outra que libere
+ *   linhas para `guara_api` (as policies permissivas se somam: uma `using (true)` anula as de dono);
+ * - FK entre duas tabelas com `user_id` tem as policies de pai (`ownedParentPolicies()`) na escrita
+ *   que `guara_api` pode fazer, menos as de `PARENT_POLICY_PENDING`;
  * - tabela global (sem `user_id`) tem policy de SELECT para `guara_api` (`globalReadPolicy()`),
  *   senão o `withUser()` lê vazio sem erro, e `guara_api` não tem INSERT/UPDATE/DELETE nela (só
  *   o worker escreve);
@@ -41,6 +44,14 @@ const UPDATED_AT_EXEMPT: Record<string, string> = {
     "foto diária do patrimônio gravada pelo worker uma vez por dia (on conflict do nothing); guara_api só tem SELECT",
 };
 
+/** FKs ainda sem policy de pai, com o motivo. A lista só pode diminuir. */
+const PARENT_POLICY_PENDING: Record<string, string> = {
+  "transactions.bill_id":
+    "nenhuma rota grava a fatura; a policy entra na migração do Open Finance (pendencias.md, API-138)",
+  "unusual_transactions.notification_id":
+    "só o worker grava o aviso; a API altera só a resposta da pessoa (pendencias.md, API-138)",
+};
+
 type Executor = postgres.Sql | postgres.TransactionSql;
 
 /** Papel do `withUser()`, criado na migração `0009_api_role`. */
@@ -62,6 +73,7 @@ interface TableHealth {
   rls: boolean;
   hasUserId: boolean;
   missingOwnerPolicies: string[];
+  openPolicies: string[];
   hasGlobalReadPolicy: boolean;
   globalWritePrivileges: string[];
   hasUpdatedAtColumn: boolean;
@@ -97,6 +109,17 @@ async function findSchemaViolations(
             and (cmd.code in ('r', 'd') or pg_get_expr(p.polwithcheck, p.polrelid) = ${OWNER_EXPRESSION})
         )
       ) as "missingOwnerPolicies",
+      array(
+        select p.polname::text from pg_policy p
+        where p.polrelid = c.oid
+          and p.polpermissive
+          and ${API_ROLE}::regrole::oid = any (p.polroles)
+          and (
+            coalesce(pg_get_expr(p.polqual, p.polrelid), ${OWNER_EXPRESSION}) <> ${OWNER_EXPRESSION}
+            or coalesce(pg_get_expr(p.polwithcheck, p.polrelid), ${OWNER_EXPRESSION}) <> ${OWNER_EXPRESSION}
+          )
+        order by 1
+      ) as "openPolicies",
       exists (
         select 1 from pg_policy p
         where p.polrelid = c.oid
@@ -144,6 +167,12 @@ async function findSchemaViolations(
           `${table.missingOwnerPolicies.join(", ")} (use ownerPolicies() no schema)`,
       );
     }
+    if (table.hasUserId && table.openPolicies.length > 0) {
+      violations.push(
+        `${prefix}: ${table.openPolicies.join(", ")} libera linhas de outra conta ` +
+          `(as policies permissivas se somam; só ownerPolicies() em tabela com user_id)`,
+      );
+    }
     if (!table.hasUserId && !table.hasGlobalReadPolicy) {
       violations.push(
         `${prefix}: é global (sem user_id) e não tem policy de SELECT para guara_api ` +
@@ -174,6 +203,43 @@ async function findSchemaViolations(
           `(revogue na migração; TRUNCATE ignora o RLS)`,
       );
     }
+  }
+
+  const parents = await sql<{ column: string; missing: string[] }[]>`
+    select
+      c.relname || '.' || a.attname as column,
+      array(
+        select cmd.name
+        from (values ('a', 'insert'), ('w', 'update')) as cmd (code, name)
+        where has_any_column_privilege(${API_ROLE}, c.oid, cmd.name)
+          and not exists (
+            select 1 from pg_policy p
+            where p.polrelid = c.oid
+              and p.polcmd = cmd.code
+              and not p.polpermissive
+              and ${API_ROLE}::regrole::oid = any (p.polroles)
+              and pg_get_expr(p.polwithcheck, p.polrelid) like '%FROM ' || parent.relname || ' p%'
+              and pg_get_expr(p.polwithcheck, p.polrelid) like '%.' || a.attname || ')%'
+              and pg_get_expr(p.polwithcheck, p.polrelid) like '%auth.uid()%'
+          )
+      ) as missing
+    from pg_constraint fk
+    join pg_class c on c.oid = fk.conrelid
+    join pg_class parent on parent.oid = fk.confrelid
+    join pg_attribute a on a.attrelid = c.oid and a.attnum = fk.conkey[1]
+    where fk.contype = 'f'
+      and c.relnamespace = 'public'::regnamespace
+      and parent.relnamespace = 'public'::regnamespace
+      and exists (select 1 from pg_attribute u where u.attrelid = c.oid and u.attname = 'user_id')
+      and exists (select 1 from pg_attribute u where u.attrelid = parent.oid and u.attname = 'user_id')
+    order by 1
+  `;
+  for (const { column, missing } of parents) {
+    if (missing.length === 0 || column in PARENT_POLICY_PENDING) continue;
+    violations.push(
+      `coluna "${column}": aceita o pai de outra conta em ${missing.join(", ")} ` +
+        `(a FK não passa pelo RLS; use ownedParentPolicies() no schema)`,
+    );
   }
 
   const policies = await sql<{ table: string; name: string; roles: string[] }[]>`
@@ -348,6 +414,19 @@ describe("saúde do schema public (e2e)", () => {
       'tabela "e2e_forgotten": tem user_id, mas faltam as policies de dono insert, update, delete (use ownerPolicies() no schema)',
       'tabela "e2e_forgotten": sem o trigger BEFORE UPDATE FOR EACH ROW de public.set_updated_at() (acrescente à mão na migração)',
       'tabela "e2e_forgotten": o papel guara_api tem TRUNCATE, REFERENCES, TRIGGER, MAINTAIN (revogue na migração; TRUNCATE ignora o RLS)',
+    ]);
+  });
+
+  it("aponta policy que abre a tabela de usuário e FK que aceita o pai de outra conta", async () => {
+    const found = await inRolledBackTransaction(sql, async (tx) => {
+      await tx`create policy goals_select_all on public.goals for select to guara_api using (true)`;
+      await tx`drop policy chat_messages_insert_parent_own on public.chat_messages`;
+      return (await findSchemaViolations(tx)).violations;
+    });
+
+    expect(found).toEqual([
+      'tabela "goals": goals_select_all libera linhas de outra conta (as policies permissivas se somam; só ownerPolicies() em tabela com user_id)',
+      'coluna "chat_messages.conversation_id": aceita o pai de outra conta em insert (a FK não passa pelo RLS; use ownedParentPolicies() no schema)',
     ]);
   });
 

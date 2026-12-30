@@ -1,6 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import { and, eq } from "drizzle-orm";
-import { AppConfig } from "@/config";
+import { AppConfig, isLocalUrl } from "@/config";
 import { insertTransactions } from "@/database/seeders/insert-transactions";
 import { type DbExecutor, ServiceDatabase, schema } from "@/infra/database";
 import { CategorizationService } from "@/modules/categories/categorization.service";
@@ -29,7 +29,6 @@ const ACCOUNTS: Record<
     creditLimitCents: 800_000,
   },
 };
-const LOCAL_HOSTS = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
 export interface DevSeedResult {
   userId: string;
@@ -72,8 +71,7 @@ export class DevSeedService {
       throw new Error("seed de desenvolvimento recusado: NODE_ENV=production");
     }
     for (const key of ["DATABASE_URL", "DATABASE_SERVICE_URL", "SUPABASE_URL"] as const) {
-      const host = new URL(this.config.get(key)).hostname;
-      if (!LOCAL_HOSTS.has(host)) {
+      if (!isLocalUrl(this.config.get(key))) {
         throw new Error(`seed de desenvolvimento recusado: ${key} não aponta para o localhost`);
       }
     }
