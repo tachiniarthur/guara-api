@@ -11,10 +11,14 @@ import type {
   PriceAlertScreenResponse,
   PriceAlertsScreenResponse,
 } from "@/shared/schemas";
-import { toAlertsScreen, toPriceAlertsScreen } from "./alerts-screen.mapper";
+import {
+  ALERT_NOTIFICATION_TYPES,
+  toAlertsScreen,
+  toPriceAlertsScreen,
+} from "./alerts-screen.mapper";
 import { toPriceAlertScreen } from "./price-alert-screen.mapper";
 
-/** Notificações lidas para montar o histórico de avisos. */
+/** Avisos no histórico da tela. */
 const HISTORY_NOTIFICATIONS = 20;
 
 /** Fonte de preços fora do ar ou ativo que saiu do catálogo (já registrados por quem falhou). */
@@ -37,7 +41,10 @@ export class AlertsScreenService {
     const [budgets, alerts, notifications] = await Promise.all([
       this.budgets.summary(userId, undefined, now),
       this.priceAlerts.list(userId, { status: "active" }),
-      this.inbox.list(userId, { limit: HISTORY_NOTIFICATIONS }),
+      this.inbox.list(userId, {
+        limit: HISTORY_NOTIFICATIONS,
+        types: ALERT_NOTIFICATION_TYPES,
+      }),
     ]);
     return toAlertsScreen(
       { budgets, activeAlerts: alerts.data, notifications: notifications.data },

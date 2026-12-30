@@ -36,11 +36,12 @@ export type PriceAlertsScreenResponse = z.output<typeof priceAlertsScreenRespons
 
 /** `GET /v1/screens/price-alerts/:id`: um alerta, com a cotação dos últimos 30 dias. */
 export const priceAlertScreenResponseSchema = priceAlertRowSchema.extend({
+  micCode: z.string().nullable().describe("Bolsa dos EUA; null = B3"),
   currency: z.string().describe("Moeda do alvo e dos preços (BRL ou USD)"),
   target: moneyValueSchema,
   targetHint: z.string().describe('"avisar quando cair até"'),
   current: moneyValueSchema.describe("Preço agora"),
-  currentHint: z.string().describe('"às 14:30"; vazio sem horário'),
+  currentHint: z.string().describe('"às 14:30" ou "Ontem, 17:05"; vazio sem horário'),
   distance: moneyValueSchema.describe("Quanto falta para o alvo, sem sinal"),
   details: z.array(z.object({ label: z.string(), value: z.string() })),
   tip: z.string(),

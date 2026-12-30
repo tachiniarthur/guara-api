@@ -122,13 +122,12 @@ describe("toPriceAlertScreen", () => {
 });
 
 describe("toAlertsScreen", () => {
-  it("conta tetos e alertas e guarda no histórico só os avisos", () => {
+  it("conta tetos e alertas e lista os avisos dados", () => {
     const sources = {
       budgets: { month: "2026-11", items: [] },
       activeAlerts: [alert],
       notifications: [
         { id: "n1", type: "budget_exceeded", title: "Teto", createdAt: NOW.toISOString() },
-        { id: "n2", type: "report_ready", title: "Relatório", createdAt: NOW.toISOString() },
       ],
     } as unknown as AlertsScreenSources;
     const screen = toAlertsScreen(sources, NOW);

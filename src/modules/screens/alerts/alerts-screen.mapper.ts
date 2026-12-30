@@ -11,16 +11,17 @@ import { isCategoryBudget, toBudgetProgress } from "../budgets/budget-progress";
 import { toPriceAlertRow } from "./price-alert-row";
 
 /** Notificações que são avisos de gasto ou de preço. */
-const ALERT_NOTIFICATION_TYPES: ReadonlySet<NotificationType> = new Set([
+export const ALERT_NOTIFICATION_TYPES: NotificationType[] = [
   "price_alert_triggered",
   "budget_threshold_reached",
   "budget_exceeded",
   "unusual_transaction",
-]);
+];
 
 export interface AlertsScreenSources {
   budgets: BudgetSummaryResponse;
   activeAlerts: PriceAlert[];
+  /** Os últimos avisos de gasto ou de preço (`ALERT_NOTIFICATION_TYPES`). */
   notifications: Notification[];
 }
 
@@ -40,13 +41,11 @@ export function toAlertsScreen(
       countLabel(alertCount, "alerta de preço ativo", "alertas de preço ativos"),
     budgets: categoryBudgets.map(toBudgetProgress),
     priceAlerts: activeAlerts.map(toPriceAlertRow),
-    history: notifications
-      .filter(({ type }) => ALERT_NOTIFICATION_TYPES.has(type))
-      .map(({ id, title, createdAt }) => ({
-        id,
-        text: title,
-        whenLabel: relativeInstantLabel(createdAt, now),
-      })),
+    history: notifications.map(({ id, title, createdAt }) => ({
+      id,
+      text: title,
+      whenLabel: relativeInstantLabel(createdAt, now),
+    })),
   };
 }
 
