@@ -24,6 +24,7 @@ const toPurchase = (item: TransactionItem): PurchaseForAnomaly => ({
   amountCents: item.amountCents,
   categoryId: item.categoryId,
   merchantKey: item.merchantKey,
+  createdAt: item.createdAt,
 });
 
 /**

@@ -13,6 +13,7 @@ const p = (
   amountCents,
   categoryId: "groceries",
   merchantKey: "mercado",
+  createdAt: `${occurredOn}T15:00:00.000Z`,
   ...overrides,
 });
 const at = (day: string, time: string) => new Date(`${day}T${time}:00-03:00`);
@@ -97,5 +98,14 @@ describe("unusualReasons", () => {
       expect(unusualReasons(first, lot, FIRST)).toEqual([]);
       expect(unusualReasons(second, lot, FIRST)).toEqual(["duplicate"]);
     }
+  });
+
+  it("duplicidade no mesmo dia, sem hora: a suspeita é a que chegou depois, seja qual for o id", () => {
+    const late = { occurredAt: null, createdAt: "2026-10-21T09:00:00.000Z" };
+    const first = { ...p("2026-10-20", 4_990, { occurredAt: null }), id: "z" };
+    const second = { ...first, ...late, id: "a" };
+    const history = [...groceries, first, second];
+    expect(unusualReasons(second, history, FIRST)).toEqual(["duplicate"]);
+    expect(unusualReasons(first, history, FIRST)).toEqual([]);
   });
 });

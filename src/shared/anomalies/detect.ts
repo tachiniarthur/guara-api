@@ -21,6 +21,8 @@ export interface PurchaseForAnomaly {
   amountCents: number;
   categoryId: string | null;
   merchantKey: string | null;
+  /** Quando chegou ao Guará (ISO). */
+  createdAt: string;
 }
 
 const MIN_HISTORY_DAYS = 30;
@@ -49,13 +51,18 @@ function median(values: number[]): number {
     : Math.round((sorted[middle - 1]! + sorted[middle]!) / 2);
 }
 
-/** A compra veio antes do candidato. Sem hora ou na mesma hora, desempata pelo id. */
+/**
+ * A compra veio antes do candidato. Sem hora ou na mesma hora, vale a que chegou antes ao Guará;
+ * as que chegaram juntas desempatam pelo id.
+ */
 function isBefore(item: PurchaseForAnomaly, candidate: PurchaseForAnomaly): boolean {
   if (item.occurredAt && candidate.occurredAt) {
     const difference = item.occurredAt.getTime() - candidate.occurredAt.getTime();
-    return difference === 0 ? item.id < candidate.id : difference < 0;
+    if (difference !== 0) return difference < 0;
+  } else if (item.occurredOn !== candidate.occurredOn) {
+    return item.occurredOn < candidate.occurredOn;
   }
-  if (item.occurredOn !== candidate.occurredOn) return item.occurredOn < candidate.occurredOn;
+  if (item.createdAt !== candidate.createdAt) return item.createdAt < candidate.createdAt;
   return item.id < candidate.id;
 }
 

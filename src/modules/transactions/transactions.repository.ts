@@ -55,6 +55,8 @@ export interface TransactionItem {
   providerCategory: string | null;
   /** Nota do usuário (E04). */
   note: string | null;
+  /** Quando o lançamento chegou ao Guará (ISO). */
+  createdAt: string;
 }
 
 /** Quais lançamentos entram; campos ausentes não filtram. */
@@ -170,6 +172,7 @@ function toItem(row: typeof transactions.$inferSelect): TransactionItem {
     categorySource: row.categorySource as CategorySource | null,
     providerCategory: row.providerCategory,
     note: row.note,
+    createdAt: row.createdAt.toISOString(),
   };
 }
 
